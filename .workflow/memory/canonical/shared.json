@@ -1,0 +1,137 @@
+{
+    "workstream":  "shared",
+    "updated_at":  "2026-12-04T16:33:55Z",
+    "records":  [
+                    {
+                        "id":  "MEM-PROP-VERIFY-001",
+                        "proposal_id":  "PROP-VERIFY-001",
+                        "origin":  "researcher:VERIFY-001",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "Dummy marker verified",
+                        "content":  "Observed Document-ID DUMMY-BRIEF-001 and Marker-Token QTLAB-VERIFY-MARKER-2026 in dummy_brief.txt",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt",
+                                              ".workflow/verification/researcher_notes.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Workflow-only dummy verification fixture"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted after independent reviews REV-VERIFY-IMPL-001 and REV-VERIFY-DOM-001; evidence_refs normalized into discrete array elements",
+                        "timestamp":  "2026-12-04T15:14:07Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "CONF-PROP-VERIFY-CONFLICT-A",
+                        "proposal_id":  "PROP-VERIFY-CONFLICT-A",
+                        "origin":  "researcher:VERIFY-001",
+                        "workstream":  "shared",
+                        "record_type":  "conflict",
+                        "status":  "conflicting",
+                        "title":  "Conflict: Dummy prefix preference A",
+                        "content":  "Propose using TAG-ALPHA for workflow test notes [conflicts_with: PROP-VERIFY-CONFLICT-B; note: Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA]",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Preference for alphabetical ordering"
+                                        ],
+                        "timestamp":  "2026-12-04T15:14:08Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "CONF-PROP-VERIFY-CONFLICT-B",
+                        "proposal_id":  "PROP-VERIFY-CONFLICT-B",
+                        "origin":  "researcher-aux:VERIFY-002",
+                        "workstream":  "shared",
+                        "record_type":  "conflict",
+                        "status":  "conflicting",
+                        "title":  "Conflict: Dummy prefix preference B",
+                        "content":  "Propose using TAG-BETA for workflow test notes to distinguish secondary notes [conflicts_with: PROP-VERIFY-CONFLICT-A; note: Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA]",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt,.workflow/verification/researcher_aux_notes.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Independent second-opinion preference"
+                                        ],
+                        "timestamp":  "2026-12-04T15:14:09Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-VERIFY-MODELS-001",
+                        "proposal_id":  "PROP-VERIFY-MODELS-001",
+                        "origin":  "lead:ee403d6e-1cdd-4a91-8aad-5f3387d3d91a:VERIFY-M1..M4",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "Verified Antigravity 2.38.0 invoke_subagent model tier mapping",
+                        "content":  "Verified PLANNER_RESPONSE.model in transcript.jsonl: inherit=gemini-4-neon-high (parent), pro=gemini-4-hydrogen-tiered-xhigh, flash=gemini-4-hydrogen-tiered-high, flash_lite=gemini-3.5-flash-lite. Cross-vendor Claude Opus/Sonnet pinning is unsupported in invoke_subagent and requires user-invoked /swarm.",
+                        "evidence_refs":  [
+                                              ".workflow/config.json",
+                                              ".workflow/tasks/VERIFY-M1.json",
+                                              ".workflow/tasks/VERIFY-M2.json",
+                                              ".workflow/tasks/VERIFY-M3.json",
+                                              ".workflow/tasks/VERIFY-M4.json"
+                                          ],
+                        "assumptions":  [
+                                            "Measured on Antigravity Desktop 2.38.0 (hub-2.38.0) on Windows"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Empirically verified from subagent transcript.jsonl runtime metadata across all 4 invoke_subagent tiers",
+                        "timestamp":  "2026-12-04T15:22:30Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-SETUP-001-VERIFICATION",
+                        "proposal_id":  "PROP-SETUP-001-VERIFICATION",
+                        "origin":  "lead:d9528308-6869-4fa9-9d8b-62ac1175feba:SETUP-001",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "SETUP-001 repo reconciliation, Swarm governance hardening, and runtime model verification",
+                        "content":  "Verified PLANNER_RESPONSE.model in transcript.jsonl: lead=gemini-4-neon-high (planning) / gemini-4-hydrogen-high (execution); impl-test-reviewer (13d01211-e354-46bb-b627-e7545766fbe2)=gemini-4-hydrogen-tiered-xhigh; domain-evidence-reviewer (06af8711-7204-4ed9-ad7f-b86bcc891e0b)=gemini-4-hydrogen-tiered-xhigh. Hardened Swarm hooks, strict additive Rule 4, path normalization, verify-ownership, isolated verify-setup.ps1, platform worker (monitor) exclusion, and sealed file-first board review protocol. Remaining advisory limits: PreToolUse lacks caller role ID; Swarm shared board/inherit FS cross-read prevention is post-hoc audited. Live cross-vendor /swarm verification (Carbon+Opus+Sonnet+Hydrogen) blocked until user opens repo on Gemini 4 Carbon and invokes /swarm.",
+                        "evidence_refs":  [
+                                              ".workflow/scripts/verify-setup.ps1",
+                                              ".workflow/memory/reviews/REV-SETUP-001-IMPL-R1.json",
+                                              ".workflow/memory/reviews/REV-SETUP-001-DOM-R1.json",
+                                              ".workflow/config.json"
+                                          ],
+                        "assumptions":  [
+                                            "Measured on Antigravity Desktop 2.38.0 on Windows; live /swarm models IDs require user-invoked /swarm session in cloned repo."
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Verified from transcript.jsonl and isolated verify-setup.ps1 after Round 1 reviews passed",
+                        "timestamp":  "2026-12-04T16:14:07Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-SETUP-002-FINAL",
+                        "proposal_id":  "PROP-SETUP-002-FINAL",
+                        "origin":  "lead:d9528308-6869-4fa9-9d8b-62ac1175feba:SETUP-002",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "decision",
+                        "status":  "accepted",
+                        "title":  "Standing reporting rule, local .env handling, runtime hook verification, and SETUP-002 completion",
+                        "content":  "Added standing reporting rule and local .env exclusion policy across AGENTS.md, lead.md, SKILL.md, and WORKFLOW_GUIDE.md (commit d003ce5). Verified Antigravity 2.38.0 runtime hook interception on edit_file targeting repo/.workflow/memory/canonical/shared.json (denied by pre-tool hook in parent-workspace session; repo/.agents/hooks.json uses identical relative path). Verified runtime models in transcript.jsonl: builder (3faa303d-6425-4337-9df1-3692bd7a946e)=gemini-4-hydrogen-high; impl-test-reviewer (04736c7c-7f32-40c9-aa78-1d0ca3907614)=gemini-4-hydrogen-tiered-xhigh; domain-evidence-reviewer (5cbf9b35-d0c2-4913-896d-8d2767d39242)=gemini-4-hydrogen-tiered-xhigh. Both REV-SETUP-002-IMPL and REV-SETUP-002-DOM passed (pass_with_notes, 0 defects) while preserving REV-SETUP-001-*.",
+                        "evidence_refs":  [
+                                              ".workflow/memory/reviews/REV-SETUP-002-IMPL.json",
+                                              ".workflow/memory/reviews/REV-SETUP-002-DOM.json",
+                                              ".workflow/config.json",
+                                              ".workflow/scripts/verify-setup.ps1"
+                                          ],
+                        "assumptions":  [
+                                            "Live /swarm cross-vendor model verification (Carbon+Opus+Sonnet+Hydrogen) and direct repo/-opened session hook firing await user /swarm session inside repo."
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Verified from transcript.jsonl, d003ce5 verify-ownership, and both REV-SETUP-002-* reviews",
+                        "timestamp":  "2026-12-04T16:33:55Z",
+                        "version":  1
+                    }
+                ]
+}

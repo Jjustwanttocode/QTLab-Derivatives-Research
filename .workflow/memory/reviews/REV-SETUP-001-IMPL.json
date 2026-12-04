@@ -1,0 +1,50 @@
+{
+    "review_id":  "REV-SETUP-001-IMPL",
+    "task_id":  "SETUP-001",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "SETUP-001-REV-IMPL",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "Clean committed HEAD (5ba7ad0) passes all 57 checks in verify-setup.ps1 when isolated with 0 running worker tasks; git hygiene verified (main untouched at cdbcb94 matching origin/main, no .env/secrets/datasets/.lock committed).",
+                     "workflow.ps1 verify-ownership and Assert-TaskConstraints enforce exact match, directory subpath containment, sibling prefix isolation, parent-path rejection, backslash/case normalization, builder disjoint ownership, max 3 workers, max 2 builders, max 1 dynamic helper/class, correction_round \u003c= 2, Lead-only resolve-memory, and review immutability for well-formed inputs.",
+                     "Static agent definitions (.agents/agents/*.md), config.json, .gitignore, .env.example, .github/PULL_REQUEST_TEMPLATE.md, and .github/workflows/workflow-setup-checks.yml align with workflow rules, except hooks.json uses ../.workflow/scripts/pretool-guard.ps1 which assumes CWD=.agents/."
+                 ],
+    "reproducible_defects":  [
+                                 "HIGH: verify-setup.ps1 fails 7/57 checks (exit code 1) in active workspace and mutates live DASHBOARD.md/SHARED_MEMORY.md because Section 6 runs directly against live .workflow/tasks/ where SETUP-001-REV-IMPL and SETUP-001-REV-DOM are running (Repro: run verify-setup.ps1 in repo -\u003e 7 [FAIL]s from CI-W2/CI-W3 hitting max_concurrent_workers=3 and cascading CI-W2 not found).",
+                                 "HIGH: pretool-guard.ps1 swarm add guard bypasses concurrency, builder, and dynamic-helper caps when reqCount==1 at cap or when tasks array omits top-level name (Repro in iso_repo: with 3 running workers [2 builders + 1 researcher], swarm add name=reviewer-aux/builder/builder-aux all return decision=allow; with 0 running, swarm add tasks=[builder x3] or [researcher-aux x2] return decision=allow).",
+                                 "MEDIUM: pretool-guard.ps1 write_file/edit_file guards only check leading-slash regex and args.Path, allowing relative paths, .. traversal before .workflow/memory/, and alternate keys like TargetFile (Repro: edit_file Path=.workflow/memory/reviews/REV-VERIFY-IMPL-001.json, write_file Path=.workflow/memory/protected_eval/holdout.csv, write_file Path=.../.workflow/tasks/../memory/canonical/shared.json all return decision=allow).",
+                                 "MEDIUM: workflow.ps1 Normalize-RelPath does not collapse .. segments, enabling path-traversal bypass in verify-ownership and Test-PathOverlap (Repro in iso_repo: T-OWN-DIR owning src/mod/ passes verify-ownership -ChangedFiles src/mod/../../.workflow/config.json with ok=true).",
+                                 "LOW: workflow.ps1 minor validation gaps: resolve-memory allows re-accepting an already resolved proposal (appends duplicate MEM-*); submit-review accepts non-reviewer AssignedAgent and unknown Workstream; Assert-TaskConstraints allows negative CorrectionRound; verify-ownership with empty ChangedFiles returns ok=true; hooks.json command ../.workflow/scripts/pretool-guard.ps1 assumes CWD=.agents/ and is unverified by verify-setup.ps1."
+                             ],
+    "evidence_refs":  [
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".workflow/scripts/workflow.ps1",
+                          ".agents/hooks.json",
+                          ".workflow/config.json",
+                          ".gitignore",
+                          ".env.example",
+                          ".github/PULL_REQUEST_TEMPLATE.md",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".agents/agents/lead.md",
+                          ".agents/agents/researcher.md",
+                          ".agents/agents/builder.md",
+                          ".agents/agents/impl-test-reviewer.md",
+                          ".agents/agents/domain-evidence-reviewer.md"
+                      ],
+    "commands_executed":  [
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File repo\\.workflow\\scripts\\verify-setup.ps1 (exited 1; 7 failures)",
+                              "git -C repo status --ignored -s; git -C repo log -n 5 --stat; git -C repo show-ref; git -C repo check-ignore -v ...",
+                              "Direct stdin edge-case calls to repo\\.workflow\\scripts\\pretool-guard.ps1 (15 cases)",
+                              "Isolated HEAD archive copy in scratch/iso_repo: verify-setup.ps1 (exited 0; 57/57 pass), pretool-guard.ps1 cap-saturation tests, and workflow.ps1 verify-ownership/Assert-TaskConstraints/resolve-memory/submit-review edge-case suite"
+                          ],
+    "assumptions":  [
+                        "Isolated verification ran against git archive HEAD (5ba7ad046749d06f26e3e3ede57883160c1a2662) in scratch/iso_repo to avoid mutating repo ledger files.",
+                        "Live Antigravity PreToolUse CWD and edit_file argument key schema were not runtime-observed in this subagent session.",
+                        "Remote GitHub Actions CI and repository branch protection rules were not executed because branch is not pushed."
+                    ],
+    "timestamp":  "2026-12-04T16:03:40Z",
+    "version":  1
+}

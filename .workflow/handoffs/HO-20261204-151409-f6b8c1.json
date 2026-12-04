@@ -1,0 +1,19 @@
+{
+    "id":  "HO-20261204-151409-f6b8c1",
+    "origin":  "lead",
+    "workstream":  "shared",
+    "status":  "handed_off",
+    "from_agent":  "lead",
+    "to_agent":  "researcher",
+    "task_id":  "VERIFY-005",
+    "summary":  "Fresh-context recovery check: read SHARED_MEMORY.md and canonical/shared.json to verify persistence and conflict visibility",
+    "evidence_refs":  [
+                          ".workflow/memory/SHARED_MEMORY.md",
+                          ".workflow/memory/canonical/shared.json"
+                      ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T15:14:09Z",
+    "version":  1
+}

@@ -1,0 +1,51 @@
+{
+    "review_id":  "REV-SETUP-002-DOM",
+    "task_id":  "SETUP-002",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "SETUP-002-REV-DOM",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1. Setup-only scope PASS: main untouched at cdbcb945c7d08b2e70857e90ad4c80733a52bfec matching origin/main (Initial commit: README.md only); shared/SETUP-001-workflow-setup at d003ce5e2f13f0b93e31d2f5792670df39441cd7 (local, 1 commit ahead of origin ae84495) contains 57 setup/workflow/docs/CI/verification files in main..HEAD with zero product implementation code; git show d003ce5 --stat touches strictly the 6 declared setup files in SETUP-002.json (AGENTS.md, .agents/agents/lead.md, .agents/skills/qtlab-workflow/SKILL.md, .workflow/WORKFLOW_GUIDE.md, .workflow/config.json, .workflow/scripts/verify-setup.ps1); git check-ignore -v .env confirms .gitignore:2:.env and zero secret files are tracked/staged. 2. Standing Reporting Rule and Local .env Handling PASS: AGENTS.md:79-91, .agents/agents/lead.md:49-58, .agents/skills/qtlab-workflow/SKILL.md:78-90, and .workflow/WORKFLOW_GUIDE.md:127-139 all completely specify the 5 post-change report items, explicit local/pushed/PR opened/merged state distinction, prompt blocker reporting, routine-work continuation, user-approval gates for scope/roster/controls, completion gating on passing checks and reviews, and local .env exclusion/non-disclosure aligned with .gitignore, .env.example, and verify-setup.ps1:166-171. 3. Hook runtime verification and model-routing honesty PASS: config.json:138-145 and WORKFLOW_GUIDE.md:122-125 quote the parent pretool-guard.ps1:69 denial verbatim and accurately distinguish the live Antigravity 2.38.0 edit_file probe in the parent-workspace session (C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab) from static relative-path verification of repo/.agents/hooks.json in verify-setup.ps1:115-120; model-routing docs across AGENTS.md, agent definitions, SKILL.md, WORKFLOW_GUIDE.md, and config.json remain honest and consistent with MEM-PROP-VERIFY-MODELS-001 and MEM-PROP-SETUP-001-VERIFICATION. 4. Original reviews and supporting evidence PASS: REV-SETUP-001-DOM.json, REV-SETUP-001-IMPL.json, REV-SETUP-001-DOM-R1.json, REV-SETUP-001-IMPL-R1.json have zero diffs since ae84495, and supporting records (VERIFY-M1..M4.json, PROP-VERIFY-MODELS-001.json, PROP-SETUP-001-VERIFICATION.json, HIST-20261204-161407-PROP-SETUP-001-VERIFICATION-accept.json, canonical/shared.json, REV-VERIFY-*.json, SETUP-001*.json, HO-20261204-151409-f6b8c1.json) remain intact. 5. verify-setup.ps1 execution PASS: exited 0 (ALL WORKFLOW SETUP CHECKS PASSED., 98 PASS / 0 FAIL) under active SETUP-002-REV-DOM and SETUP-002-REV-IMPL running leases with GIT_STATUS_IDENTICAL=True and ALL_HASHES_IDENTICAL=True. Non-blocking notes for PR readiness: (a) parent .agents/hooks.json omits swarm in its matcher and invokes the older 77-line parent pretool-guard.ps1, so live runtime interception by repo/.agents/hooks.json (including swarm add) awaits opening a fresh Antigravity session at repo/; (b) verify-setup.ps1:80-101 smoke-checks Standing Reporting Rule headings, state labels, and .env mention rather than every escalation clause; (c) d003ce5 is local-only ahead of origin, uncommitted SETUP-002 ledger/review state exists in working tree, gh CLI is not installed on PATH, remote GitHub Actions CI has not run on d003ce5 yet, and live /swarm Carbon+Opus+Sonnet+Hydrogen pinning awaits user /swarm invocation in repo/."
+                 ],
+    "reproducible_defects":  [
+                                 "None"
+                             ],
+    "evidence_refs":  [
+                          "AGENTS.md",
+                          ".agents/agents/lead.md",
+                          ".agents/skills/qtlab-workflow/SKILL.md",
+                          ".workflow/WORKFLOW_GUIDE.md",
+                          ".workflow/config.json",
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".agents/hooks.json",
+                          ".gitignore",
+                          ".env.example",
+                          ".github/PULL_REQUEST_TEMPLATE.md",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".workflow/tasks/SETUP-002.json",
+                          ".workflow/tasks/SETUP-002-REV-DOM.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-DOM.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-IMPL.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-DOM-R1.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-IMPL-R1.json",
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/memory/proposals/PROP-SETUP-001-VERIFICATION.json",
+                          ".workflow/memory/proposals/PROP-VERIFY-MODELS-001.json",
+                          ".workflow/tasks/SETUP-001.json",
+                          ".workflow/tasks/VERIFY-M1.json",
+                          ".workflow/tasks/VERIFY-M2.json",
+                          ".workflow/tasks/VERIFY-M3.json",
+                          ".workflow/tasks/VERIFY-M4.json"
+                      ],
+    "commands_executed":  [
+                              "git -C repo status -u / branch -vv / rev-parse main / rev-parse origin/main / log --oneline --decorate -n 10 / show d003ce5 --stat / show d003ce5 / ls-files / check-ignore -v .env / diff main..HEAD --stat / diff ae84495..HEAD -- REV-SETUP-001-*.json / show --stat cdbcb94 / show --stat ae84495 / grep models / remote -v; SHA256 before/after + powershell -NoProfile -ExecutionPolicy Bypass -File repo\\.workflow\\scripts\\verify-setup.ps1 (exit 0, 98 PASS / 0 FAIL, zero live mutation); Get-Command gh (GH_INSTALLED=False)"
+                          ],
+    "assumptions":  [
+                        "1. Live Antigravity runtime hook interception inside a session opened directly at repo/ (including swarm matcher and repo/.workflow/scripts/pretool-guard.ps1) has not been executed yet; only the parent-session edit_file probe and static repo/.agents/hooks.json resolution are verified. 2. Remote GitHub Actions CI (workflow-setup-checks.yml) and PR merge readiness require committing/finalizing SETUP-002 ledger records, pushing d003ce5, installing/authenticating gh CLI (or opening PR via GitHub), and passing CI on PR head. 3. Exact Claude Opus/Sonnet model IDs remain unverified until user invokes /swarm inside repo/."
+                    ],
+    "timestamp":  "2026-12-04T16:30:56Z",
+    "version":  1
+}

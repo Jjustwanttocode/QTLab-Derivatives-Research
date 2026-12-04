@@ -1,0 +1,22 @@
+name: Workflow Setup Checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-workflow-setup:
+    name: Validate Multi-Agent Workflow & Guardrails
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run workflow setup verification suite
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1

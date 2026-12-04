@@ -1,0 +1,17 @@
+{
+  "qtlab-workflow-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "define_subagent|invoke_subagent|swarm|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File ../.workflow/scripts/pretool-guard.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+    "id":  "PROP-VERIFY-CONFLICT-B",
+    "origin":  "researcher-aux:VERIFY-002",
+    "workstream":  "shared",
+    "record_type":  "hypothesis",
+    "status":  "conflicting",
+    "title":  "Dummy prefix preference B",
+    "content":  "Propose using TAG-BETA for workflow test notes to distinguish secondary notes",
+    "evidence_refs":  [
+                          ".workflow/verification/dummy_brief.txt,.workflow/verification/researcher_aux_notes.txt"
+                      ],
+    "assumptions":  [
+                        "Independent second-opinion preference"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "PROP-VERIFY-CONFLICT-A",
+    "timestamp":  "2026-12-04T15:10:20Z",
+    "version":  1,
+    "resolution_note":  "Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA"
+}

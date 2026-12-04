@@ -1,0 +1,26 @@
+{
+    "history_id":  "HIST-20261204-151408-PROP-VERIFY-CONFLICT-A-mark_conflict",
+    "timestamp":  "2026-12-04T15:14:08Z",
+    "actor":  "lead",
+    "action":  "mark_conflict",
+    "proposal_before":  {
+                            "id":  "PROP-VERIFY-CONFLICT-A",
+                            "origin":  "researcher:VERIFY-001",
+                            "workstream":  "shared",
+                            "record_type":  "hypothesis",
+                            "status":  "proposed",
+                            "title":  "Dummy prefix preference A",
+                            "content":  "Propose using TAG-ALPHA for workflow test notes",
+                            "evidence_refs":  [
+                                                  ".workflow/verification/dummy_brief.txt"
+                                              ],
+                            "assumptions":  [
+                                                "Preference for alphabetical ordering"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-04T15:10:23Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA"
+}

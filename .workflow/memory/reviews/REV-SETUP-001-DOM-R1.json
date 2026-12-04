@@ -1,0 +1,36 @@
+{
+    "review_id":  "REV-SETUP-001-DOM-R1",
+    "task_id":  "SETUP-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "SETUP-001-REV-DOM-R1",
+    "independent_initial":  false,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Round 1 audit of commit 131ff2b PASS (all Round 0 blocking defects resolved): 1. verify-setup.ps1 executed under active SETUP-001-REV-DOM-R1 and SETUP-001-REV-IMPL-R1 running leases exited 0 with ALL WORKFLOW SETUP CHECKS PASSED (79 PASS, 0 FAIL) and zero live-state mutation (git status -s, DASHBOARD.md SHA256 E0D3618E..., SHARED_MEMORY.md SHA256 6E1E0441..., and .workflow/tasks/*.json timestamps/lengths identical before and after). 2. pretool-guard.ps1 closes relative-path, .. traversal, and TargetFile/path/target_file bypasses for canonical/, history/, reviews/, and protected_eval/ (verified by verify-setup.ps1 and independent guard probes returning decision=deny). 3. pretool-guard.ps1 Rule 4 enforces strict additive concurrency/builder/dynamic-helper caps across single, n, and tasks array forms, aligned with the queued -\u003e swarm add -\u003e update-task running lifecycle in SKILL.md:58 and WORKFLOW_GUIDE.md:121. 4. Unverified claude-opus-5.5 and claude-sonnet-5.5 suffix assumptions removed from config.json and WORKFLOW_GUIDE.md (0 matches across active repo files). 5. verify-setup.ps1:79-84 verifies .agents/hooks.json resolves relative to .agents/ to pretool-guard.ps1; workflow.ps1 hardens Normalize-RelPath .. traversal, negative correction_round, resolved-proposal immutability, submit-review role/workstream checks, and non-empty ChangedFiles in verify-ownership; main remains untouched at cdbcb94. Minor non-blocking note: AGENTS.md:48 still describes swarm add caps as batches rather than single-and-batch additive caps and omits the queued-first ordering noted in SKILL.md and WORKFLOW_GUIDE.md."
+                 ],
+    "reproducible_defects":  [
+                                 "None"
+                             ],
+    "evidence_refs":  [
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".workflow/scripts/workflow.ps1",
+                          ".agents/hooks.json",
+                          ".agents/skills/qtlab-workflow/SKILL.md",
+                          ".workflow/WORKFLOW_GUIDE.md",
+                          ".workflow/config.json",
+                          "AGENTS.md",
+                          ".workflow/DASHBOARD.md",
+                          ".workflow/memory/SHARED_MEMORY.md",
+                          ".workflow/tasks/SETUP-001-REV-DOM-R1.json"
+                      ],
+    "commands_executed":  [
+                              "git -C repo log -n 4 --oneline / log main -n 2 --oneline / show --stat 131ff2b / show 131ff2b; git -C repo status -s and Get-FileHash on DASHBOARD.md and SHARED_MEMORY.md before and after verify-setup.ps1; powershell -File repo\\.workflow\\scripts\\verify-setup.ps1; piped TargetFile/.. traversal/target_file JSON payloads into pretool-guard.ps1; Select-String for claude-opus-5.5|claude-sonnet-5.5 across repo excluding .git and *IMPL*"
+                          ],
+    "assumptions":  [
+                        "1. .agents/hooks.json static resolution relative to .agents/ is verified by verify-setup.ps1; live Antigravity runtime hook CWD was not executed directly via intercepted write_file/swarm tool calls in this reviewer session. 2. Swarm strict additive Rule 4 assumes Lead runs update-task -Status running after each queued -\u003e swarm add step before issuing another swarm add. 3. Exact Claude Opus/Sonnet runtime IDs remain dynamically resolved via swarm models when /swarm is invoked."
+                    ],
+    "timestamp":  "2026-12-04T16:12:55Z",
+    "version":  1
+}

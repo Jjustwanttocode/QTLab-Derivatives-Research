@@ -1,0 +1,146 @@
+{
+  "project": "QTLab-Derivatives-Research",
+  "schema_version": "1.1.0",
+  "workstreams": [
+    "shared",
+    "trading-research",
+    "options-pricing"
+  ],
+  "roster": {
+    "lead": "lead",
+    "static_workers": [
+      "researcher",
+      "builder",
+      "impl-test-reviewer",
+      "domain-evidence-reviewer"
+    ],
+    "dynamic_helpers": {
+      "researcher": {
+        "name": "researcher-aux",
+        "max_active": 1
+      },
+      "builder": {
+        "name": "builder-aux",
+        "max_active": 1
+      },
+      "reviewer": {
+        "name": "reviewer-aux",
+        "max_active": 1
+      }
+    }
+  },
+  "limits": {
+    "max_concurrent_workers": 3,
+    "max_concurrent_builders": 2,
+    "max_correction_rounds": 2,
+    "allow_worker_subagent_spawning": false
+  },
+  "model_routing": {
+    "verified_at": "2026-12-04T15:19:50Z",
+    "antigravity_version": "2.38.0",
+    "native_invoke_subagent_tier_map": {
+      "inherit": "inherits parent Lead session model (observed: gemini-4-neon-high)",
+      "pro": "gemini-4-hydrogen-tiered-xhigh",
+      "flash": "gemini-4-hydrogen-tiered-high",
+      "flash_lite": "gemini-3.5-flash-lite"
+    },
+    "native_invoke_subagent_supports_exact_cross_vendor_models": false,
+    "native_swarm_supports_exact_per_worker_model_pinning": true,
+    "roles": {
+      "lead": {
+        "preferred_model": "Google Gemini 4 Carbon (gemini-4-carbon, reasoning: medium/high)",
+        "native_session_mechanism": "Select Gemini 4 Carbon in Antigravity UI Model Selector for the Lead conversation",
+        "runtime_verification": "Verify PLANNER_RESPONSE.model in conversation transcript.jsonl"
+      },
+      "researcher": {
+        "preferred_model": "Claude Opus / Google Gemini 4 Neon (exact model ID resolved dynamically from swarm models)",
+        "native_invoke_subagent_tier": "inherit (cannot pin Claude Opus or Neon separately when Lead is Carbon)",
+        "exact_routing_mechanism": "/swarm add with pinned model from swarm(action='models', all=true)"
+      },
+      "researcher-aux": {
+        "preferred_model": "Claude Opus (exact model ID resolved dynamically from swarm models)",
+        "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Opus)",
+        "exact_routing_mechanism": "/swarm add with pinned Claude Opus model ID"
+      },
+      "builder": {
+        "preferred_model": "Claude Sonnet (exact model ID resolved dynamically from swarm models)",
+        "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Sonnet)",
+        "exact_routing_mechanism": "/swarm add with pinned Claude Sonnet model ID and workspace='share'"
+      },
+      "builder-aux": {
+        "preferred_model": "Claude Sonnet (exact model ID resolved dynamically from swarm models)",
+        "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Sonnet)",
+        "exact_routing_mechanism": "/swarm add with pinned Claude Sonnet model ID and workspace='share'"
+      },
+      "impl-test-reviewer": {
+        "preferred_model": "Google Gemini 4 Hydrogen (gemini-4-hydrogen)",
+        "native_invoke_subagent_tier": "pro -> gemini-4-hydrogen-tiered-xhigh (verified) | flash -> gemini-4-hydrogen-tiered-high (verified)",
+        "exact_routing_mechanism": "Supported natively in invoke_subagent (Model='pro' or 'flash') and in /swarm"
+      },
+      "domain-evidence-reviewer": {
+        "preferred_model": "Google Gemini 4 Hydrogen (gemini-4-hydrogen)",
+        "native_invoke_subagent_tier": "pro -> gemini-4-hydrogen-tiered-xhigh (verified) | flash -> gemini-4-hydrogen-tiered-high (verified)",
+        "exact_routing_mechanism": "Supported natively in invoke_subagent (Model='pro' or 'flash') and in /swarm"
+      },
+      "reviewer-aux": {
+        "preferred_model": "Google Gemini 4 Hydrogen (gemini-4-hydrogen)",
+        "native_invoke_subagent_tier": "pro -> gemini-4-hydrogen-tiered-xhigh (verified) | flash -> gemini-4-hydrogen-tiered-high (verified)",
+        "exact_routing_mechanism": "Supported natively in invoke_subagent (Model='pro' or 'flash') and in /swarm"
+      }
+    },
+    "lead_scrutiny_required_for_math_and_methodology": true
+  },
+  "review_policy": {
+    "independent_initial_reviews_required": true,
+    "reproducible_defect_cannot_be_dismissed_by_majority": true
+  },
+  "memory_policy": {
+    "canonical_mutators": [
+      "lead"
+    ],
+    "protected_eval_dir": ".workflow/memory/protected_eval",
+    "separate_hypotheses_from_verified_facts": true
+  },
+  "github_workflow": {
+    "authoritative_remote": "origin",
+    "remote_status": "connected",
+    "remote_url": "https://github.com/Jjustwanttocode/QTLab-Derivatives-Research.git",
+    "push_pr_merge_owner": "lead",
+    "branch_naming": "<workstream>/<task-id>-<short-slug>",
+    "merge_strategy": "squash",
+    "prefer_auto_merge": true,
+    "allow_bypass_protections": false,
+    "allow_force_push_default_branch": false,
+    "internal_agent_reviews_count_as_github_approvals": false,
+    "require_distinguish_auto_merge_enabled_vs_merged": true,
+    "pr_template": ".github/PULL_REQUEST_TEMPLATE.md",
+    "ci_workflow": ".github/workflows/workflow-setup-checks.yml",
+    "secret_files_excluded": [
+      ".env",
+      ".env.*",
+      "*.key",
+      "*.pem",
+      ".workflow/memory/protected_eval/*"
+    ]
+  },
+  "swarm_policy": {
+    "platform_workers_excluded_from_project_cap": [
+      "monitor"
+    ],
+    "platform_worker_restrictions": "Platform infrastructure workers (e.g., monitor) must be reported separately in swarm status audits and must never edit product code, edit canonical memory, or count as project reviewers/builders.",
+    "builder_workspace_mode": "share",
+    "reader_and_reviewer_workspace_mode": "inherit",
+    "worker_swarm_add_prohibited": true,
+    "worker_swarm_add_enforcement_note": "PreToolUse hook checks swarm add concurrency/helper caps, but cannot identify caller role from stdin payload; worker anti-recursion on swarm add is additionally enforced by policy and Lead swarm status audit.",
+    "independent_review_board_protocol": "sealed_file_first_minimal_board_ack",
+    "independent_review_advisory_limitation": "Swarm uses a shared message board and shared filesystem under workspace='inherit'; therefore preventing cross-reading of sibling review files or board messages is advisory and post-hoc audited via transcript.jsonl and timestamps. Use invoke_subagent (natively routed to Gemini 4 Hydrogen) when strict context isolation is required."
+  },
+  "hook_runtime_verification": {
+    "antigravity_version": "2.38.0",
+    "probe_tool": "edit_file",
+    "probe_target": "repo/.workflow/memory/canonical/shared.json",
+    "edit_file_canonical_blocked": true,
+    "observed_error": "Encountered error in tool execution: tool call denied by pre-tool hook: QTLab hook policy: Direct edits to .workflow/memory/canonical/ or history/ are blocked. Workers must submit proposals via workflow.ps1 propose-memory; only Lead resolves via workflow.ps1 resolve-memory.",
+    "session_context_note": "In the Antigravity session opened at parent C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab, .agents/hooks.json (../.workflow/scripts/pretool-guard.ps1) resolved relative to .agents/ and blocked the edit_file call before execution; repo/.agents/hooks.json uses the identical relative command (verified statically by verify-setup.ps1)."
+  }
+}

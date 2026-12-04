@@ -1,0 +1,26 @@
+{
+    "review_id":  "REV-VERIFY-DOM-001",
+    "task_id":  "VERIFY-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "VERIFY-004",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS on core audit criteria: (1) PROP-VERIFY-001 (record_type=verified_finding) is clearly distinguished from PROP-VERIFY-CONFLICT-A and PROP-VERIFY-CONFLICT-B (record_type=hypothesis); (2) Both underlying files cited in PROP-VERIFY-001 (.workflow/verification/dummy_brief.txt and .workflow/verification/researcher_notes.txt) exist on disk and verbatim support Document-ID DUMMY-BRIEF-001 and Marker-Token QTLAB-VERIFY-MARKER-2026; (3) Conflicting proposals A and B are preserved in separate files without overwrite and canonical/shared.json remains unmodified by workers. NOTES: (a) evidence_refs in PROP-VERIFY-001.json and PROP-VERIFY-CONFLICT-B.json are serialized as a single comma-joined string element instead of separate array elements (literal Test-Path returns False until split on comma), likely due to PowerShell -File CLI array binding; (b) conflicts_with is currently one-directional (B-\u003eA only; A has empty conflicts_with) awaiting Lead resolution."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".workflow/memory/proposals/PROP-VERIFY-001.json"
+                      ],
+    "commands_executed":  [
+
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T15:12:40Z",
+    "version":  1
+}

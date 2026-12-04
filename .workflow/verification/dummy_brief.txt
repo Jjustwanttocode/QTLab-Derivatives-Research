@@ -1,0 +1,9 @@
+QTLAB WORKFLOW VERIFICATION DUMMY ARTIFACT (NON-PRODUCT)
+Document-ID: DUMMY-BRIEF-001
+Marker-Token: QTLAB-VERIFY-MARKER-2026
+Workstream: shared
+Purpose: Minimal text-only fixture to verify multi-agent delegation, independent review, canonical shared-memory persistence, fresh-context retrieval, and conflict visibility.
+
+Open Dummy Formatting Choice (for conflict visibility test):
+- Option A: Label workflow test notes with prefix "TAG-ALPHA".
+- Option B: Label workflow test notes with prefix "TAG-BETA".
