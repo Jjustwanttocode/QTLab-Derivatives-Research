@@ -1,0 +1,9 @@
+Task-ID: SETUP-003-BLD
+Conversation-ID: 0fdd855d-bbf9-4260-b489-cbc961523659
+Verified-Model: claude-sonnet-5-5-high
+Workspace-Root: C:/Users/Johan/.gemini/antigravity/worktrees/35cac0f4-1f68-4d3d-92f0-464e9ac4a5a3/swarm-builder-6fca841f
+Base-HEAD: f09e92a8477082fc186e0629cca70a4992ee7d60
+Consumed-Canonical-ID: MEM-PROP-SETUP-003-RES
+Consumed-Handoff-Token: QTLAB-SWARM-HANDOFF-2026
+Dummy-Brief-Marker: QTLAB-VERIFY-MARKER-2026
+Scope: setup-only non-product dummy artifact

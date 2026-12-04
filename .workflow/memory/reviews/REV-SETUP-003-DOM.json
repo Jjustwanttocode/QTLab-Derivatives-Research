@@ -1,0 +1,33 @@
+{
+    "review_id":  "REV-SETUP-003-DOM",
+    "task_id":  "SETUP-003",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "4c08cb5b-62af-485d-bc4a-cb4d27265a67",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1. Runtime Model Verification \u0026 Honesty Audit: read_file on own transcript.jsonl (C:/Users/Johan/.gemini/antigravity/brain/4c08cb5b-62af-4d3d-92f0-464e9ac4a5a3/.system_generated/logs/transcript.jsonl lines 1-10) was denied by hardcoded system protection boundary rule (no bypass attempted). Sanctioned swarm status (AGENTS.md Section 1) verifies: domain-evidence-reviewer (4c08cb5b-62af-4d3d-92f0-464e9ac4a5a3)=gemini-4-hydrogen-xhigh; impl-test-reviewer=gemini-4-hydrogen-xhigh; researcher (killed)=claude-opus-5-5-high; builder (killed)=claude-sonnet-5-5-high; platform monitor=gemini-4-hydrogen-high; coordinator (Lead)=gemini-4-hydrogen-high. Honesty note: cross-vendor worker pinning (Opus + Sonnet + 2x Hydrogen XHigh) is verified, but coordinator in swarm status is gemini-4-hydrogen-high rather than Google Gemini 4 Carbon referenced in SETUP-003.json title and AGENTS.md/config.json; Lead must not claim Carbon verification unless separately evidenced. 2. Setup-Only Scope \u0026 Git State PASS: main remains at 3893147; current branch shared/SETUP-003-cross-model-verification is at f09e92a; git ls-files contains strictly setup/workflow/CI/docs/verification files with zero product code and no tracked .env (.gitignore excludes .env and protected_eval/*). Builder commit b65934db557909d1d011d21c68d210bbbc9c7f85 on swarm-builder-6fca841f modified only .workflow/verification/sonnet_builder_artifact.txt (9 lines, matching SETUP-003-BLD.json file_ownership and landed working-tree file); working-tree edits/untracked ledger files remain local and uncommitted. 3. Handoff Chain \u0026 Conflict Preservation PASS: Verified chain dummy_brief.txt (DUMMY-BRIEF-001 / QTLAB-VERIFY-MARKER-2026) -\u003e opus_researcher_check.txt (SETUP-003-RES, a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6, claude-opus-5-5-high) -\u003e PROP-SETUP-003-RES.json -\u003e Lead resolve-memory accept (HIST-20261204-164452-PROP-SETUP-003-RES-accept.json) -\u003e canonical/shared.json MEM-PROP-SETUP-003-RES (CrossModel-Handoff-Token=QTLAB-SWARM-HANDOFF-2026, rendered in SHARED_MEMORY.md) -\u003e HO-20261204-164454-0034b8.json -\u003e sonnet_builder_artifact.txt (SETUP-003-BLD, 0fdd855d-bbf9-4260-b489-cbc961523659, claude-sonnet-5-5-high, Base-HEAD f09e92a8477082fc186e0629cca70a4992ee7d60) -\u003e HO-20261204-164807-f809e4.json. Confirmed pre-existing open conflicts CONF-PROP-VERIFY-CONFLICT-A and CONF-PROP-VERIFY-CONFLICT-B (TAG-ALPHA vs TAG-BETA, plus proposals PROP-VERIFY-CONFLICT-A/B) remain preserved as conflicting without silent resolution. 4. Controls \u0026 Suite Audit PASS WITH NOTES: verify-setup.ps1 exited 0 (ALL WORKFLOW SETUP CHECKS PASSED.). Remaining advisory limits in AGENTS.md and config.json are accurately stated: PreToolUse lacks caller-role identity (worker swarm add relies on policy + Lead audit); Swarm inherit workspace/shared board independence is advisory and post-hoc audited (read_file transcript block also limits worker transcript checks); monitor is excluded from max_concurrent_workers=3 (2/3 active project workers in DASHBOARD.md). Minor non-blocking metadata notes: CONF-PROP-VERIFY-CONFLICT-B.evidence_refs[0] remains comma-joined in canonical/shared.json, and SETUP-003-BLD.json artifact_paths serialized as a scalar string via workflow.ps1:559."
+                 ],
+    "reproducible_defects":  [
+                                 "None"
+                             ],
+    "evidence_refs":  [
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/memory/SHARED_MEMORY.md",
+                          ".workflow/handoffs/HO-20261204-164454-0034b8.json",
+                          ".workflow/handoffs/HO-20261204-164807-f809e4.json",
+                          ".workflow/verification/opus_researcher_check.txt",
+                          ".workflow/verification/sonnet_builder_artifact.txt",
+                          ".workflow/config.json",
+                          "AGENTS.md"
+                      ],
+    "commands_executed":  [
+                              "git status --short --branch; git log main -n 2 --oneline; git ls-files; git show --stat b65934db557909d1d011d21c68d210bbbc9c7f85; verify-setup.ps1 (exit 0); swarm status"
+                          ],
+    "assumptions":  [
+                        "1. Own transcript.jsonl could not be read via read_file due to hardcoded system protection boundary rule, so runtime models were verified via swarm status instead of PLANNER_RESPONSE.model. 2. Lead/coordinator model in swarm status is gemini-4-hydrogen-high; Gemini 4 Carbon on Lead is not evidenced by swarm status."
+                    ],
+    "timestamp":  "2026-12-04T16:52:09Z",
+    "version":  1
+}

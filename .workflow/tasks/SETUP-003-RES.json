@@ -1,0 +1,39 @@
+{
+    "task_id":  "SETUP-003-RES",
+    "parent_id":  "SETUP-003",
+    "workstream":  "shared",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Opus researcher dummy investigation and shared-memory proposal",
+    "inputs":  [
+                   ".workflow/verification/dummy_brief.txt",
+                   ".workflow/memory/SHARED_MEMORY.md",
+                   ".workflow/memory/canonical/shared.json"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+                           ".workflow/verification/opus_researcher_check.txt",
+                           ".workflow/memory/proposals/PROP-SETUP-003-RES.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+                     "Verified claude-opus-5-5-high in transcript.jsonl; recovered 6 canonical records incl. open conflicts; submitted PROP-SETUP-003-RES (accepted as MEM-PROP-SETUP-003-RES)"
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Handed off MEM-PROP-SETUP-003-RES to Sonnet builder in SETUP-003-BLD",
+    "created_at":  "2026-12-04T16:43:20Z",
+    "updated_at":  "2026-12-04T16:44:53Z"
+}

@@ -1,0 +1,19 @@
+{
+    "id":  "HO-20261204-164454-0034b8",
+    "origin":  "researcher",
+    "workstream":  "shared",
+    "status":  "handed_off",
+    "from_agent":  "researcher",
+    "to_agent":  "builder",
+    "task_id":  "SETUP-003-BLD",
+    "summary":  "Handed off accepted canonical record MEM-PROP-SETUP-003-RES (CrossModel-Handoff-Token=QTLAB-SWARM-HANDOFF-2026) from Opus researcher to Sonnet builder",
+    "evidence_refs":  [
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/verification/opus_researcher_check.txt"
+                      ],
+    "assumptions":  [
+                        "Setup-only non-product dummy verification"
+                    ],
+    "timestamp":  "2026-12-04T16:44:54Z",
+    "version":  1
+}
