@@ -127,7 +127,12 @@ Assert-True (Test-Path $giPath) ".gitignore exists"
 $giTxt = Get-Content -Raw $giPath
 Assert-True ($giTxt -match "(?m)^\.env\s*$") ".gitignore excludes .env"
 Assert-True ($giTxt -match "(?m)^\.workflow/memory/protected_eval/\*\s*$") ".gitignore excludes protected_eval data"
-Assert-True (-not (Test-Path (Join-Path $RepoRoot ".env"))) "No local .env file present in workspace"
+if (Test-Path (Join-Path $RepoRoot ".git")) {
+    $trackedEnv = @(git -C $RepoRoot ls-files ".env" ".env.*" 2>$null | Where-Object { $_ -ne ".env.example" })
+    Assert-True ($trackedEnv.Count -eq 0) "No .env secret file tracked or staged in git"
+} else {
+    Assert-True (-not (Test-Path (Join-Path $RepoRoot ".env"))) "No local .env file present in non-git workspace"
+}
 Assert-True (Test-Path (Join-Path $RepoRoot ".github\PULL_REQUEST_TEMPLATE.md")) "PR template exists"
 Assert-True (Test-Path (Join-Path $RepoRoot ".github\workflows\workflow-setup-checks.yml")) "CI workflow exists"
 

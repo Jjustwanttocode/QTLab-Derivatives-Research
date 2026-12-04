@@ -1,0 +1,40 @@
+{
+    "review_id":  "REV-SETUP-001-IMPL-R1",
+    "task_id":  "SETUP-001",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "SETUP-001-REV-IMPL-R1",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "All 5 defects from REV-SETUP-001-IMPL are verified resolved in commit 131ff2b on shared/SETUP-001-workflow-setup (main remains untouched at cdbcb94 matching origin/main).",
+                     "Live verify-setup.ps1 executed while SETUP-001-REV-IMPL-R1 and SETUP-001-REV-DOM-R1 were running: exited 0 (71/71 checks PASS) and left live DASHBOARD.md, SHARED_MEMORY.md, and tasks/*.json SHA256 hashes and git status -s completely unchanged.",
+                     "pretool-guard.ps1 Get-ToolTargetPath and Normalize-GuardPath verified to block relative paths, .. traversals, and TargetFile/target_file mutations on canonical/, history/, reviews/ (existing or edit_file), and non-README protected_eval/; strict additive Rule 4 verified at 3/3 workers, 2/2 builders, active builder-aux, tasks array with per-item or top-level name, and malformed config fail-open.",
+                     "workflow.ps1 Normalize-RelPath verified to collapse .. segments and throw on root escape; verify-ownership enforces non-empty ChangedFiles (rejecting omitted and \u0027.\u0027 paths) and blocks .. traversal outside declared ownership; Assert-TaskConstraints blocks negative CorrectionRound; resolve-memory blocks re-resolving accepted/rejected proposals while allowing conflicting-\u003eaccepted; submit-review validates Workstream and reviewer AssignedAgent.",
+                     "Non-blocking note: hooks.json resolution check assumes Antigravity executes hook commands with CWD=.agents/, and GitHub Actions CI has not run remotely yet because the branch is local-only."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".workflow/scripts/workflow.ps1",
+                          ".agents/hooks.json",
+                          ".agents/skills/qtlab-workflow/SKILL.md",
+                          ".workflow/WORKFLOW_GUIDE.md",
+                          ".workflow/config.json"
+                      ],
+    "commands_executed":  [
+                              "git -C repo status -s \u0026 SHA256 hashes before/after verify-setup.ps1 -\u003e exited 0 (71/71 PASS), UNCHANGED dash=True sm=True tasks=True",
+                              "git -C repo show 131ff2b --stat; git -C repo show-ref; git -C repo log -n 3 --stat",
+                              "Direct pretool-guard.ps1 edge-case checks on repo (8 cases covering relative reviews, traversal to protected_eval, target_file, tasks array)",
+                              "Isolated git archive 131ff2b suite in scratch/iso_repo_r1 (15 cases: 2nd builder-aux at cap, tasks=2 researcher-aux/builder-aux at 0 running, builder + 3 string tasks, ../outside.txt root escape, in-dir .. normalization, dot-only ChangedFiles, invalid workstream, reviewer-aux, mark_conflict-\u003eaccept-\u003ere-accept immutability, malformed config fail-open)"
+                          ],
+    "assumptions":  [
+                        "Live Antigravity runtime PreToolUse hook CWD (.agents/ vs repo root) was not directly observable from inside this subagent session.",
+                        "Remote GitHub Actions workflow-setup-checks.yml execution on windows-latest remains pending branch push and PR creation."
+                    ],
+    "timestamp":  "2026-12-04T16:13:25Z",
+    "version":  1
+}

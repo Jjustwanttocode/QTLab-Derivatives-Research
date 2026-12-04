@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-04T15:22:30Z",
+    "updated_at":  "2026-12-04T16:14:07Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -83,6 +83,30 @@
                         "supersedes":  "",
                         "resolution_note":  "Empirically verified from subagent transcript.jsonl runtime metadata across all 4 invoke_subagent tiers",
                         "timestamp":  "2026-12-04T15:22:30Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-SETUP-001-VERIFICATION",
+                        "proposal_id":  "PROP-SETUP-001-VERIFICATION",
+                        "origin":  "lead:d9528308-6869-4fa9-9d8b-62ac1175feba:SETUP-001",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "SETUP-001 repo reconciliation, Swarm governance hardening, and runtime model verification",
+                        "content":  "Verified PLANNER_RESPONSE.model in transcript.jsonl: lead=gemini-4-neon-high (planning) / gemini-4-hydrogen-high (execution); impl-test-reviewer (13d01211-e354-46bb-b627-e7545766fbe2)=gemini-4-hydrogen-tiered-xhigh; domain-evidence-reviewer (06af8711-7204-4ed9-ad7f-b86bcc891e0b)=gemini-4-hydrogen-tiered-xhigh. Hardened Swarm hooks, strict additive Rule 4, path normalization, verify-ownership, isolated verify-setup.ps1, platform worker (monitor) exclusion, and sealed file-first board review protocol. Remaining advisory limits: PreToolUse lacks caller role ID; Swarm shared board/inherit FS cross-read prevention is post-hoc audited. Live cross-vendor /swarm verification (Carbon+Opus+Sonnet+Hydrogen) blocked until user opens repo on Gemini 4 Carbon and invokes /swarm.",
+                        "evidence_refs":  [
+                                              ".workflow/scripts/verify-setup.ps1",
+                                              ".workflow/memory/reviews/REV-SETUP-001-IMPL-R1.json",
+                                              ".workflow/memory/reviews/REV-SETUP-001-DOM-R1.json",
+                                              ".workflow/config.json"
+                                          ],
+                        "assumptions":  [
+                                            "Measured on Antigravity Desktop 2.38.0 on Windows; live /swarm models IDs require user-invoked /swarm session in cloned repo."
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Verified from transcript.jsonl and isolated verify-setup.ps1 after Round 1 reviews passed",
+                        "timestamp":  "2026-12-04T16:14:07Z",
                         "version":  1
                     }
                 ]
