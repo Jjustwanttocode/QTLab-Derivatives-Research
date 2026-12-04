@@ -1,0 +1,34 @@
+{
+    "task_id":  "VERIFY-001",
+    "parent_id":  "",
+    "workstream":  "shared",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "86daf7bd-57f8-42e4-a934-89c17452e51c",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Workflow verification: static researcher dummy pass",
+    "inputs":  [
+                   ".workflow/verification/dummy_brief.txt"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  ".workflow/verification/researcher_notes.txt,.workflow/memory/proposals/PROP-VERIFY-001.json,.workflow/memory/proposals/PROP-VERIFY-CONFLICT-A.json",
+    "commands_executed":  [
+                              "workflow.ps1 propose-memory (PROP-VERIFY-001),workflow.ps1 propose-memory (PROP-VERIFY-CONFLICT-A)"
+                          ],
+    "observed_results":  [
+                             "ExitCode=0 for both proposals"
+                         ],
+    "findings":  [
+                     "Verified DUMMY-BRIEF-001 / QTLAB-VERIFY-MARKER-2026; submitted PROP-VERIFY-001 and PROP-VERIFY-CONFLICT-A"
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Await VERIFY-002 and launch independent initial reviews",
+    "created_at":  "2026-12-04T15:09:00Z",
+    "updated_at":  "2026-12-04T15:10:52Z"
+}

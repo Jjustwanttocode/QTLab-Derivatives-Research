@@ -1,0 +1,23 @@
+{
+    "id":  "PROP-VERIFY-001",
+    "origin":  "researcher:VERIFY-001",
+    "workstream":  "shared",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "Dummy marker verified",
+    "content":  "Observed Document-ID DUMMY-BRIEF-001 and Marker-Token QTLAB-VERIFY-MARKER-2026 in dummy_brief.txt",
+    "evidence_refs":  [
+                          ".workflow/verification/dummy_brief.txt,.workflow/verification/researcher_notes.txt"
+                      ],
+    "assumptions":  [
+                        "Workflow-only dummy verification fixture"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-04T15:10:10Z",
+    "version":  1,
+    "resolved_at":  "2026-12-04T15:14:07Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-VERIFY-001",
+    "resolution_note":  "Accepted after independent reviews REV-VERIFY-IMPL-001 and REV-VERIFY-DOM-001; evidence_refs normalized into discrete array elements"
+}

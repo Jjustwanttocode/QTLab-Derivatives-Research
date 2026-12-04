@@ -1,0 +1,11 @@
+QTLAB WORKFLOW VERIFICATION INDEPENDENT RESEARCH NOTE (NON-PRODUCT)
+Task-ID: VERIFY-002
+Author: researcher-aux
+Workstream: shared
+Source-Document: DUMMY-BRIEF-001 (.workflow/verification/dummy_brief.txt)
+Marker-Token: QTLAB-VERIFY-MARKER-2026
+
+Independent Recommendation:
+- Recommended Formatting Option: Option B — prefix "TAG-BETA".
+- Rationale: Using "TAG-BETA" for workflow test notes cleanly distinguishes secondary/verification notes from primary workflow items during conflict-visibility testing.
+- Independence Statement: Prepared independently from dummy_brief.txt without reading researcher_notes.txt or any other researcher's proposals.

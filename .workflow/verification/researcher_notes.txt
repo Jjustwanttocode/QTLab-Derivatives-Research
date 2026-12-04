@@ -1,0 +1,26 @@
+QTLAB WORKFLOW VERIFICATION RESEARCHER NOTES (NON-PRODUCT)
+Task-ID: VERIFY-001
+Workstream: shared
+Author: researcher
+
+Source Inspected:
+- .workflow/verification/dummy_brief.txt
+
+Verified Facts (directly observed in dummy_brief.txt):
+- Document-ID: DUMMY-BRIEF-001
+- Marker-Token: QTLAB-VERIFY-MARKER-2026
+- Workstream: shared
+- Fixture Purpose: Minimal text-only fixture to verify multi-agent delegation, independent review, canonical shared-memory persistence, fresh-context retrieval, and conflict visibility.
+
+Research Hypothesis / Formatting Proposal:
+- Proposed prefix: TAG-ALPHA (Option A) for workflow test notes.
+- Alternative noted in source: TAG-BETA (Option B).
+- Rationale / Assumption: Preference for alphabetical ordering within a workflow-only dummy verification fixture.
+
+Assumptions & Scope Boundaries:
+- Workflow-only dummy verification fixture; no financial modeling or product code work is in scope.
+- Canonical shared memory (.workflow/memory/canonical/) was not modified directly; findings and hypothesis were submitted via separate proposals (PROP-VERIFY-001, PROP-VERIFY-CONFLICT-A).
+
+Proposed Acceptance Criteria:
+- Exact Document-ID (DUMMY-BRIEF-001) and Marker-Token (QTLAB-VERIFY-MARKER-2026) are cited accurately.
+- Both shared-memory proposals are recorded under .workflow/memory/proposals/ for Lead resolution.

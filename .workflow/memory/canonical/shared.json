@@ -1,0 +1,89 @@
+{
+    "workstream":  "shared",
+    "updated_at":  "2026-12-04T15:22:30Z",
+    "records":  [
+                    {
+                        "id":  "MEM-PROP-VERIFY-001",
+                        "proposal_id":  "PROP-VERIFY-001",
+                        "origin":  "researcher:VERIFY-001",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "Dummy marker verified",
+                        "content":  "Observed Document-ID DUMMY-BRIEF-001 and Marker-Token QTLAB-VERIFY-MARKER-2026 in dummy_brief.txt",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt",
+                                              ".workflow/verification/researcher_notes.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Workflow-only dummy verification fixture"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted after independent reviews REV-VERIFY-IMPL-001 and REV-VERIFY-DOM-001; evidence_refs normalized into discrete array elements",
+                        "timestamp":  "2026-12-04T15:14:07Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "CONF-PROP-VERIFY-CONFLICT-A",
+                        "proposal_id":  "PROP-VERIFY-CONFLICT-A",
+                        "origin":  "researcher:VERIFY-001",
+                        "workstream":  "shared",
+                        "record_type":  "conflict",
+                        "status":  "conflicting",
+                        "title":  "Conflict: Dummy prefix preference A",
+                        "content":  "Propose using TAG-ALPHA for workflow test notes [conflicts_with: PROP-VERIFY-CONFLICT-B; note: Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA]",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Preference for alphabetical ordering"
+                                        ],
+                        "timestamp":  "2026-12-04T15:14:08Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "CONF-PROP-VERIFY-CONFLICT-B",
+                        "proposal_id":  "PROP-VERIFY-CONFLICT-B",
+                        "origin":  "researcher-aux:VERIFY-002",
+                        "workstream":  "shared",
+                        "record_type":  "conflict",
+                        "status":  "conflicting",
+                        "title":  "Conflict: Dummy prefix preference B",
+                        "content":  "Propose using TAG-BETA for workflow test notes to distinguish secondary notes [conflicts_with: PROP-VERIFY-CONFLICT-A; note: Retained visible as open conflict pending user/Lead decision between TAG-ALPHA and TAG-BETA]",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt,.workflow/verification/researcher_aux_notes.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Independent second-opinion preference"
+                                        ],
+                        "timestamp":  "2026-12-04T15:14:09Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-VERIFY-MODELS-001",
+                        "proposal_id":  "PROP-VERIFY-MODELS-001",
+                        "origin":  "lead:ee403d6e-1cdd-4a91-8aad-5f3387d3d91a:VERIFY-M1..M4",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "Verified Antigravity 2.38.0 invoke_subagent model tier mapping",
+                        "content":  "Verified PLANNER_RESPONSE.model in transcript.jsonl: inherit=gemini-4-neon-high (parent), pro=gemini-4-hydrogen-tiered-xhigh, flash=gemini-4-hydrogen-tiered-high, flash_lite=gemini-3.5-flash-lite. Cross-vendor Claude Opus/Sonnet pinning is unsupported in invoke_subagent and requires user-invoked /swarm.",
+                        "evidence_refs":  [
+                                              ".workflow/config.json",
+                                              ".workflow/tasks/VERIFY-M1.json",
+                                              ".workflow/tasks/VERIFY-M2.json",
+                                              ".workflow/tasks/VERIFY-M3.json",
+                                              ".workflow/tasks/VERIFY-M4.json"
+                                          ],
+                        "assumptions":  [
+                                            "Measured on Antigravity Desktop 2.38.0 (hub-2.38.0) on Windows"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Empirically verified from subagent transcript.jsonl runtime metadata across all 4 invoke_subagent tiers",
+                        "timestamp":  "2026-12-04T15:22:30Z",
+                        "version":  1
+                    }
+                ]
+}

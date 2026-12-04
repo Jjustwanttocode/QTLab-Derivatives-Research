@@ -1,0 +1,40 @@
+# Local secrets & environment files (NEVER commit credentials, including paper/dummy API keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*.json
+*credentials*.json
+
+# Restricted market datasets & segregated protected evaluation data
+data/raw/
+data/restricted/
+data/private/
+*.parquet
+*.h5
+*.hdf5
+*.feather
+.workflow/memory/protected_eval/*
+!.workflow/memory/protected_eval/README.md
+
+# Runtime lockfiles & temporary atomic swap files
+.workflow/.lock
+*.tmp.*
+
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
