@@ -135,8 +135,20 @@ function Normalize-RelPath {
     param([string]$PathStr)
     if ([string]::IsNullOrWhiteSpace($PathStr)) { return "" }
     $p = $PathStr.Trim().Replace("\", "/")
-    while ($p.StartsWith("./")) { $p = $p.Substring(2) }
-    return $p.TrimEnd("/").ToLowerInvariant()
+    $parts = $p -split "/"
+    $stack = New-Object System.Collections.Generic.List[string]
+    foreach ($part in $parts) {
+        if ([string]::IsNullOrEmpty($part) -or $part -eq ".") { continue }
+        if ($part -eq "..") {
+            if ($stack.Count -eq 0) {
+                throw "ENFORCED POLICY: Path '$PathStr' traverses above repository root."
+            }
+            $stack.RemoveAt($stack.Count - 1)
+            continue
+        }
+        $stack.Add($part.ToLowerInvariant())
+    }
+    return ($stack -join "/")
 }
 
 function Normalize-PathList {
@@ -269,6 +281,9 @@ function Assert-TaskConstraints {
         throw "Invalid workstream '$($CandidateTask.workstream)'. Valid: $($Cfg.workstreams -join ', ')."
     }
 
+    if ($CandidateTask.correction_round -lt 0) {
+        throw "ENFORCED POLICY: correction_round ($($CandidateTask.correction_round)) cannot be negative."
+    }
     if ($CandidateTask.correction_round -gt [int]$Cfg.limits.max_correction_rounds) {
         throw "ENFORCED LIMIT: correction_round ($($CandidateTask.correction_round)) exceeds max_correction_rounds ($($Cfg.limits.max_correction_rounds)). Escalate unresolved failure to the user with evidence and options instead of looping."
     }
@@ -604,6 +619,9 @@ Invoke-WithLock {
             $propPath = Join-Path $ProposalsDir "$ProposalId.json"
             if (-not (Test-Path $propPath)) { throw "Proposal '$ProposalId' not found." }
             $prop = Read-JsonFile -Path $propPath
+            if ($prop.status -notin @("proposed", "conflicting")) {
+                throw "ENFORCED IMMUTABILITY: Proposal '$ProposalId' is already resolved (status='$($prop.status)')."
+            }
             $now = Get-IsoTimestamp
 
             $wsPath = Join-Path $CanonicalDir "$($prop.workstream).json"
@@ -712,7 +730,12 @@ Invoke-WithLock {
                 $ReviewId = "REV-" + (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss") + "-" + ([System.Guid]::NewGuid().ToString("N").Substring(0, 6))
             }
             if ([string]::IsNullOrWhiteSpace($TaskId)) { throw "-TaskId is required." }
+            if (-not ($cfg.workstreams -contains $Workstream)) { throw "ENFORCED POLICY: Invalid workstream '$Workstream'. Valid: $($cfg.workstreams -join ', ')." }
             if ([string]::IsNullOrWhiteSpace($AssignedAgent)) { throw "-AssignedAgent (reviewer role) is required." }
+            $validReviewers = @("impl-test-reviewer", "domain-evidence-reviewer", "reviewer-aux")
+            if (-not ($validReviewers -contains $AssignedAgent)) {
+                throw "ENFORCED POLICY: Invalid reviewer '$AssignedAgent'. Valid: $($validReviewers -join ', ')."
+            }
             $validVerdicts = @("pass", "pass_with_notes", "changes_required", "blocked")
             if (-not ($validVerdicts -contains $Verdict)) { throw "Invalid -Verdict '$Verdict'. Valid: $($validVerdicts -join ', ')." }
 
@@ -777,10 +800,15 @@ Invoke-WithLock {
             if ($owned.Count -eq 0) {
                 throw "ENFORCED POLICY: Task '$TaskId' has no declared file_ownership."
             }
+            if (@($ChangedFiles).Count -eq 0) {
+                throw "ENFORCED POLICY: -ChangedFiles must contain at least one path."
+            }
             $violations = @()
+            $checked = 0
             foreach ($cf in @($ChangedFiles)) {
                 $ncf = Normalize-RelPath $cf
                 if ([string]::IsNullOrEmpty($ncf)) { continue }
+                $checked++
                 $covered = $false
                 foreach ($of in $owned) {
                     $nof = Normalize-RelPath $of
@@ -794,10 +822,13 @@ Invoke-WithLock {
                     $violations += $cf
                 }
             }
+            if ($checked -eq 0) {
+                throw "ENFORCED POLICY: -ChangedFiles must contain at least one non-empty path."
+            }
             if ($violations.Count -gt 0) {
                 throw "ENFORCED OWNERSHIP VIOLATION: Task '$TaskId' modified files outside declared file_ownership ($($owned -join ', ')): $($violations -join ', ')"
             }
-            Write-Output ([ordered]@{ ok = $true; command = "verify-ownership"; task_id = $TaskId; checked_count = @($ChangedFiles).Count } | ConvertTo-Json -Compress)
+            Write-Output ([ordered]@{ ok = $true; command = "verify-ownership"; task_id = $TaskId; checked_count = $checked } | ConvertTo-Json -Compress)
         }
 
         "render" {

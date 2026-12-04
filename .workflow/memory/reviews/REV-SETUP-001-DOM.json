@@ -1,0 +1,45 @@
+{
+    "review_id":  "REV-SETUP-001-DOM",
+    "task_id":  "SETUP-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "SETUP-001-REV-DOM",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "1. Setup-only scope and branch hygiene PASS: main untouched at cdbcb94 (origin/main); shared/SETUP-001-workflow-setup at 5ba7ad0 contains only workflow/docs/hooks/CI/verification files with zero product implementation code. 2. Stale path cleanup and parent preservation PASS: zero matches for QTLab-Derivatives-Research-main or blocked_missing_git in repo (excluding uninspected impl review files); parent C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab remains intact. 3. Policy and methodology docs PASS: AGENTS.md, SKILL.md, WORKFLOW_GUIDE.md, config.json, PULL_REQUEST_TEMPLATE.md, DASHBOARD.md, and SHARED_MEMORY.md consistently document model routing boundaries (invoke_subagent 4-tier map vs /swarm exact pinning + transcript.jsonl verification), Swarm governance (monitor excluded from 3-worker cap, workspace share vs inherit, verify-ownership, PreToolUse caller-role limitation), and Swarm board independent initial review protocol (sealed file-first submit-review -IndependentInitial + minimal non-substantive ack + explicit advisory limitation). 4. Completion-evidence and guardrail DEFECTS (blocking): verify-setup.ps1 fails 7/64 checks (exit 1) under active SETUP-001 worker leases and mutates live .workflow/ state; pretool-guard.ps1 allows relative-path write_file/edit_file mutations to canonical/, reviews/, and protected_eval/ due to leading-slash regexes while verify-setup.ps1 only tested c:/repo/... paths; minor non-blocking notes on Rule 4 single-add cap edge, hooks.json ../ path CWD sensitivity, and unverified claude-opus-5.5/claude-sonnet-5.5 swarm model IDs."
+                 ],
+    "reproducible_defects":  [
+                                 "[BLOCKING] verify-setup.ps1 fails 7/64 checks under active worker leases and mutates live .workflow/ state: running verify-setup.ps1 while SETUP-001-REV-DOM and SETUP-001-REV-IMPL are status=running exits 1 with 7 [FAIL] lines (workflow.ps1 allows up to 3 concurrent workers; blocks overlapping builder ownership; allows disjoint builder-aux ownership; blocks 2nd dynamic builder helper; blocks correction_round \u003e 2; verify-ownership allows/blocks) and transiently creates CI-B3 and mutates DASHBOARD.md and SHARED_MEMORY.md timestamps. [BLOCKING] pretool-guard.ps1 relative-path bypass on canonical/, reviews/, and protected_eval/: regexes at pretool-guard.ps1:68,117,122 require a leading slash \u0027/\\.workflow/memory/...\u0027. Piping write_file on .workflow/memory/canonical/shared.json, edit_file on .workflow/memory/reviews/REV-TEST.json, and write_file on .workflow/memory/protected_eval/holdout.csv all return decision=allow; verify-setup.ps1:82,97,100 only tested c:/repo/... paths. [NON-BLOCKING] pretool-guard.ps1 Rule 4 single-add bypass at cap and hooks.json CWD sensitivity: lines 99,104,108 permit single swarm add (reqCount=1) when runningCount==3 or runningBuilders==2 or 1 dynamic helper active; .agents/hooks.json:10 uses ../.workflow/scripts/pretool-guard.ps1 which escapes repo into parent QTLab/.workflow if hook CWD is repo root and is untested by verify-setup.ps1."
+                             ],
+    "evidence_refs":  [
+                          "AGENTS.md",
+                          ".agents/skills/qtlab-workflow/SKILL.md",
+                          ".workflow/WORKFLOW_GUIDE.md",
+                          ".workflow/config.json",
+                          ".github/PULL_REQUEST_TEMPLATE.md",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".workflow/DASHBOARD.md",
+                          ".workflow/memory/SHARED_MEMORY.md",
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".workflow/scripts/workflow.ps1",
+                          ".agents/hooks.json",
+                          ".workflow/tasks/SETUP-001.json",
+                          ".workflow/tasks/SETUP-001-REV-DOM.json",
+                          ".workflow/tasks/VERIFY-M1.json",
+                          ".workflow/tasks/VERIFY-M2.json",
+                          ".workflow/tasks/VERIFY-M3.json",
+                          ".workflow/tasks/VERIFY-M4.json",
+                          ".workflow/memory/proposals/PROP-VERIFY-MODELS-001.json"
+                      ],
+    "commands_executed":  [
+                              "git log -n 3 --oneline / log main -n 3 --oneline / branch -a -vv / status -s / ls-files; powershell -File repo\\.workflow\\scripts\\verify-setup.ps1; Get-ChildItem -Recurse repo Select-String QTLab-Derivatives-Research-main|blocked_missing_git; Get-ChildItem C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab; git show 5ba7ad0; git diff -- DASHBOARD.md SHARED_MEMORY.md; piped relative-path JSON payloads into pretool-guard.ps1"
+                          ],
+    "assumptions":  [
+                        "1. Antigravity hook runtime CWD for .agents/hooks.json was not executed in-session (static check shows ../ resolves to repo/.workflow/ only if CWD is repo/.agents/). 2. Preferred model labels claude-opus-5.5 and claude-sonnet-5.5 in config.json and WORKFLOW_GUIDE.md remain unverified assumptions until a live /swarm models query is recorded. 3. Reviewer runtime model is not claimed without host transcript.jsonl inspection."
+                    ],
+    "timestamp":  "2026-12-04T16:03:03Z",
+    "version":  1
+}

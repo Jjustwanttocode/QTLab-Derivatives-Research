@@ -53,22 +53,22 @@
         "runtime_verification": "Verify PLANNER_RESPONSE.model in conversation transcript.jsonl"
       },
       "researcher": {
-        "preferred_model": "Claude Opus / Google Gemini 4 Neon (claude-opus-5.5 or gemini-4-neon)",
+        "preferred_model": "Claude Opus / Google Gemini 4 Neon (exact model ID resolved dynamically from swarm models)",
         "native_invoke_subagent_tier": "inherit (cannot pin Claude Opus or Neon separately when Lead is Carbon)",
         "exact_routing_mechanism": "/swarm add with pinned model from swarm(action='models', all=true)"
       },
       "researcher-aux": {
-        "preferred_model": "Claude Opus (claude-opus-5.5)",
+        "preferred_model": "Claude Opus (exact model ID resolved dynamically from swarm models)",
         "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Opus)",
         "exact_routing_mechanism": "/swarm add with pinned Claude Opus model ID"
       },
       "builder": {
-        "preferred_model": "Claude Sonnet (claude-sonnet-5.5)",
+        "preferred_model": "Claude Sonnet (exact model ID resolved dynamically from swarm models)",
         "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Sonnet)",
         "exact_routing_mechanism": "/swarm add with pinned Claude Sonnet model ID and workspace='share'"
       },
       "builder-aux": {
-        "preferred_model": "Claude Sonnet (claude-sonnet-5.5)",
+        "preferred_model": "Claude Sonnet (exact model ID resolved dynamically from swarm models)",
         "native_invoke_subagent_tier": "unsupported (invoke_subagent cannot route to Claude Sonnet)",
         "exact_routing_mechanism": "/swarm add with pinned Claude Sonnet model ID and workspace='share'"
       },

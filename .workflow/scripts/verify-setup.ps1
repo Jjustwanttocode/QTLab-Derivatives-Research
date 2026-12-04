@@ -76,29 +76,42 @@ $hooksObj = (Get-Content -Raw $hooksPath) | ConvertFrom-Json
 Assert-True ($null -ne $hooksObj.'qtlab-workflow-guard') "qtlab-workflow-guard hook registered"
 Assert-True ($hooksObj.'qtlab-workflow-guard'.PreToolUse[0].matcher -match "swarm") "hooks matcher covers swarm"
 
+$hookCmd = [string]$hooksObj.'qtlab-workflow-guard'.PreToolUse[0].hooks[0].command
+$hookScriptRel = if ($hookCmd -match "-File\s+([^\s]+)") { $Matches[1] } else { "" }
+$resolvedHook = if (-not [string]::IsNullOrWhiteSpace($hookScriptRel)) {
+    [System.IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $hooksPath) $hookScriptRel))
+} else { "" }
+Assert-True ((-not [string]::IsNullOrWhiteSpace($resolvedHook)) -and (Test-Path -LiteralPath $resolvedHook) -and ($resolvedHook -eq [System.IO.Path]::GetFullPath($HookScript))) "hooks.json command resolves relative to .agents/ to pretool-guard.ps1"
+
 $hAllow = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/notes.txt"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hAllow.decision -eq "allow") "pretool-guard allows normal write_file"
 
 $hDenyCanon = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/.workflow/memory/canonical/shared.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hDenyCanon.decision -eq "deny") "pretool-guard denies direct canonical memory write"
 
+$hDenyCanonRel = ('{"toolCall":{"name":"write_file","args":{"Path":".workflow/memory/canonical/shared.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyCanonRel.decision -eq "deny") "pretool-guard denies relative canonical memory write"
+
+$hDenyCanonTrav = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/.workflow/tasks/../memory/canonical/shared.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyCanonTrav.decision -eq "deny") "pretool-guard denies .. traversal canonical memory write"
+
+$hDenyCanonTf = ('{"toolCall":{"name":"edit_file","args":{"TargetFile":"c:/repo/.workflow/memory/canonical/shared.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyCanonTf.decision -eq "deny") "pretool-guard denies TargetFile canonical memory edit"
+
 $hDenyRec = ('{"toolCall":{"name":"define_subagent","args":{"Name":"x","EnableSubagentTools":true}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hDenyRec.decision -eq "deny") "pretool-guard denies EnableSubagentTools=true"
-
-$hAllowSwarm = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
-Assert-True ($hAllowSwarm.decision -eq "allow") "pretool-guard allows valid single swarm add"
-
-$hDenySwarmCap = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher","n":4}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
-Assert-True ($hDenySwarmCap.decision -eq "deny") "pretool-guard denies swarm add exceeding max_concurrent_workers"
-
-$hDenySwarmDyn = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher-aux","n":2}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
-Assert-True ($hDenySwarmDyn.decision -eq "deny") "pretool-guard denies dynamic helper swarm add with n=2"
 
 $hDenyRevEdit = ('{"toolCall":{"name":"edit_file","args":{"Path":"c:/repo/.workflow/memory/reviews/REV-TEST.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hDenyRevEdit.decision -eq "deny") "pretool-guard denies edit_file on immutable review"
 
+$hDenyRevRel = ('{"toolCall":{"name":"edit_file","args":{"Path":".workflow/memory/reviews/REV-TEST.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyRevRel.decision -eq "deny") "pretool-guard denies relative edit_file on immutable review"
+
 $hDenyProt = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/.workflow/memory/protected_eval/holdout.csv"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hDenyProt.decision -eq "deny") "pretool-guard denies direct write to protected_eval"
+
+$hDenyProtRel = ('{"toolCall":{"name":"write_file","args":{"Path":".workflow/memory/protected_eval/holdout.csv"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyProtRel.decision -eq "deny") "pretool-guard denies relative write to protected_eval"
 
 # 4. Canonical shared memory JSON validity
 foreach ($ws in @("shared", "trading-research", "options-pricing")) {
@@ -118,22 +131,60 @@ Assert-True (-not (Test-Path (Join-Path $RepoRoot ".env"))) "No local .env file 
 Assert-True (Test-Path (Join-Path $RepoRoot ".github\PULL_REQUEST_TEMPLATE.md")) "PR template exists"
 Assert-True (Test-Path (Join-Path $RepoRoot ".github\workflows\workflow-setup-checks.yml")) "CI workflow exists"
 
-# 6. workflow.ps1 code-enforced limits test (isolated CI-* tasks cleaned up in finally)
+# 6. Isolated stateful checks for workflow.ps1 and pretool-guard.ps1 (never mutates live .workflow/)
+$TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("qtlab-verify-" + [System.Guid]::NewGuid().ToString("N"))
+$TempWf = Join-Path $TempRoot ".workflow"
+$TempScripts = Join-Path $TempWf "scripts"
+$TempWfCli = Join-Path $TempScripts "workflow.ps1"
+$TempHook = Join-Path $TempScripts "pretool-guard.ps1"
+
 function Run-Wf {
-    param([string[]]$CliArgs)
+    param([string[]]$CliArgs, [string]$CliPath = $TempWfCli)
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $WfCli @CliArgs 2>&1
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $CliPath @CliArgs 2>&1
     $code = $LASTEXITCODE
     $ErrorActionPreference = $prev
     return [ordered]@{ code = $code; output = ($out -join " ") }
 }
 
+function Invoke-Hook {
+    param([string]$PayloadJson, [string]$HookPath = $TempHook)
+    return (($PayloadJson | powershell -NoProfile -ExecutionPolicy Bypass -File $HookPath) | ConvertFrom-Json)
+}
+
 try {
+    New-Item -ItemType Directory -Path $TempScripts -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $TempWf "tasks") -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $TempWf "memory\canonical") -Force | Out-Null
+    Copy-Item -Path $cfgPath -Destination (Join-Path $TempWf "config.json") -Force
+    Copy-Item -Path $WfCli -Destination $TempWfCli -Force
+    Copy-Item -Path $HookScript -Destination $TempHook -Force
+    foreach ($ws in @("shared", "trading-research", "options-pricing")) {
+        Copy-Item -Path (Join-Path $WorkflowDir "memory\canonical\$ws.json") -Destination (Join-Path $TempWf "memory\canonical\$ws.json") -Force
+    }
+    [void](Run-Wf @("init"))
+
+    # Swarm add checks on empty isolated tasks/
+    $hAllowSwarm = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher"}}}'
+    Assert-True ($hAllowSwarm.decision -eq "allow") "pretool-guard allows valid single swarm add"
+
+    $hDenySwarmCap = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher","n":4}}}'
+    Assert-True ($hDenySwarmCap.decision -eq "deny") "pretool-guard denies swarm add exceeding max_concurrent_workers"
+
+    $hDenySwarmDyn = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher-aux","n":2}}}'
+    Assert-True ($hDenySwarmDyn.decision -eq "deny") "pretool-guard denies dynamic helper swarm add with n=2"
+
+    $hDenyTasks3Bld = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","tasks":[{"name":"builder"},{"name":"builder"},{"name":"builder"}]}}}'
+    Assert-True ($hDenyTasks3Bld.decision -eq "deny") "pretool-guard denies tasks array exceeding max_concurrent_builders"
+
     $r1 = Run-Wf @("register-task","-TaskId","CI-W1","-Workstream","shared","-AssignedAgent","researcher","-Status","running","-Title","CI1")
-    $r2 = Run-Wf @("register-task","-TaskId","CI-W2","-Workstream","shared","-AssignedAgent","builder","-Status","running","-Title","CI2","-FileOwnership","ci/a.txt")
+    $r2 = Run-Wf @("register-task","-TaskId","CI-W2","-Workstream","shared","-AssignedAgent","builder","-Status","running","-Title","CI2","-FileOwnership","ci/a.txt,ci/sub/")
     $r3 = Run-Wf @("register-task","-TaskId","CI-W3","-Workstream","shared","-AssignedAgent","impl-test-reviewer","-Status","running","-Title","CI3")
     Assert-True ($r1.code -eq 0 -and $r2.code -eq 0 -and $r3.code -eq 0) "workflow.ps1 allows up to 3 concurrent workers"
+
+    $hDenyAtCap = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"reviewer-aux"}}}'
+    Assert-True ($hDenyAtCap.decision -eq "deny") "pretool-guard denies single swarm add at 3/3 active workers"
 
     $r4 = Run-Wf @("register-task","-TaskId","CI-W4","-Workstream","shared","-AssignedAgent","domain-evidence-reviewer","-Status","running","-Title","CI4")
     Assert-True ($r4.code -ne 0 -and $r4.output -match "ENFORCED LIMIT") "workflow.ps1 blocks 4th concurrent worker"
@@ -145,9 +196,18 @@ try {
     $rDisjoint = Run-Wf @("register-task","-TaskId","CI-B2","-Workstream","shared","-AssignedAgent","builder-aux","-Status","running","-Title","CIB2","-FileOwnership","ci/b.txt")
     Assert-True ($rDisjoint.code -eq 0) "workflow.ps1 allows disjoint builder-aux ownership"
 
+    $hDenyBldAtCap = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"builder"}}}'
+    Assert-True ($hDenyBldAtCap.decision -eq "deny") "pretool-guard denies single builder swarm add at 2/2 active builders"
+
     [void](Run-Wf @("update-task","-TaskId","CI-W1","-Status","completed"))
+    $hAllowResFree = Invoke-Hook '{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher"}}}'
+    Assert-True ($hAllowResFree.decision -eq "allow") "pretool-guard allows single researcher swarm add when 1 slot free"
+
     $rDyn2 = Run-Wf @("register-task","-TaskId","CI-B3","-Workstream","shared","-AssignedAgent","builder-aux","-Status","running","-Title","CIB3","-FileOwnership","ci/c.txt")
     Assert-True ($rDyn2.code -ne 0 -and $rDyn2.output -match "ENFORCED LIMIT") "workflow.ps1 blocks 2nd dynamic builder helper"
+
+    $rRoundNeg = Run-Wf @("update-task","-TaskId","CI-W2","-CorrectionRound","-1")
+    Assert-True ($rRoundNeg.code -ne 0 -and $rRoundNeg.output -match "ENFORCED POLICY") "workflow.ps1 blocks negative correction_round"
 
     $rRound3 = Run-Wf @("update-task","-TaskId","CI-W2","-CorrectionRound","3")
     Assert-True ($rRound3.code -ne 0 -and $rRound3.output -match "ENFORCED LIMIT") "workflow.ps1 blocks correction_round > 2"
@@ -155,14 +215,27 @@ try {
     $rNonLead = Run-Wf @("resolve-memory","-Actor","researcher","-Action","accept","-ProposalId","PROP-NONEXISTENT")
     Assert-True ($rNonLead.code -ne 0 -and $rNonLead.output -match "ENFORCED POLICY") "workflow.ps1 blocks non-lead resolve-memory"
 
+    [void](Run-Wf @("propose-memory","-ProposalId","CI-PROP-1","-Origin","researcher:CI-W1","-Workstream","shared","-RecordType","verified_finding","-Title","CI Prop"))
+    $rRes1 = Run-Wf @("resolve-memory","-Actor","lead","-Action","accept","-ProposalId","CI-PROP-1")
+    $rRes2 = Run-Wf @("resolve-memory","-Actor","lead","-Action","accept","-ProposalId","CI-PROP-1")
+    Assert-True ($rRes1.code -eq 0 -and $rRes2.code -ne 0 -and $rRes2.output -match "ENFORCED IMMUTABILITY") "workflow.ps1 blocks re-resolving an already resolved proposal"
+
+    $rBadRevRole = Run-Wf @("submit-review","-ReviewId","CI-REV-BAD","-TaskId","CI-W2","-Workstream","shared","-AssignedAgent","bogus-role","-Verdict","pass")
+    Assert-True ($rBadRevRole.code -ne 0 -and $rBadRevRole.output -match "ENFORCED POLICY") "workflow.ps1 blocks invalid reviewer role in submit-review"
+
     $rOwnOk = Run-Wf @("verify-ownership","-TaskId","CI-W2","-ChangedFiles","ci/a.txt")
     Assert-True ($rOwnOk.code -eq 0) "workflow.ps1 verify-ownership allows declared file_ownership"
 
     $rOwnBad = Run-Wf @("verify-ownership","-TaskId","CI-W2","-ChangedFiles","ci/outside.txt")
     Assert-True ($rOwnBad.code -ne 0 -and $rOwnBad.output -match "ENFORCED OWNERSHIP VIOLATION") "workflow.ps1 verify-ownership blocks outside file_ownership"
+
+    $rOwnTrav = Run-Wf @("verify-ownership","-TaskId","CI-W2","-ChangedFiles","ci/sub/../../outside.txt")
+    Assert-True ($rOwnTrav.code -ne 0 -and $rOwnTrav.output -match "ENFORCED OWNERSHIP VIOLATION") "workflow.ps1 verify-ownership blocks .. traversal"
+
+    $rOwnEmpty = Run-Wf @("verify-ownership","-TaskId","CI-W2")
+    Assert-True ($rOwnEmpty.code -ne 0 -and $rOwnEmpty.output -match "ENFORCED POLICY") "workflow.ps1 verify-ownership requires non-empty ChangedFiles"
 } finally {
-    Get-ChildItem (Join-Path $WorkflowDir "tasks\CI-*.json") -ErrorAction SilentlyContinue | Remove-Item -Force
-    [void](Run-Wf @("render"))
+    Remove-Item -Recurse -Force -LiteralPath $TempRoot -ErrorAction SilentlyContinue
 }
 
 if ($failures.Count -gt 0) {

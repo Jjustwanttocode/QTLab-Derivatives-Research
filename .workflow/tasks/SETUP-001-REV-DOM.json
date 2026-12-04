@@ -1,0 +1,34 @@
+{
+    "task_id":  "SETUP-001-REV-DOM",
+    "parent_id":  "SETUP-001",
+    "workstream":  "shared",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "06af8711-7204-4ed9-ad7f-b86bcc891e0b",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Independent domain, methodology \u0026 evidence review of SETUP-001",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-SETUP-001-DOM.json",
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+                     "REV-SETUP-001-DOM submitted: changes_required (blocking defects in verify-setup.ps1 live mutation/failure under active leases and pretool-guard.ps1 relative-path bypass)"
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Resolve blocking defects in SETUP-001 correction round 1",
+    "created_at":  "2026-12-04T15:56:46Z",
+    "updated_at":  "2026-12-04T16:05:05Z"
+}
