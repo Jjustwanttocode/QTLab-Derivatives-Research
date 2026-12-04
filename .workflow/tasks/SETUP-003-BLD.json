@@ -5,8 +5,8 @@
     "assigned_agent":  "builder",
     "is_dynamic":  false,
     "helper_class":  "builder",
-    "run_id":  "",
-    "status":  "queued",
+    "run_id":  "0fdd855d-bbf9-4260-b489-cbc961523659",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "Sonnet builder isolated-share dummy artifact and handoff consumption",
     "inputs":  [
@@ -18,22 +18,20 @@
     "file_ownership":  [
                            ".workflow/verification/sonnet_builder_artifact.txt"
                        ],
-    "artifact_paths":  [
-
-                       ],
+    "artifact_paths":  ".workflow/verification/sonnet_builder_artifact.txt",
     "commands_executed":  [
-
+                              "verify-setup.ps1 (exit 0); git commit b65934db557909d1d011d21c68d210bbbc9c7f85 in isolated share; verify-ownership (ok=true)"
                           ],
     "observed_results":  [
-
+                             "Only .workflow/verification/sonnet_builder_artifact.txt changed; consumed MEM-PROP-SETUP-003-RES / QTLAB-SWARM-HANDOFF-2026"
                          ],
     "findings":  [
-
+                     "Verified claude-sonnet-5-5-high in transcript.jsonl; landed artifact in Lead repo"
                  ],
     "blockers":  [
 
                  ],
-    "next_action":  "Create sonnet_builder_artifact.txt in share workspace, run verify-setup.ps1, and commit locally",
+    "next_action":  "Complete independent initial reviews from impl-test-reviewer and domain-evidence-reviewer",
     "created_at":  "2026-12-04T16:44:53Z",
-    "updated_at":  "2026-12-04T16:44:53Z"
+    "updated_at":  "2026-12-04T16:48:06Z"
 }

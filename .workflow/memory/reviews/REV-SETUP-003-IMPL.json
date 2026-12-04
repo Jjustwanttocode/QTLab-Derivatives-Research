@@ -1,0 +1,34 @@
+{
+    "review_id":  "REV-SETUP-003-IMPL",
+    "task_id":  "SETUP-003",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "726fdc6a-8acc-4c2a-8331-568a5277c823",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1. Verified runtime PLANNER_RESPONSE.model=gemini-4-hydrogen-xhigh in own transcript.jsonl line 3 (step_index 2) and swarm status; confirmed swarm worker models researcher=claude-opus-5-5-high (killed), builder=claude-sonnet-5-5-high (killed), impl-test-reviewer=gemini-4-hydrogen-xhigh, domain-evidence-reviewer=gemini-4-hydrogen-xhigh, monitor=gemini-4-hydrogen-high (platform worker). 2. Confirmed 0 optional dynamic helpers (researcher-aux, builder-aux, reviewer-aux) registered in .workflow/tasks/ (all 22 files checked) or DASHBOARD.md or spawned in swarm status; concurrency caps respected (max_concurrent_workers=3 with 2 active project reviewers plus excluded platform monitor; max_concurrent_builders=2 with 0 active builders). 3. Verified non-product markers and handoff lineage across dummy_brief.txt (DUMMY-BRIEF-001, QTLAB-VERIFY-MARKER-2026), opus_researcher_check.txt (SETUP-003-RES, a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6, claude-opus-5-5-high, QTLAB-SWARM-HANDOFF-2026, 6 prior canonical records recovered), PROP-SETUP-003-RES.json (accepted as MEM-PROP-SETUP-003-RES in canonical/shared.json), and sonnet_builder_artifact.txt (SETUP-003-BLD, 0fdd855d-bbf9-4260-b489-cbc961523659, claude-sonnet-5-5-high, SHA256 FF5B52700E40420234722C4C993D7B47F1C81278A9CBDCC4B91986640F589ACE, Base-HEAD f09e92a8477082fc186e0629cca70a4992ee7d60). Builder branch swarm-builder-6fca841f commit b65934db557909d1d011d21c68d210bbbc9c7f85 changed only sonnet_builder_artifact.txt (9 lines), matching working tree. 4. verify-setup.ps1 exited 0 (98 PASS, 0 FAIL, ALL WORKFLOW SETUP CHECKS PASSED.); workflow.ps1 verify-ownership -TaskId SETUP-003-BLD -ChangedFiles .workflow/verification/sonnet_builder_artifact.txt exited 0 (ok=true, checked_count=1); .env and protected_eval/ remain gitignored and untracked. 5. Non-blocking notes (0 defects): (a) swarm status shows coordinator model=gemini-4-hydrogen-high rather than gemini-4-carbon in SETUP-003 title -- Lead should verify and report its own transcript.jsonl PLANNER_RESPONSE.model accurately per AGENTS.md Section 1; (b) SETUP-003-BLD.json artifact_paths is serialized as a scalar string rather than an array (PowerShell Select-Object -Unique unwrapping in workflow.ps1:559, tolerated by Render-Views), and sonnet_builder_artifact.txt plus SETUP-003 ledger files are uncommitted in Lead working tree on shared/SETUP-003-cross-model-verification."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".workflow/verification/sonnet_builder_artifact.txt",
+                          ".workflow/verification/opus_researcher_check.txt",
+                          ".workflow/tasks/SETUP-003-BLD.json",
+                          ".workflow/verification/dummy_brief.txt",
+                          ".workflow/memory/proposals/PROP-SETUP-003-RES.json",
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/tasks/SETUP-003.json",
+                          ".workflow/tasks/SETUP-003-RES.json",
+                          ".workflow/DASHBOARD.md"
+                      ],
+    "commands_executed":  [
+                              "verify-setup.ps1 (exit 0: 98 PASS, 0 FAIL); workflow.ps1 verify-ownership -TaskId SETUP-003-BLD -ChangedFiles .workflow/verification/sonnet_builder_artifact.txt (ok=true, checked_count=1); git ls-files/check-ignore/log/diff checks"
+                          ],
+    "assumptions":  [
+                        "Strict independence maintained: REV-SETUP-003-DOM.json and board posts were not read prior to immutable initial submission."
+                    ],
+    "timestamp":  "2026-12-04T16:52:22Z",
+    "version":  1
+}

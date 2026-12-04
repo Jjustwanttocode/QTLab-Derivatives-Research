@@ -1,0 +1,29 @@
+{
+    "history_id":  "HIST-20261204-165337-PROP-SETUP-003-VERIFICATION-accept",
+    "timestamp":  "2026-12-04T16:53:37Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-SETUP-003-VERIFICATION",
+                            "origin":  "lead:35cac0f4-1f68-4d3d-92f0-464e9ac4a5a3:SETUP-003",
+                            "workstream":  "shared",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "SETUP-003 live cross-model /swarm verification (Carbon, Opus, Sonnet, 2x Hydrogen)",
+                            "content":  "Verified live /swarm cross-model delegation on branch shared/SETUP-003-cross-model-verification (main untouched at 3893147) with 0 optional helpers (*-aux=0) and max_concurrent_workers=3 respected. Verified PLANNER_RESPONSE.model in transcript.jsonl: lead planning=gemini-4-carbon-medium (Gemini 4 Carbon Medium) / lead execution=gemini-4-hydrogen-high (reflected on coordinator in swarm status during execution turns); researcher (a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6)=claude-opus-5-5-high; builder (0fdd855d-bbf9-4260-b489-cbc961523659, workspace share commit b65934d)=claude-sonnet-5-5-high; impl-test-reviewer (726fdc6a-8acc-4c2a-8331-568a5277c823)=gemini-4-hydrogen-xhigh; domain-evidence-reviewer (4c08cb5b-62af-485d-bc4a-cb4d27265a67)=gemini-4-hydrogen-xhigh; platform monitor (65eeee5b-6d77-4b6f-8ab0-37b43a364ce0)=gemini-4-hydrogen-high. Verified end-to-end memory handoff (PROP-SETUP-003-RES -\u003e MEM-PROP-SETUP-003-RES -\u003e sonnet_builder_artifact.txt -\u003e verify-ownership ok=true -\u003e REV-SETUP-003-IMPL \u0026 REV-SETUP-003-DOM pass_with_notes, 0 defects, post-hoc transcript audit confirmed zero sibling cross-reading). Verified live repo/ edit_file hook denial on canonical/shared.json. Remaining control limits: invoke_subagent cannot pin Opus/Sonnet; Windows sandbox ACL locks repo .git/ read-only; PreToolUse lacks caller role ID; Swarm inherit/board cross-read prevention is advisory/post-hoc; Lead plan/execute model split uses gemini-4-hydrogen-high on execution turns.",
+                            "evidence_refs":  [
+                                                  ".workflow/verification/opus_researcher_check.txt",
+                                                  ".workflow/verification/sonnet_builder_artifact.txt",
+                                                  ".workflow/memory/reviews/REV-SETUP-003-IMPL.json",
+                                                  ".workflow/memory/reviews/REV-SETUP-003-DOM.json"
+                                              ],
+                            "assumptions":  [
+                                                "Measured live on Antigravity Desktop on Windows; setup-only non-product dummy verification before product development"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-04T16:53:36Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Verified directly from all agent transcript.jsonl files, swarm status, verify-ownership, and verify-setup.ps1"
+}
