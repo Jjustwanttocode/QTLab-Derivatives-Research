@@ -20,3 +20,33 @@ jobs:
       - name: Run workflow setup verification suite
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1
+
+      - name: Configure C++ build (CMake)
+        shell: powershell
+        run: cmake -S . -B build
+
+      - name: Build C++ library, CLI and tests (Release)
+        shell: powershell
+        run: cmake --build build --config Release
+
+      - name: Run C++ tests (CTest)
+        shell: powershell
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies and package
+        shell: powershell
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install numpy pandas matplotlib pytest requests
+          python -m pip install -e . --no-build-isolation --no-deps
+
+      - name: Run Python tests (including real C++ CLI integration)
+        shell: powershell
+        env:
+          QTLAB_PRICER_BIN: ${{ github.workspace }}/build/Release/bsm_pricer_cli.exe
+        run: pytest python/tests -v
