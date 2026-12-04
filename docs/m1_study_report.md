@@ -61,7 +61,7 @@ Monthly detail: `outputs/m1/spy_vol_forecasts.csv`; chart: `outputs/m1/spy_vol_c
 
 ## 5. Integrated demo on `2025-12-31` (Theoretical Scenario Values)
 
-Inputs to `bsm_pricer_cli`: `call`, `S=K=100`, `T=30/365`, `r=0.04`, `q=0`, `sigma ∈ {σ̂_60, σ̂_20}` on the last eligible forecast date. Run on 2026-12-04 with the live-SIP cached bars and the C++ binary built from `builder-2`'s local commit `7e733c5` (to be re-run against the Lead-integrated build).
+Inputs to `bsm_pricer_cli`: `call`, `S=K=100`, `T=30/365`, `r=0.04`, `q=0`, `sigma ∈ {σ̂_60, σ̂_20}` on the last eligible forecast date. Run on 2026-12-04 with the live-SIP cached bars and the C++ binary built from `builder-2`'s commit `7e733c5` (the later CI-only commit `cca07e0` leaves `cpp/` identical, so the integrated M1 build is the same C++ code).
 
 | forecast_date | estimator | vol_pct | call_price | delta | gamma | vega (per 0.01 vol) |
 | :-- | :-- | --: | --: | --: | --: | --: |
@@ -86,4 +86,4 @@ For a short-dated ATM call `d1·d2 = (r² − σ⁴/4)·T/σ²` is near zero (po
 
 - `pytest python/tests -v` (offline fixture + stub CLI + real-binary integration) — see the completion message for the exact output; the real-binary tests are mandatory in CI via `QTLAB_REQUIRE_REAL_PRICER=1`.
 - Offline fixture results are labelled `source = offline_fixture` (synthetic GARCH-type data) and are never reported here.
-- Independent review (`impl-test-reviewer`, `domain-evidence-reviewer`): pending at the time of writing.
+- Independent review (`impl-test-reviewer`, `domain-evidence-reviewer`): conducted on the Lead-integrated `shared/M1-volatility-option-pricing` branch (not on this builder-local commit); their IDs are recorded in the PR description.
