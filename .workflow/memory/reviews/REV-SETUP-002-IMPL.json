@@ -1,0 +1,51 @@
+{
+    "review_id":  "REV-SETUP-002-IMPL",
+    "task_id":  "SETUP-002",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "SETUP-002-REV-IMPL",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1. Live verify-setup.ps1 executed while SETUP-002-REV-IMPL and SETUP-002-REV-DOM were both status=running exited 0 (98 [PASS], 0 [FAIL], ALL WORKFLOW SETUP CHECKS PASSED.) and left git status --ignored -s and SHA256 hashes of DASHBOARD.md (2927A777A16DC0C75FED99D335E1C0045100F5D076150267670F53543170AF88), SHARED_MEMORY.md (EEF1D3B182B3DF60D48CBEBB57FD83FF0B105B99D8C6739B7EB055304A175212), and all 19 .workflow/tasks/*.json files unchanged.",
+                     "2. Git hygiene and SETUP-002 scope verified: main untouched at cdbcb945c7d08b2e70857e90ad4c80733a52bfec matching origin/main; shared/SETUP-001-workflow-setup at d003ce5e2f13f0b93e31d2f5792670df39441cd7 (ahead 1 of origin/shared/SETUP-001-workflow-setup ae84495ff0ec68fd2fa4fe0196c1a4abaddbe6a6); .env ignored (!! .env via .gitignore:2) and untracked (git ls-files .env empty; git log --all --full-history -- .env empty); .env.example clean and tracked; .workflow/.lock ignored (!! .workflow/.lock via .gitignore:24); commit d003ce5 modified ONLY the 6 declared files (.agents/agents/lead.md, .agents/skills/qtlab-workflow/SKILL.md, .workflow/WORKFLOW_GUIDE.md, .workflow/config.json, .workflow/scripts/verify-setup.ps1, AGENTS.md; +100 insertions), and workflow.ps1 verify-ownership passed on all 6 files. All 58 tracked files across main..HEAD are setup/workflow/CI/doc/verification/review artifacts with zero product code or secrets.",
+                     "3. Original SETUP-001 reviews preserved intact (git diff ae84495 empty): REV-SETUP-001-IMPL.json (SHA256 D0ACE44FCFC9C3B9ACFD3DF234EF8C5C59D4CF47866E7424E0BB62D5D3A8234C), REV-SETUP-001-DOM.json (B64AE78AA0703022FE9759FE8CFFA700FCC6DDF078D5906E259E3639B7652F8C), REV-SETUP-001-IMPL-R1.json (41D3B60B12AE2DEBDDF8F0226F931BEAD3B6C18BFE3357AF4F86E8A2CBD73923), and REV-SETUP-001-DOM-R1.json (418C7FB346283628A4F8F03252A84495DBC68D8157D28A953C757E1F08068ECF).",
+                     "4. Independent test suite (verify_independent.ps1: 49/49 PASS, 1 edge probe PASS, exit 0) verified pretool-guard.ps1 (relative, Windows absolute/uppercase, .. traversal into canonical/history/protected_eval/reviews and outward to proposals, TargetFile/target_file/path keys, protected_eval/README.md allow vs protected_eval/sub/README.md deny, define_subagent EnableSubagentTools, and Rule 4 single/n/tasks/builder/dynamic-helper caps excluding lead), workflow.ps1 verify-ownership \u0026 Normalize-RelPath (subpaths, sibling-prefix src/mod2/ isolation, in-dir .. normalization, sibling .. escape, root-escape throws, dot-only path rejection, mixed batch rejection), and new verify-setup.ps1 assertions (isolated baseline + 4 negative mutations all fail non-zero).",
+                     "5. Non-blocking PR readiness \u0026 minor notes: (a) commit d003ce5 is local (ahead 1 of origin) and SETUP-002 task/review ledger files remain uncommitted pending review closure and Lead commit/push; (b) gh CLI is not installed on PATH and remote GitHub Actions CI (workflow-setup-checks.yml) has not executed yet; (c) config.json hook_runtime_verification accurately notes the Antigravity 2.38.0 runtime edit_file probe fired in the parent QTLab/ session (which uses the identical ../.workflow/scripts/pretool-guard.ps1 relative command) rather than a session opened directly at repo/; (d) minor edge note: verify-setup.ps1:54-56 throws a StrictMode error (still exiting non-zero) if config.json explicitly sets hook_runtime_verification to null."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".workflow/scripts/pretool-guard.ps1",
+                          ".workflow/scripts/workflow.ps1",
+                          ".workflow/config.json",
+                          ".workflow/WORKFLOW_GUIDE.md",
+                          "AGENTS.md",
+                          ".agents/agents/lead.md",
+                          ".agents/skills/qtlab-workflow/SKILL.md",
+                          ".agents/hooks.json",
+                          ".gitignore",
+                          ".env.example",
+                          ".github/PULL_REQUEST_TEMPLATE.md",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".workflow/tasks/SETUP-002.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-IMPL.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-DOM.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-IMPL-R1.json",
+                          ".workflow/memory/reviews/REV-SETUP-001-DOM-R1.json"
+                      ],
+    "commands_executed":  [
+                              "git -C repo rev-parse main HEAD; git -C repo branch -vv; git -C repo status --ignored -s; git -C repo ls-files .env / .env.example; git -C repo show d003ce5 --stat; Get-FileHash SHA256 before/after",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File repo\\.workflow\\scripts\\verify-setup.ps1 (exited 0; 98 PASS, 0 FAIL while SETUP-002-REV-IMPL \u0026 SETUP-002-REV-DOM were running; live hashes \u0026 git status identical)",
+                              "git -C repo show d003ce5; git -C repo log --oneline --decorate -n 10; git -C repo show-ref; git -C repo check-ignore -v .env .workflow/.lock .workflow/memory/protected_eval/test.csv; git -C repo diff ae84495 -- .workflow/memory/reviews/REV-SETUP-001*.json; git -C repo diff --stat main..HEAD; git -C repo ls-files; git -C repo log --all --full-history -- .env",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File scratch\\verify_independent.ps1 (exited 0; 49/49 PASS + 1 edge probe PASS covering pretool-guard.ps1, workflow.ps1 verify-ownership/Normalize-RelPath, live SETUP-002 verify-ownership, and isolated verify-setup.ps1 positive + 4 negative mutations)"
+                          ],
+    "assumptions":  [
+                        "Live Antigravity 2.38.0 PreToolUse hook execution in a session opened directly at C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab\\repo (and live /swarm add hook interception) has not yet been runtime-observed; static command resolution relative to .agents/ and the parent-session edit_file probe establish expected behavior.",
+                        "Remote GitHub Actions workflow-setup-checks.yml on windows-latest and GitHub PR/branch-protection checks remain unverified until Lead commits final ledger/review records, pushes branch, and opens the PR (gh CLI is currently not installed on PATH)."
+                    ],
+    "timestamp":  "2026-12-04T16:32:55Z",
+    "version":  1
+}

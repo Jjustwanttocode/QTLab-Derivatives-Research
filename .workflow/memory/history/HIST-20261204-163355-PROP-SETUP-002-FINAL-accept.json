@@ -1,0 +1,29 @@
+{
+    "history_id":  "HIST-20261204-163355-PROP-SETUP-002-FINAL-accept",
+    "timestamp":  "2026-12-04T16:33:55Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-SETUP-002-FINAL",
+                            "origin":  "lead:d9528308-6869-4fa9-9d8b-62ac1175feba:SETUP-002",
+                            "workstream":  "shared",
+                            "record_type":  "decision",
+                            "status":  "proposed",
+                            "title":  "Standing reporting rule, local .env handling, runtime hook verification, and SETUP-002 completion",
+                            "content":  "Added standing reporting rule and local .env exclusion policy across AGENTS.md, lead.md, SKILL.md, and WORKFLOW_GUIDE.md (commit d003ce5). Verified Antigravity 2.38.0 runtime hook interception on edit_file targeting repo/.workflow/memory/canonical/shared.json (denied by pre-tool hook in parent-workspace session; repo/.agents/hooks.json uses identical relative path). Verified runtime models in transcript.jsonl: builder (3faa303d-6425-4337-9df1-3692bd7a946e)=gemini-4-hydrogen-high; impl-test-reviewer (04736c7c-7f32-40c9-aa78-1d0ca3907614)=gemini-4-hydrogen-tiered-xhigh; domain-evidence-reviewer (5cbf9b35-d0c2-4913-896d-8d2767d39242)=gemini-4-hydrogen-tiered-xhigh. Both REV-SETUP-002-IMPL and REV-SETUP-002-DOM passed (pass_with_notes, 0 defects) while preserving REV-SETUP-001-*.",
+                            "evidence_refs":  [
+                                                  ".workflow/memory/reviews/REV-SETUP-002-IMPL.json",
+                                                  ".workflow/memory/reviews/REV-SETUP-002-DOM.json",
+                                                  ".workflow/config.json",
+                                                  ".workflow/scripts/verify-setup.ps1"
+                                              ],
+                            "assumptions":  [
+                                                "Live /swarm cross-vendor model verification (Carbon+Opus+Sonnet+Hydrogen) and direct repo/-opened session hook firing await user /swarm session inside repo."
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-04T16:33:55Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Verified from transcript.jsonl, d003ce5 verify-ownership, and both REV-SETUP-002-* reviews"
+}
