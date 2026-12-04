@@ -1,0 +1,31 @@
+QTLAB WORKFLOW VERIFICATION - RESEARCHER CHECK (NON-PRODUCT, SETUP-ONLY)
+Task-ID: SETUP-003-RES
+Parent-Task: SETUP-003
+Workstream: shared
+Agent-Role: researcher (static, /swarm worker)
+Conversation-ID: a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6
+Verified-Model: claude-opus-5-5-high
+Model-Evidence: transcript.jsonl line 3 (step_index 2, type PLANNER_RESPONSE) field "model":"claude-opus-5-5-high"
+
+Document-ID: DUMMY-BRIEF-001
+Marker-Token: QTLAB-VERIFY-MARKER-2026
+Source: .workflow/verification/dummy_brief.txt (lines 2-3)
+
+Recovered canonical record IDs from .workflow/memory/canonical/shared.json (6 records, updated_at 2026-12-04T16:33:55Z):
+1. MEM-PROP-VERIFY-001               (verified_finding, accepted)
+2. CONF-PROP-VERIFY-CONFLICT-A       (conflict, conflicting - OPEN: TAG-ALPHA)
+3. CONF-PROP-VERIFY-CONFLICT-B       (conflict, conflicting - OPEN: TAG-BETA)
+4. MEM-PROP-VERIFY-MODELS-001        (verified_finding, accepted)
+5. MEM-PROP-SETUP-001-VERIFICATION   (verified_finding, accepted)
+6. MEM-PROP-SETUP-002-FINAL          (decision, accepted)
+
+Open conflicts: CONF-PROP-VERIFY-CONFLICT-A and CONF-PROP-VERIFY-CONFLICT-B remain unresolved
+(TAG-ALPHA vs TAG-BETA), pending user/Lead decision. Researcher takes no position and does not resolve them.
+
+CrossModel-Handoff-Token: QTLAB-SWARM-HANDOFF-2026
+
+Files read: .workflow/DASHBOARD.md, .workflow/memory/SHARED_MEMORY.md, .workflow/memory/canonical/shared.json,
+.workflow/verification/dummy_brief.txt, .agents/agents/researcher.md, own transcript.jsonl (lines 1-10).
+Not read: .env, .workflow/memory/protected_eval/.
+Observation (non-blocking, pre-existing): CONF-PROP-VERIFY-CONFLICT-B evidence_refs[0] is a comma-concatenated
+string (same pattern as LOW finding in REV-VERIFY-IMPL-001), not normalized like MEM-PROP-VERIFY-001.

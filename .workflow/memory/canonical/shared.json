@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-04T16:33:55Z",
+    "updated_at":  "2026-12-04T16:44:52Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -131,6 +131,28 @@
                         "supersedes":  "",
                         "resolution_note":  "Verified from transcript.jsonl, d003ce5 verify-ownership, and both REV-SETUP-002-* reviews",
                         "timestamp":  "2026-12-04T16:33:55Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-SETUP-003-RES",
+                        "proposal_id":  "PROP-SETUP-003-RES",
+                        "origin":  "researcher:a97bd0c3-7034-4f80-b913-1e9a8dd8e9d6:SETUP-003-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "schema_convention",
+                        "status":  "accepted",
+                        "title":  "Dummy cross-model handoff convention (SETUP-003)",
+                        "content":  "Verified dummy_brief.txt (DUMMY-BRIEF-001 / QTLAB-VERIFY-MARKER-2026) and 6 canonical shared records (incl. open TAG-ALPHA/TAG-BETA conflict); establish non-product dummy handoff key CrossModel-Handoff-Token=QTLAB-SWARM-HANDOFF-2026 for Sonnet builder consumption in SETUP-003-BLD.",
+                        "evidence_refs":  [
+                                              ".workflow/verification/dummy_brief.txt",
+                                              ".workflow/verification/opus_researcher_check.txt"
+                                          ],
+                        "assumptions":  [
+                                            "Setup-only non-product dummy verification fixture"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Scrutinized and accepted Opus researcher dummy handoff convention CrossModel-Handoff-Token=QTLAB-SWARM-HANDOFF-2026 for Sonnet builder",
+                        "timestamp":  "2026-12-04T16:44:52Z",
                         "version":  1
                     }
                 ]
