@@ -60,10 +60,12 @@ For every authorized task:
 4. `impl-test-reviewer` and `domain-evidence-reviewer` run **independently** and submit initial findings **before** seeing each other's conclusions. A reproducible defect cannot be dismissed by majority vote.
 5. `lead` resolves confirmed blockers, assigns targeted corrections and reruns affected checks (up to `max_correction_rounds = 2`).
 6. **Lead-only GitHub publication & merge**:
-   - Only `lead` pushes branches, creates PRs, enables squash auto-merge, and verifies merges. Routine pushes, PR creation, and merges following this procedure are authorized for agreed tasks without separate per-action confirmation.
+   - Only `lead` pushes branches, creates PRs, merges (or enables squash auto-merge, only after explicit user approval), and verifies merges.
+   - **Pre-push notification**: Before pushing a branch, `lead` must notify the user with: the branch name and purpose of the push; the features, fixes, and important files included; tests actually run, their results, and independent review status; and any unresolved findings or limitations.
+   - **Push & PR without waiting**: After giving that notification, `lead` may push and open or update the PR without waiting for a reply, then send the user the PR URL and a concise review/CI summary (including the exact PR head commit SHA) when ready.
    - PR description must follow `.github/PULL_REQUEST_TEMPLATE.md` (Problem, Changes, Validation Evidence, Independent Review IDs, Limitations, Linked Task ID).
    - Require passing CI checks on the current PR revision and resolution of confirmed blocking findings.
-   - Enable GitHub squash auto-merge when internal review is complete and repository rules permit it.
+   - **Explicit approval before merge**: `lead` must wait for the user's **explicit approval** before merging or enabling auto-merge; this supersedes all earlier authorization for automatic merges. Approval applies **only** to the PR revision presented to the user; if substantive changes follow, `lead` must summarize them and request explicit approval again before merging or enabling auto-merge. Merging also requires completed internal reviews and that repository rules permit it.
    - Preserve stricter repository protections: **never** bypass protections, force-push the default branch, disable failing checks, or weaken approval requirements.
    - **Internal agent reviews are NOT separate GitHub identities**: never fabricate GitHub approvals or assume one GitHub account satisfies required external approvals; report if an independent GitHub approval is required.
    - Always distinguish **`auto-merge enabled`** from **`merged`**, and verify/report the actual PR URL and merged commit SHA.
@@ -85,6 +87,7 @@ For every authorized task:
   - Any remaining defects, limitations, or changes to previously reported behaviour.
   - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
   - What happens next.
+- Pre-push notification is mandatory before every push, and explicit user approval is mandatory before merging or enabling auto-merge (see §4 item 6).
 - Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
 
 ### Local `.env` Handling

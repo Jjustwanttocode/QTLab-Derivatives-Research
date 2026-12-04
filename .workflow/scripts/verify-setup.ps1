@@ -46,6 +46,10 @@ Assert-True ($cfg.roster.dynamic_helpers.researcher.max_active -eq 1) "dynamic r
 Assert-True ($cfg.roster.dynamic_helpers.builder.max_active -eq 1) "dynamic builder cap == 1"
 Assert-True ($cfg.roster.dynamic_helpers.reviewer.max_active -eq 1) "dynamic reviewer cap == 1"
 Assert-True ($cfg.github_workflow.internal_agent_reviews_count_as_github_approvals -eq $false) "internal reviews never fabricate GitHub approvals"
+Assert-True ($cfg.github_workflow.prefer_auto_merge -eq $false) "github_workflow.prefer_auto_merge == false"
+Assert-True ($cfg.github_workflow.require_pre_push_notification -eq $true) "github_workflow.require_pre_push_notification == true"
+Assert-True ($cfg.github_workflow.require_explicit_user_merge_approval -eq $true) "github_workflow.require_explicit_user_merge_approval == true"
+Assert-True ($cfg.github_workflow.merge_approval_scoped_to_pr_revision -eq $true) "github_workflow.merge_approval_scoped_to_pr_revision == true"
 Assert-True ($null -ne $cfg.swarm_policy) "swarm_policy configured in config.json"
 Assert-True ($cfg.swarm_policy.platform_workers_excluded_from_project_cap -contains "monitor") "swarm_policy excludes platform monitor worker from project cap"
 Assert-True ($cfg.swarm_policy.worker_swarm_add_prohibited -eq $true) "swarm_policy prohibits worker swarm add"
@@ -96,6 +100,8 @@ foreach ($doc in $reportingDocs) {
             ($docTxt -match "PR opened") -and
             ($docTxt -match "merged")
         ) "$($doc.Label) explicitly distinguishes local/pushed/PR opened/merged states"
+        Assert-True ($docTxt -match "pre-push notification") "$($doc.Label) requires pre-push notification before pushing"
+        Assert-True (($docTxt -match "explicit user approval") -and ($docTxt -match "before merging or enabling auto-merge")) "$($doc.Label) requires explicit user approval before merging or enabling auto-merge"
         Assert-True ($docTxt -match "\.env") "$($doc.Label) documents local .env handling"
     }
 }

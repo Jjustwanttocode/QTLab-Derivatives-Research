@@ -109,10 +109,12 @@ The verification fixtures live strictly under `.workflow/verification/` and `VER
 | `builder` / `builder-aux` (Static + max 1 Dynamic) | Claude Sonnet (resolved via `swarm models`) | **Unsupported** in `invoke_subagent` (4-tier enum only) | Invoke `/swarm` and pin Claude Sonnet with `workspace:"share"` |
 | `impl-test-reviewer`, `domain-evidence-reviewer`, `reviewer-aux` | Google Gemini 4 Hydrogen (`gemini-4-hydrogen`) | **Natively verified**: `Model="pro"` → `gemini-4-hydrogen-tiered-xhigh`; `Model="flash"` → `gemini-4-hydrogen-tiered-high` | Works natively in both `invoke_subagent` and `/swarm` |
 
-## 5. Formal GitHub PR, CI & Auto-Merge Procedure
+## 5. Formal GitHub PR, CI & Merge-Approval Procedure
 
 - **Repository files**: `.gitignore`, `.env.example`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/workflows/workflow-setup-checks.yml`, `.workflow/scripts/verify-setup.ps1`.
-- **Ownership**: Only `lead` pushes branches, opens PRs, enables squash auto-merge (`gh pr merge --auto --squash --delete-branch`), and verifies actual merge completion (`mergedAt` + `mergeCommit`). Builders work in scoped feature branches / disjoint paths or isolated worktrees and return local commits/patches to `lead`.
+- **Ownership**: Only `lead` pushes branches, opens PRs, merges or enables squash auto-merge (`gh pr merge --auto --squash --delete-branch`) only after explicit user approval, and verifies actual merge completion (`mergedAt` + `mergeCommit`). Builders work in scoped feature branches / disjoint paths or isolated worktrees and return local commits/patches to `lead`.
+- **Pre-push notification**: Before pushing a branch, `lead` notifies the user with the branch name and purpose; features, fixes, and important files included; tests actually run, results, and independent review status; and unresolved findings or limitations. Afterwards `lead` may push and open or update the PR (per `.github/PULL_REQUEST_TEMPLATE.md`) without waiting for a reply, then sends the PR URL and a concise review/CI summary including the exact PR head commit SHA.
+- **Explicit user approval before merge**: `lead` waits for the user's explicit approval before merging or enabling auto-merge (supersedes all earlier automatic-merge authorization). Approval applies only to the PR revision presented; if substantive changes follow, `lead` summarizes them and requests explicit approval again.
 - **Merge safety**: Require passing CI checks on current PR head and resolved blocking findings; preserve branch protections; never force-push default branch or fabricate GitHub approvals from internal agent reviews. Always distinguish `auto-merge enabled` from `merged`.
 
 ## 6. Swarm Governance, Platform Workers & Independent Review Protocol
@@ -133,6 +135,7 @@ The verification fixtures live strictly under `.workflow/verification/` and `VER
   - Any remaining defects, limitations, or changes to previously reported behaviour.
   - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
   - What happens next.
+- Pre-push notification is mandatory before every push, and explicit user approval is mandatory before merging or enabling auto-merge (see §5).
 - Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
 
 ### Local `.env` Handling
