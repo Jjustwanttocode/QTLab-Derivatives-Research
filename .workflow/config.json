@@ -122,5 +122,17 @@
       "*.pem",
       ".workflow/memory/protected_eval/*"
     ]
+  },
+  "swarm_policy": {
+    "platform_workers_excluded_from_project_cap": [
+      "monitor"
+    ],
+    "platform_worker_restrictions": "Platform infrastructure workers (e.g., monitor) must be reported separately in swarm status audits and must never edit product code, edit canonical memory, or count as project reviewers/builders.",
+    "builder_workspace_mode": "share",
+    "reader_and_reviewer_workspace_mode": "inherit",
+    "worker_swarm_add_prohibited": true,
+    "worker_swarm_add_enforcement_note": "PreToolUse hook checks swarm add concurrency/helper caps, but cannot identify caller role from stdin payload; worker anti-recursion on swarm add is additionally enforced by policy and Lead swarm status audit.",
+    "independent_review_board_protocol": "sealed_file_first_minimal_board_ack",
+    "independent_review_advisory_limitation": "Swarm uses a shared message board and shared filesystem under workspace='inherit'; therefore preventing cross-reading of sibling review files or board messages is advisory and post-hoc audited via transcript.jsonl and timestamps. Use invoke_subagent (natively routed to Gemini 4 Hydrogen) when strict context isolation is required."
   }
 }

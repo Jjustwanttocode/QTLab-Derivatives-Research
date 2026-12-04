@@ -46,6 +46,9 @@ Assert-True ($cfg.roster.dynamic_helpers.researcher.max_active -eq 1) "dynamic r
 Assert-True ($cfg.roster.dynamic_helpers.builder.max_active -eq 1) "dynamic builder cap == 1"
 Assert-True ($cfg.roster.dynamic_helpers.reviewer.max_active -eq 1) "dynamic reviewer cap == 1"
 Assert-True ($cfg.github_workflow.internal_agent_reviews_count_as_github_approvals -eq $false) "internal reviews never fabricate GitHub approvals"
+Assert-True ($null -ne $cfg.swarm_policy) "swarm_policy configured in config.json"
+Assert-True ($cfg.swarm_policy.platform_workers_excluded_from_project_cap -contains "monitor") "swarm_policy excludes platform monitor worker from project cap"
+Assert-True ($cfg.swarm_policy.worker_swarm_add_prohibited -eq $true) "swarm_policy prohibits worker swarm add"
 
 # 2. Static agent files & anti-recursion tool boundaries
 $agentsDir = Join-Path $RepoRoot ".agents\agents"
@@ -71,6 +74,7 @@ $hooksPath = Join-Path $RepoRoot ".agents\hooks.json"
 Assert-True (Test-Path $hooksPath) ".agents/hooks.json exists"
 $hooksObj = (Get-Content -Raw $hooksPath) | ConvertFrom-Json
 Assert-True ($null -ne $hooksObj.'qtlab-workflow-guard') "qtlab-workflow-guard hook registered"
+Assert-True ($hooksObj.'qtlab-workflow-guard'.PreToolUse[0].matcher -match "swarm") "hooks matcher covers swarm"
 
 $hAllow = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/notes.txt"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hAllow.decision -eq "allow") "pretool-guard allows normal write_file"
@@ -80,6 +84,21 @@ Assert-True ($hDenyCanon.decision -eq "deny") "pretool-guard denies direct canon
 
 $hDenyRec = ('{"toolCall":{"name":"define_subagent","args":{"Name":"x","EnableSubagentTools":true}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
 Assert-True ($hDenyRec.decision -eq "deny") "pretool-guard denies EnableSubagentTools=true"
+
+$hAllowSwarm = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hAllowSwarm.decision -eq "allow") "pretool-guard allows valid single swarm add"
+
+$hDenySwarmCap = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher","n":4}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenySwarmCap.decision -eq "deny") "pretool-guard denies swarm add exceeding max_concurrent_workers"
+
+$hDenySwarmDyn = ('{"toolCall":{"name":"swarm","args":{"action":"add","name":"researcher-aux","n":2}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenySwarmDyn.decision -eq "deny") "pretool-guard denies dynamic helper swarm add with n=2"
+
+$hDenyRevEdit = ('{"toolCall":{"name":"edit_file","args":{"Path":"c:/repo/.workflow/memory/reviews/REV-TEST.json"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyRevEdit.decision -eq "deny") "pretool-guard denies edit_file on immutable review"
+
+$hDenyProt = ('{"toolCall":{"name":"write_file","args":{"Path":"c:/repo/.workflow/memory/protected_eval/holdout.csv"}}}' | powershell -NoProfile -ExecutionPolicy Bypass -File $HookScript) | ConvertFrom-Json
+Assert-True ($hDenyProt.decision -eq "deny") "pretool-guard denies direct write to protected_eval"
 
 # 4. Canonical shared memory JSON validity
 foreach ($ws in @("shared", "trading-research", "options-pricing")) {
@@ -135,6 +154,12 @@ try {
 
     $rNonLead = Run-Wf @("resolve-memory","-Actor","researcher","-Action","accept","-ProposalId","PROP-NONEXISTENT")
     Assert-True ($rNonLead.code -ne 0 -and $rNonLead.output -match "ENFORCED POLICY") "workflow.ps1 blocks non-lead resolve-memory"
+
+    $rOwnOk = Run-Wf @("verify-ownership","-TaskId","CI-W2","-ChangedFiles","ci/a.txt")
+    Assert-True ($rOwnOk.code -eq 0) "workflow.ps1 verify-ownership allows declared file_ownership"
+
+    $rOwnBad = Run-Wf @("verify-ownership","-TaskId","CI-W2","-ChangedFiles","ci/outside.txt")
+    Assert-True ($rOwnBad.code -ne 0 -and $rOwnBad.output -match "ENFORCED OWNERSHIP VIOLATION") "workflow.ps1 verify-ownership blocks outside file_ownership"
 } finally {
     Get-ChildItem (Join-Path $WorkflowDir "tasks\CI-*.json") -ErrorAction SilentlyContinue | Remove-Item -Force
     [void](Run-Wf @("render"))

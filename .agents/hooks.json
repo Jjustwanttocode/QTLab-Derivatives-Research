@@ -3,7 +3,7 @@
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "define_subagent|invoke_subagent|write_file|edit_file",
+        "matcher": "define_subagent|invoke_subagent|swarm|write_file|edit_file",
         "hooks": [
           {
             "type": "command",

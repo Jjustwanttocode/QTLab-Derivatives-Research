@@ -40,7 +40,16 @@ Configuration lives in `.workflow/config.json`:
 - `max_concurrent_builders`: **2** (1 static + up to 1 dynamic, with disjoint file ownership or isolated git worktrees).
 - `max_dynamic_helpers`: `{ "researcher": 1, "builder": 1, "reviewer": 1 }`.
 - `max_correction_rounds`: **2** (escalate unresolved failures to the user with evidence and options rather than looping).
-- **No recursive spawning**: Workers must never spawn subagents. Static definitions omit `invoke_subagent` / `define_subagent` and dynamic definitions set `EnableSubagentTools: false`.
+- **No recursive spawning**: Workers must never spawn subagents (`invoke_subagent` / `define_subagent` omitted; dynamic definitions set `EnableSubagentTools: false`) and must **never** call `swarm{action:"add"}` to add project workers on their own (`swarm_policy.worker_swarm_add_prohibited = true`).
+
+### Swarm Governance, Platform Workers & Independent Review Protocol
+- **Platform workers (e.g., `monitor`)**: Any platform-added infrastructure worker such as `monitor` is excluded from the `max_concurrent_workers = 3` project cap (`swarm_policy.platform_workers_excluded_from_project_cap`), must be accounted for separately in `swarm status` audits, and must never edit product code, mutate canonical memory, or count as a project builder or reviewer.
+- **Workspace isolation & post-hoc file-ownership verification**: Builders spawned via `/swarm` must use `workspace:"share"` (readers, researchers, and reviewers use `workspace:"inherit"`). Before accepting any Builder's work from an isolated share/branch, Lead must inspect `git diff --name-only` and run `.workflow/scripts/workflow.ps1 verify-ownership -TaskId <id> -ChangedFiles <files>`.
+- **PreToolUse hook scope**: `.agents/hooks.json` routes `define_subagent|invoke_subagent|swarm|write_file|edit_file` through `.workflow/scripts/pretool-guard.ps1` (blocking direct canonical/history writes, review edits, non-README `protected_eval/` writes, recursive `define_subagent`, and `swarm add` batches exceeding concurrency/helper caps). Because Antigravity's `PreToolUse` stdin payload does not identify the caller role, worker `swarm add` prohibition is additionally enforced by policy and Lead `swarm status` audit.
+- **Preserving independent initial reviews on Swarm's shared board**:
+  1. Reviewers run under `workspace:"inherit"` and submit their immutable initial review directly via `.workflow/scripts/workflow.ps1 submit-review -IndependentInitial` **before** reading the sibling review file or substantive board posts.
+  2. Reviewers post only a minimal non-substantive acknowledgment on the shared board (e.g., `REV-<id> submitted; verdict withheld until Lead unlocks cross-review`) until Lead confirms both initial reviews are saved.
+  3. **Advisory limitation**: Because Swarm shares a message board and filesystem under `workspace:"inherit"`, cross-reading prevention on Swarm is advisory and audited post-hoc via `transcript.jsonl` and submission timestamps. When strict context isolation is required, invoke `impl-test-reviewer` and `domain-evidence-reviewer` natively via `invoke_subagent` (`Model="pro"` or `"flash"` → Google Gemini 4 Hydrogen).
 
 ## 4. Formal Development, Review & GitHub Workflow
 

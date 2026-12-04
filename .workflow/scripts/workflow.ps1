@@ -10,7 +10,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("init", "register-task", "update-task", "propose-memory", "resolve-memory", "submit-review", "record-handoff", "render", "status")]
+    [ValidateSet("init", "register-task", "update-task", "propose-memory", "resolve-memory", "submit-review", "record-handoff", "verify-ownership", "render", "status")]
     [string]$Command,
 
     [string]$TaskId = "",
@@ -46,7 +46,8 @@ param(
     [string[]]$ReproducibleDefects = @(),
     [string[]]$Blockers = @(),
     [string[]]$EvidenceRefs = @(),
-    [string[]]$Assumptions = @()
+    [string[]]$Assumptions = @(),
+    [string[]]$ChangedFiles = @()
 )
 
 Set-StrictMode -Version Latest
@@ -469,6 +470,7 @@ $Inputs = @(Normalize-PathList -Items $Inputs)
 $FileOwnership = @(Normalize-PathList -Items $FileOwnership)
 $ArtifactPaths = @(Normalize-PathList -Items $ArtifactPaths)
 $EvidenceRefs = @(Normalize-PathList -Items $EvidenceRefs)
+$ChangedFiles = @(Normalize-PathList -Items $ChangedFiles)
 
 # --- Main Command Dispatch ---
 $HasCorrectionRound = $PSBoundParameters.ContainsKey("CorrectionRound")
@@ -764,6 +766,38 @@ Invoke-WithLock {
             Write-JsonAtomic -Path $hPath -Object $hObj
             Render-Views -Cfg $cfg
             Write-Output ([ordered]@{ ok = $true; command = "record-handoff"; handoff_id = $hid; path = $hPath } | ConvertTo-Json -Compress)
+        }
+
+        "verify-ownership" {
+            if ([string]::IsNullOrWhiteSpace($TaskId)) { throw "-TaskId is required." }
+            $taskPath = Join-Path $TasksDir "$TaskId.json"
+            if (-not (Test-Path $taskPath)) { throw "Task '$TaskId' not found." }
+            $task = Read-JsonFile -Path $taskPath
+            $owned = @($task.file_ownership)
+            if ($owned.Count -eq 0) {
+                throw "ENFORCED POLICY: Task '$TaskId' has no declared file_ownership."
+            }
+            $violations = @()
+            foreach ($cf in @($ChangedFiles)) {
+                $ncf = Normalize-RelPath $cf
+                if ([string]::IsNullOrEmpty($ncf)) { continue }
+                $covered = $false
+                foreach ($of in $owned) {
+                    $nof = Normalize-RelPath $of
+                    if ([string]::IsNullOrEmpty($nof)) { continue }
+                    if ($ncf -eq $nof -or $ncf.StartsWith($nof + "/")) {
+                        $covered = $true
+                        break
+                    }
+                }
+                if (-not $covered) {
+                    $violations += $cf
+                }
+            }
+            if ($violations.Count -gt 0) {
+                throw "ENFORCED OWNERSHIP VIOLATION: Task '$TaskId' modified files outside declared file_ownership ($($owned -join ', ')): $($violations -join ', ')"
+            }
+            Write-Output ([ordered]@{ ok = $true; command = "verify-ownership"; task_id = $TaskId; checked_count = @($ChangedFiles).Count } | ConvertTo-Json -Compress)
         }
 
         "render" {

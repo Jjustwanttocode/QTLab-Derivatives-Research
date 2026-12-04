@@ -53,6 +53,11 @@ Update `run_id`, `status`, `ArtifactPaths`, `CommandsExecuted`, `ObservedResults
 - Both static reviewers (`impl-test-reviewer`, `domain-evidence-reviewer`) submit immutable initial reviews via `workflow.ps1 submit-review -IndependentInitial` before viewing each other's findings.
 - Only `lead` resolves proposals via `workflow.ps1 resolve-memory -Actor lead -Action accept|reject|supersede|mark_conflict`. Lead must scrutinize mathematical/methodological conclusions before acceptance.
 
+### Swarm Governance, Platform Workers & Board Review Safeguards
+- **Platform workers**: Exclude platform-added workers (e.g., `monitor`) from the `max_concurrent_workers = 3` project cap, account for them separately in `swarm status` reports, and prohibit them from product edits, canonical memory edits, or reviewer/builder duties.
+- **Workspaces & ownership verification**: Use `workspace:"share"` for Builders (`builder`, `builder-aux`) and `workspace:"inherit"` for readers/researchers/reviewers. Before integrating a Builder's work, verify `git diff --name-only` with `workflow.ps1 verify-ownership -TaskId <id> -ChangedFiles <files>`. Workers are prohibited from calling `swarm{action:"add"}` (`pretool-guard.ps1` enforces concurrency/helper caps on `swarm add`; Lead audits `swarm status` for unauthorized workers).
+- **Independent initial reviews on Swarm's shared board**: Reviewers write their sealed initial review via `workflow.ps1 submit-review -IndependentInitial` first and post only a minimal non-substantive acknowledgment on the board until Lead confirms both initial reviews exist. Advisory limitation: Swarm's shared board and shared `inherit` filesystem mean non-cross-reading is audited post-hoc via `transcript.jsonl` and timestamps; use native `invoke_subagent` on Gemini 4 Hydrogen when strict context isolation is required.
+
 ## 5. Formal GitHub Development, PR, CI & Auto-Merge Procedure (Lead Only)
 
 For authorized product or setup tasks once the local git clone and `gh` CLI are authenticated:
