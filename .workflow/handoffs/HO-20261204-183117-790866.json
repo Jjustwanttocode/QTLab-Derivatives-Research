@@ -1,0 +1,18 @@
+{
+    "id":  "HO-20261204-183117-790866",
+    "origin":  "builder",
+    "workstream":  "shared",
+    "status":  "handed_off",
+    "from_agent":  "builder",
+    "to_agent":  "domain-evidence-reviewer",
+    "task_id":  "WF-004-REV-DOM",
+    "summary":  "WF-004 commit e692704 landed on shared/WF-004-github-publication-rules for policy and evidence audit.",
+    "evidence_refs":  [
+
+                      ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T18:31:17Z",
+    "version":  1
+}

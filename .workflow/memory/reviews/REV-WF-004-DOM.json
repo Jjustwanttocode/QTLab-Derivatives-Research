@@ -1,0 +1,47 @@
+{
+    "review_id":  "REV-WF-004-DOM",
+    "task_id":  "WF-004-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "88d50a4c-d734-4637-bf74-4a22b6d9288d",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Requirement (a) Pre-push notification PASS: AGENTS.md (lines 64, 90), .agents/agents/lead.md (lines 38, 59), .agents/skills/qtlab-workflow/SKILL.md (lines 3, 68, 87), and .workflow/WORKFLOW_GUIDE.md (lines 116, 138) all require pre-push notification before every push covering all four required elements: (1) branch name and purpose, (2) features/fixes and important files included, (3) tests actually run with results and independent review status, and (4) unresolved findings or limitations. .workflow/config.json (line 112) sets github_workflow.require_pre_push_notification=true.",
+                     "Requirement (b) Push and PR without waiting, then PR URL/summary PASS: AGENTS.md (line 65), .agents/agents/lead.md (lines 39, 59), .agents/skills/qtlab-workflow/SKILL.md (lines 68-70), and .workflow/WORKFLOW_GUIDE.md (line 116) specify that after the pre-push notification, Lead may push and open or update the PR (per .github/PULL_REQUEST_TEMPLATE.md) without waiting for a reply, and send the user the PR URL and concise review/CI summary including exact PR head commit SHA when ready.",
+                     "Requirement (c) Explicit user approval before merge or auto-merge PASS: AGENTS.md (lines 63, 68, 90), .agents/agents/lead.md (lines 40, 59), .agents/skills/qtlab-workflow/SKILL.md (lines 3, 61, 71-72, 87), and .workflow/WORKFLOW_GUIDE.md (lines 112, 115, 117, 138) require waiting for explicit user approval before merging or enabling auto-merge. .workflow/config.json flips prefer_auto_merge from true to false (line 111) and sets require_explicit_user_merge_approval=true (line 113).",
+                     "Requirement (d) Revision-scoped approval PASS: AGENTS.md (line 68), .agents/agents/lead.md (line 40), .agents/skills/qtlab-workflow/SKILL.md (line 71), and .workflow/WORKFLOW_GUIDE.md (line 117) state that approval applies only to the PR revision presented (anchored by exact head commit SHA) and that substantive changes require summarizing changes and requesting explicit approval again before merging or enabling auto-merge. .workflow/config.json (line 114) sets merge_approval_scoped_to_pr_revision=true.",
+                     "Requirement (e) Supersedes prior automatic-merge authorization, preserves CI/review gates, zero contradictions PASS: All four markdown docs explicitly state the rule supersedes all earlier automatic-merge authorization while preserving independent reviews (impl-test-reviewer and domain-evidence-reviewer), non-dismissal of reproducible defects, passing CI checks on current PR head, branch-protection safeguards, no fabricated GitHub approvals (internal_agent_reviews_count_as_github_approvals=false), and distinguishing auto-merge enabled from merged. Repo-wide git grep across AGENTS.md, .agents/, .workflow/config.json, .workflow/WORKFLOW_GUIDE.md, .workflow/scripts/, .workflow/memory/canonical/, .workflow/memory/proposals/, .workflow/verification/, .github/, docs/, README.md, and ROADMAP.md found zero leftover contradictory clauses authorizing unapproved auto-merge or unnotified push.",
+                     "Git diff and ownership audit PASS: git diff main..HEAD consists solely of commit e692704 (+30/-12 across 6 files: .agents/agents/lead.md, .agents/skills/qtlab-workflow/SKILL.md, .workflow/WORKFLOW_GUIDE.md, .workflow/config.json, .workflow/scripts/verify-setup.ps1, AGENTS.md), matching WF-004-BLD.json file_ownership (workflow.ps1 verify-ownership passed checked_count=6). Working-tree edits/untracked files outside HEAD are strictly WF-004 task/handoff/dashboard/SHARED_MEMORY ledger artifacts. verify-setup.ps1 exited 0 (ALL WORKFLOW SETUP CHECKS PASSED., 110 [PASS] assertions).",
+                     "Non-blocking informational notes: (i) SKILL.md:72 still uses --auto in the gh pr merge \u003cpr\u003e --auto --squash --delete-branch command snippet while config.json:111 sets prefer_auto_merge=false (line 71 still strictly requires explicit user approval before either merging or enabling auto-merge, so no policy contradiction exists); (ii) lead.md:39 orders \u0027Monitor required CI checks on the current PR head.\u0027 after \u0027...when ready.\u0027 whereas SKILL.md:70 places gh pr checks --watch before sending the summary; (iii) verify-setup.ps1:103-104 checks markdown docs via regex only for \u0027pre-push notification\u0027 and \u0027explicit user approval\u0027 + \u0027before merging or enabling auto-merge\u0027, while full compliance of requirements (b), (d), and (e) in markdown docs was verified directly by line-by-line review."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "AGENTS.md:60-91",
+                          ".agents/agents/lead.md:35-60",
+                          ".agents/skills/qtlab-workflow/SKILL.md:1-91",
+                          ".workflow/WORKFLOW_GUIDE.md:112-142",
+                          ".workflow/config.json:104-128",
+                          ".workflow/scripts/verify-setup.ps1:48-52",
+                          ".workflow/scripts/verify-setup.ps1:95-106",
+                          ".workflow/tasks/WF-004-BLD.json:15-22",
+                          ".workflow/tasks/WF-004-REV-DOM.json:1-36"
+                      ],
+    "commands_executed":  [
+                              "git status; git branch --show-current; git log -n 5 --oneline; git diff main..HEAD",
+                              "git diff main..HEAD --stat; git log main..HEAD --oneline; git diff --name-only main..HEAD",
+                              "git grep -n -i -E \u0027auto-merge|auto_merge|automatic|pre-push|approval|confirmation|without.*confirm|Standing Reporting|push.*branch|merge.*PR\u0027 -- . \u0027:!.workflow/memory/reviews\u0027 \u0027:!.workflow/memory/history\u0027 \u0027:!.workflow/tasks\u0027 \u0027:!.workflow/handoffs\u0027 \u0027:!.workflow/DASHBOARD.md\u0027 \u0027:!.workflow/memory/SHARED_MEMORY.md\u0027",
+                              "git grep -n -i -E \u0027gh pr|auto.?merge|squash|without.*reply|without.*waiting|routine.*push|without separate\u0027 -- AGENTS.md .agents/ .workflow/config.json .workflow/WORKFLOW_GUIDE.md .workflow/scripts/ .github/ README.md ROADMAP.md",
+                              "git grep -n -i -E \u0027auto.?merge|pre-push|routine push|without separate|automatic merge\u0027 -- docs/ .workflow/verification/ .workflow/memory/proposals/ .workflow/memory/canonical/",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow\\scripts\\verify-setup.ps1 (exit 0, ALL WORKFLOW SETUP CHECKS PASSED.)",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow\\scripts\\workflow.ps1 verify-ownership -TaskId WF-004-BLD -ChangedFiles \u0027AGENTS.md,.agents/agents/lead.md,.agents/skills/qtlab-workflow/SKILL.md,.workflow/WORKFLOW_GUIDE.md,.workflow/config.json,.workflow/scripts/verify-setup.ps1\u0027 (ok=true, checked_count=6)"
+                          ],
+    "assumptions":  [
+                        "Sealed-first board review protocol observed: neither .workflow/memory/reviews/REV-WF-004-IMPL.json, .workflow/tasks/WF-004-REV-IMPL.json, .workflow/memory/SHARED_MEMORY.md, .workflow/DASHBOARD.md, nor board posts beyond assignment #35 were read prior to submitting REV-WF-004-DOM.",
+                        "WF-004 is a governance/documentation/setup-test change; GitHub remote push/PR/CI behavior is checked statically and via verify-setup.ps1 rather than live GitHub PR execution."
+                    ],
+    "timestamp":  "2026-12-04T18:35:45Z",
+    "version":  1
+}
