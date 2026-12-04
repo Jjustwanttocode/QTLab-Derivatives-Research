@@ -1,0 +1,36 @@
+{
+    "task_id":  "WF-004-REV-DOM",
+    "parent_id":  "WF-004",
+    "workstream":  "shared",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "88d50a4c-d734-4637-bf74-4a22b6d9288d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "WF-004 independent workflow policy and evidence compliance audit",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-04T18:31:14Z",
+    "updated_at":  "2026-12-04T18:39:45Z"
+}

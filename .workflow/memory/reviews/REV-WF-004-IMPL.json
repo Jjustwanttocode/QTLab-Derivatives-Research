@@ -1,0 +1,40 @@
+{
+    "review_id":  "REV-WF-004-IMPL",
+    "task_id":  "WF-004-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "d90a59d0-c8c3-4d24-a2bf-3ae02bd286df",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "All 110 assertions in .workflow/scripts/verify-setup.ps1 pass (exit 0) on commit e692704.",
+                     "git diff --name-only main..HEAD touches strictly the 6 authorized files: .agents/agents/lead.md, .agents/skills/qtlab-workflow/SKILL.md, .workflow/WORKFLOW_GUIDE.md, .workflow/config.json, .workflow/scripts/verify-setup.ps1, and AGENTS.md; working tree has zero modifications to those 6 files.",
+                     "config.json sets github_workflow.prefer_auto_merge=false, require_pre_push_notification=true, require_explicit_user_merge_approval=true, merge_approval_scoped_to_pr_revision=true without altering safety invariants.",
+                     "Isolated temp-copy negative tests (11 runs in TEMP, cleaned up afterwards) proved baseline passes (exit 0, 110 PASS, 0 FAIL) and verify-setup.ps1 fails (exit 1) when prefer_auto_merge=true, when the 3 new approval flags are false, when pre-push notification is removed from any of the 4 doc files, or when either explicit user approval or before merging or enabling auto-merge is removed from any of the 4 doc files.",
+                     "Non-blocking note: verify-setup.ps1 lines 103-104 use document-wide regex substring checks (consistent with lines 95-105) rather than section-scoped checks, and lines 49-52 rely on StrictMode PropertyNotFoundException rather than PSObject.Properties guards if keys were omitted; all 4 docs and config.json currently satisfy both sections cleanly."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "commit:e692704cac2f9010ebb4c8640a6f9355f4261399",
+                          ".workflow/config.json#L104-L128",
+                          ".workflow/scripts/verify-setup.ps1#L48-L55",
+                          ".workflow/scripts/verify-setup.ps1#L84-L112",
+                          "AGENTS.md#L62-L91",
+                          ".agents/agents/lead.md#L35-L60",
+                          ".agents/skills/qtlab-workflow/SKILL.md#L61-L88",
+                          ".workflow/WORKFLOW_GUIDE.md#L112-L140"
+                      ],
+    "commands_executed":  [
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow\\scripts\\verify-setup.ps1 (exit 0, 110 PASS, 0 FAIL)",
+                              "git diff --name-only main..HEAD (verified strictly 6 authorized files)",
+                              "git diff HEAD -- AGENTS.md .agents/agents/lead.md .agents/skills/qtlab-workflow/SKILL.md .workflow/WORKFLOW_GUIDE.md .workflow/config.json .workflow/scripts/verify-setup.ps1 (empty)",
+                              "Isolated TEMP neg_test.ps1 11-case suite (baseline exit 0; 10 negative cases exit 1 with exact expected [FAIL] assertions; TEMP cleaned)"
+                          ],
+    "assumptions":  [
+                        "Sealed-First Board Review Protocol enforced: did not read REV-WF-004-DOM.json or substantive board posts prior to submission; CI workflow execution on GitHub runner occurs after Lead pushes branch per pre-push notification rule."
+                    ],
+    "timestamp":  "2026-12-04T18:38:56Z",
+    "version":  1
+}

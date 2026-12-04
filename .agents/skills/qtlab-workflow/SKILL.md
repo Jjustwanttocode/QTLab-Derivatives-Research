@@ -1,6 +1,6 @@
 ---
 name: qtlab-workflow
-description: Operational runbook for the QTLab Derivatives Research multi-agent workflow, including model routing verification, task ledger, shared-memory proposals, independent reviews, and Lead-coordinated GitHub PR/CI/auto-merge workflow.
+description: Operational runbook for the QTLab Derivatives Research multi-agent workflow, including model routing verification, task ledger, shared-memory proposals, independent reviews, and Lead-coordinated GitHub workflow (pre-push notification, PR/CI, merge only after explicit user approval).
 ---
 
 # QTLab Multi-Agent Workflow Runbook
@@ -58,17 +58,17 @@ Update `run_id`, `status`, `ArtifactPaths`, `CommandsExecuted`, `ObservedResults
 - **Workspaces & ownership verification**: Register Swarm tasks as `-Status queued`, spawn via `swarm{action:"add"}`, then call `workflow.ps1 update-task -Status running` with `run_id` so `pretool-guard.ps1` enforces strict additive caps cleanly. Use `workspace:"share"` for Builders (`builder`, `builder-aux`) and `workspace:"inherit"` for readers/researchers/reviewers. Before integrating a Builder's work, verify `git diff --name-only` with `workflow.ps1 verify-ownership -TaskId <id> -ChangedFiles <files>`. Workers are prohibited from calling `swarm{action:"add"}` (`pretool-guard.ps1` enforces concurrency/helper caps on `swarm add`; Lead audits `swarm status` for unauthorized workers).
 - **Independent initial reviews on Swarm's shared board**: Reviewers write their sealed initial review via `workflow.ps1 submit-review -IndependentInitial` first and post only a minimal non-substantive acknowledgment on the board until Lead confirms both initial reviews exist. Advisory limitation: Swarm's shared board and shared `inherit` filesystem mean non-cross-reading is audited post-hoc via `transcript.jsonl` and timestamps; use native `invoke_subagent` on Gemini 4 Hydrogen when strict context isolation is required.
 
-## 5. Formal GitHub Development, PR, CI & Auto-Merge Procedure (Lead Only)
+## 5. Formal GitHub Development, PR, CI & Merge-Approval Procedure (Lead Only)
 
 For authorized product or setup tasks once the local git clone and `gh` CLI are authenticated:
 1. Confirm clean status and remote (`git remote -v`; `gh auth status`). Verify no `.env`, secrets, or restricted datasets are staged.
 2. Create scoped branch from default branch: `git checkout -b <workstream>/<task-id>-<short-slug>`.
 3. Assign Builders disjoint `file_ownership` (or isolated `git worktree add` / `/swarm workspace:"share"`). Builders make focused commits locally and return commit SHAs/checks to Lead — Builders never push or merge.
 4. Run relevant tests/checks and obtain independent initial reviews from BOTH `impl-test-reviewer` and `domain-evidence-reviewer`. Resolve confirmed blockers and rerun affected checks (max 2 correction rounds; escalate if unresolved).
-5. Lead pushes branch (`git push -u origin <branch>`) and creates PR using `.github/PULL_REQUEST_TEMPLATE.md`:
+5. **Pre-push notification**: before pushing, Lead notifies the user with the branch name and purpose; features, fixes, and important files included; tests actually run, results, and independent review status; and unresolved findings or limitations. Then, without waiting for a reply, Lead pushes the branch (`git push -u origin <branch>`) and creates or updates the PR using `.github/PULL_REQUEST_TEMPLATE.md`:
    `gh pr create --base main --head <branch> --title "<type>(<scope>): <summary>" --body-file <pr_body.md>`
-6. Monitor required CI checks on the current PR head (`gh pr checks <pr> --watch`).
-7. When internal review is complete, checks pass on current head, and repository rules permit:
+6. Monitor required CI checks on the current PR head (`gh pr checks <pr> --watch`), then send the user the PR URL and a concise review/CI summary including the exact PR head commit SHA.
+7. **Wait for explicit user approval before merging or enabling auto-merge** (supersedes all earlier automatic-merge authorization). Approval applies only to the PR revision presented; if substantive changes follow, summarize them and request explicit approval again. Only once approved, internal review is complete, checks pass on current head, and repository rules permit:
    `gh pr merge <pr> --auto --squash --delete-branch`
 8. Verify actual merge state (`gh pr view <pr> --json state,mergedAt,mergeCommit,autoMergeRequest,reviewDecision,statusCheckRollup`):
    - Report **`auto-merge enabled`** vs **`merged`** accurately.
@@ -84,6 +84,7 @@ For authorized product or setup tasks once the local git clone and `gh` CLI are 
   - Any remaining defects, limitations, or changes to previously reported behaviour.
   - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
   - What happens next.
+- Pre-push notification is mandatory before every push, and explicit user approval is mandatory before merging or enabling auto-merge.
 - Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
 
 ### Local `.env` Handling
