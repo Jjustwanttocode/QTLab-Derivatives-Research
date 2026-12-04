@@ -49,4 +49,5 @@ jobs:
         shell: powershell
         env:
           QTLAB_PRICER_BIN: ${{ github.workspace }}/build/Release/bsm_pricer_cli.exe
+          QTLAB_REQUIRE_REAL_PRICER: "1"
         run: pytest python/tests -v
