@@ -134,5 +134,13 @@
     "worker_swarm_add_enforcement_note": "PreToolUse hook checks swarm add concurrency/helper caps, but cannot identify caller role from stdin payload; worker anti-recursion on swarm add is additionally enforced by policy and Lead swarm status audit.",
     "independent_review_board_protocol": "sealed_file_first_minimal_board_ack",
     "independent_review_advisory_limitation": "Swarm uses a shared message board and shared filesystem under workspace='inherit'; therefore preventing cross-reading of sibling review files or board messages is advisory and post-hoc audited via transcript.jsonl and timestamps. Use invoke_subagent (natively routed to Gemini 4 Hydrogen) when strict context isolation is required."
+  },
+  "hook_runtime_verification": {
+    "antigravity_version": "2.38.0",
+    "probe_tool": "edit_file",
+    "probe_target": "repo/.workflow/memory/canonical/shared.json",
+    "edit_file_canonical_blocked": true,
+    "observed_error": "Encountered error in tool execution: tool call denied by pre-tool hook: QTLab hook policy: Direct edits to .workflow/memory/canonical/ or history/ are blocked. Workers must submit proposals via workflow.ps1 propose-memory; only Lead resolves via workflow.ps1 resolve-memory.",
+    "session_context_note": "In the Antigravity session opened at parent C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab, .agents/hooks.json (../.workflow/scripts/pretool-guard.ps1) resolved relative to .agents/ and blocked the edit_file call before execution; repo/.agents/hooks.json uses the identical relative command (verified statically by verify-setup.ps1)."
   }
 }

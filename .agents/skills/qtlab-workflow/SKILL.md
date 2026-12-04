@@ -74,3 +74,17 @@ For authorized product or setup tasks once the local git clone and `gh` CLI are 
    - Report **`auto-merge enabled`** vs **`merged`** accurately.
    - If `reviewDecision` requires an independent GitHub approval, report that prerequisite clearly — internal agent reviews under one GitHub account never count as independent GitHub approvals.
    - Never bypass protections, force-push the default branch, disable failing checks, or weaken approval requirements.
+
+## 6. Standing Reporting Rule & Local `.env` Handling
+
+### Standing Reporting Rule
+- After every completed feature, bug fix, workflow/configuration change, or change to an agreed specification, report to the user:
+  - What changed and why.
+  - Tests actually run, their results, and independent review status.
+  - Any remaining defects, limitations, or changes to previously reported behaviour.
+  - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
+  - What happens next.
+- Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
+
+### Local `.env` Handling
+- Repository-root `.env` may hold a local Alpaca API key/secret for local loading when needed, must remain excluded from Git (`!! .env`), and its values must never be printed in logs, reports, or chat.

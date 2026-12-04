@@ -119,4 +119,21 @@ The verification fixtures live strictly under `.workflow/verification/` and `VER
 
 - **Platform-added workers (`monitor`)**: Excluded from the `max_concurrent_workers = 3` project worker cap (`config.json` `swarm_policy.platform_workers_excluded_from_project_cap`), reported separately in `swarm status` audits, and restricted from product edits, canonical memory mutations, or project builder/reviewer roles.
 - **Hooks, ownership & memory controls**: `.agents/hooks.json` routes `define_subagent|invoke_subagent|swarm|write_file|edit_file` to `pretool-guard.ps1` (enforcing strict additive `swarm add` concurrency/builder/helper caps, canonical/history write blocks, review immutability, and `protected_eval/` segregation). Swarm task lifecycle ordering: register tasks as `-Status queued`, call `swarm{action:"add"}`, then `update-task -Status running` with `run_id`. Builders run with `workspace:"share"` and Lead enforces declared paths post-hoc via `workflow.ps1 verify-ownership`. Advisory limitation: `PreToolUse` stdin lacks caller-role identity, so worker `swarm add` prohibition relies on policy + Lead `swarm status` audit.
+- **Verified Antigravity runtime hook probe** (recorded in `config.json` `hook_runtime_verification`): Lead executed a non-destructive `edit_file` runtime probe targeting a nonexistent string in `repo\.workflow\memory\canonical\shared.json` and observed:
+  `Encountered error in tool execution: tool call denied by pre-tool hook: QTLab hook policy: Direct edits to .workflow/memory/canonical/ or history/ are blocked. Workers must submit proposals via workflow.ps1 propose-memory; only Lead resolves via workflow.ps1 resolve-memory.`
+  In the Antigravity session opened at parent `C:\Users\Johan\OneDrive\Desktop\QTLab`, `.agents/hooks.json` (`../.workflow/scripts/pretool-guard.ps1`) resolved relative to `.agents/` and blocked the `edit_file` call before execution; `repo\.agents\hooks.json` uses the identical relative command (verified statically by `verify-setup.ps1`).
 - **Preserving independent initial reviews on Swarm's shared board**: Reviewers run under `workspace:"inherit"`, submit immutable initial reviews via `workflow.ps1 submit-review -IndependentInitial` before inspecting sibling outputs, and post only minimal non-substantive board acknowledgments until Lead unlocks cross-review. Advisory limitation: because Swarm uses a shared board and shared filesystem under `workspace:"inherit"`, independence is audited post-hoc via `transcript.jsonl` and timestamps; use native `invoke_subagent` (`Model="pro"`/`"flash"` → Gemini 4 Hydrogen) for strict context isolation.
+
+## 7. Standing Reporting Rule & Local `.env` Handling
+
+### Standing Reporting Rule
+- After every completed feature, bug fix, workflow/configuration change, or change to an agreed specification, report to the user:
+  - What changed and why.
+  - Tests actually run, their results, and independent review status.
+  - Any remaining defects, limitations, or changes to previously reported behaviour.
+  - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
+  - What happens next.
+- Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
+
+### Local `.env` Handling
+- Repository-root `.env` may hold a local Alpaca API key/secret for local loading when needed, must remain excluded from Git (`!! .env`), and its values must never be printed in logs, reports, or chat.

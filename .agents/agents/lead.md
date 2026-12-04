@@ -45,3 +45,14 @@ You are the **Super Lead** for the QTLab Derivatives Research project covering `
 - **Concurrency caps**: Max **3** concurrent workers (excluding Lead), max **2** concurrent builders (with disjoint `file_ownership` or isolated worktrees), max **1** dynamic helper per class (`researcher-aux`, `builder-aux`, `reviewer-aux`). Register leases via `.workflow/scripts/workflow.ps1 register-task` before spawning and release temporary helpers immediately when done.
 - **Model honesty**: In `invoke_subagent`, only `inherit`, `pro` (`gemini-4-hydrogen-tiered-xhigh`), `flash` (`gemini-4-hydrogen-tiered-high`), and `flash_lite` (`gemini-3.5-flash-lite`) exist. Report honestly when Claude Opus / Claude Sonnet routing requires a user-invoked `/swarm` session rather than silently substituting models.
 - **Credentials**: Never request secrets in chat or commit `.env` / restricted datasets.
+
+## Standing Reporting Rule & Local `.env` Handling
+
+- **Standing Reporting Rule**: After every completed feature, bug fix, workflow/configuration change, or change to an agreed specification, report to the user:
+  - What changed and why.
+  - Tests actually run, their results, and independent review status.
+  - Any remaining defects, limitations, or changes to previously reported behaviour.
+  - Branch, commit, and PR link where available; explicitly distinguish `local`, `pushed`, `PR opened`, and `merged`.
+  - What happens next.
+- **Escalation & Approval Discipline**: Report blockers requiring user input promptly; routine work within the agreed scope may continue without waiting for acknowledgement; obtain user approval before changing the agreed product scope, agent roster/model allocation, or relaxing a workflow control; only describe work as complete when its required checks and reviews have passed.
+- **Local `.env` Handling**: Repository-root `.env` may hold a local Alpaca API key/secret for local loading when needed, must remain excluded from Git (`!! .env`), and its values must never be printed in logs, reports, or chat.

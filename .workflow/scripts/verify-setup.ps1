@@ -49,6 +49,14 @@ Assert-True ($cfg.github_workflow.internal_agent_reviews_count_as_github_approva
 Assert-True ($null -ne $cfg.swarm_policy) "swarm_policy configured in config.json"
 Assert-True ($cfg.swarm_policy.platform_workers_excluded_from_project_cap -contains "monitor") "swarm_policy excludes platform monitor worker from project cap"
 Assert-True ($cfg.swarm_policy.worker_swarm_add_prohibited -eq $true) "swarm_policy prohibits worker swarm add"
+$hasHookRuntimeVerif = ($null -ne $cfg.PSObject.Properties["hook_runtime_verification"])
+Assert-True $hasHookRuntimeVerif "hook_runtime_verification configured in config.json"
+if ($hasHookRuntimeVerif) {
+    $hrv = $cfg.hook_runtime_verification
+    Assert-True (($null -ne $hrv.PSObject.Properties["edit_file_canonical_blocked"]) -and ($hrv.edit_file_canonical_blocked -eq $true)) "hook_runtime_verification.edit_file_canonical_blocked == true"
+} else {
+    Assert-True $false "hook_runtime_verification.edit_file_canonical_blocked == true"
+}
 
 # 2. Static agent files & anti-recursion tool boundaries
 $agentsDir = Join-Path $RepoRoot ".agents\agents"
@@ -67,6 +75,34 @@ foreach ($a in $expectedAgents) {
             Assert-True ($txt -match "(?m)^subagent:\s*false\s*$") "Lead sets subagent: false"
         }
     }
+}
+
+# 2b. Standing Reporting Rule & runtime hook probe documentation checks
+$reportingDocs = @(
+    @{ Path = (Join-Path $RepoRoot "AGENTS.md"); Label = "AGENTS.md" },
+    @{ Path = (Join-Path $agentsDir "lead.md"); Label = ".agents/agents/lead.md" },
+    @{ Path = (Join-Path $RepoRoot ".agents\skills\qtlab-workflow\SKILL.md"); Label = ".agents/skills/qtlab-workflow/SKILL.md" },
+    @{ Path = (Join-Path $WorkflowDir "WORKFLOW_GUIDE.md"); Label = ".workflow/WORKFLOW_GUIDE.md" }
+)
+foreach ($doc in $reportingDocs) {
+    Assert-True (Test-Path $doc.Path) "$($doc.Label) exists"
+    if (Test-Path $doc.Path) {
+        $docTxt = Get-Content -Raw $doc.Path
+        Assert-True ($docTxt -match "Standing Reporting Rule") "$($doc.Label) contains Standing Reporting Rule"
+        Assert-True (
+            ($docTxt -match "explicitly distinguish") -and
+            ($docTxt -match "local") -and
+            ($docTxt -match "pushed") -and
+            ($docTxt -match "PR opened") -and
+            ($docTxt -match "merged")
+        ) "$($doc.Label) explicitly distinguishes local/pushed/PR opened/merged states"
+        Assert-True ($docTxt -match "\.env") "$($doc.Label) documents local .env handling"
+    }
+}
+$wgPath = Join-Path $WorkflowDir "WORKFLOW_GUIDE.md"
+if (Test-Path $wgPath) {
+    $wgTxt = Get-Content -Raw $wgPath
+    Assert-True ($wgTxt -match "tool call denied by pre-tool hook") "WORKFLOW_GUIDE.md records Antigravity runtime hook probe result"
 }
 
 # 3. Hooks & pretool-guard checks
