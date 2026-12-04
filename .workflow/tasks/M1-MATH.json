@@ -1,0 +1,37 @@
+{
+    "task_id":  "M1-MATH",
+    "parent_id":  "M1-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher-aux",
+    "is_dynamic":  true,
+    "helper_class":  "researcher",
+    "run_id":  "abc702b1-48c5-462e-bf4f-cc5d7751912c",
+    "status":  "released",
+    "correction_round":  0,
+    "title":  "Verify BSM dividend boundaries, Vomma remainder, and 12-digit reference vectors",
+    "inputs":  [
+                   ".workflow/memory/SHARED_MEMORY.md"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+                           "docs/m1_math_reference.md",
+                           ".workflow/memory/proposals/PROP-M1-MATH.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+                     "Verified 15-digit BSM vectors (Cases A/B/C), parity \u003c=3.6e-15, FD round-off gamma tol 1e-5, and sigma=0 kink vega right-derivative != 0"
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Released researcher-aux; M1-MATH accepted as MEM-PROP-M1-MATH",
+    "created_at":  "2026-12-04T17:17:46Z",
+    "updated_at":  "2026-12-04T17:22:49Z"
+}

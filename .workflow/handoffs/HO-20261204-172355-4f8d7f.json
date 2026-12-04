@@ -1,0 +1,19 @@
+{
+    "id":  "HO-20261204-172355-4f8d7f",
+    "origin":  "researcher",
+    "workstream":  "options-pricing",
+    "status":  "handed_off",
+    "from_agent":  "researcher",
+    "to_agent":  "builder",
+    "task_id":  "M1-CPP",
+    "summary":  "Handed off MEM-PROP-M1-SPEC and MEM-PROP-M1-MATH for C++17 BSM library, CLI, tests, .gitignore, and CI workflow",
+    "evidence_refs":  [
+                          "docs/m1_spec.md",
+                          "docs/m1_math_reference.md"
+                      ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T17:23:55Z",
+    "version":  1
+}

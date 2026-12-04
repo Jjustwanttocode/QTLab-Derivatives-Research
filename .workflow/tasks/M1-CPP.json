@@ -1,0 +1,42 @@
+{
+    "task_id":  "M1-CPP",
+    "parent_id":  "M1-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "queued",
+    "correction_round":  0,
+    "title":  "Implement C++17 BSM continuous-dividend library, CMake, CLI, tests, and CI",
+    "inputs":  [
+                   "docs/m1_spec.md",
+                   "docs/m1_math_reference.md",
+                   ".workflow/memory/canonical/shared.json",
+                   ".workflow/memory/canonical/options-pricing.json"
+               ],
+    "file_ownership":  [
+                           "CMakeLists.txt",
+                           "cpp/",
+                           ".gitignore",
+                           ".github/workflows/workflow-setup-checks.yml"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Build bsm_pricer_cli, pass ctest, update CI and .gitignore, and commit locally",
+    "created_at":  "2026-12-04T17:23:53Z",
+    "updated_at":  "2026-12-04T17:23:53Z"
+}

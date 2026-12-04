@@ -1,0 +1,19 @@
+{
+    "id":  "HO-20261204-172356-1c267e",
+    "origin":  "researcher",
+    "workstream":  "trading-research",
+    "status":  "handed_off",
+    "from_agent":  "researcher",
+    "to_agent":  "builder-aux",
+    "task_id":  "M1-PY",
+    "summary":  "Handed off MEM-PROP-M1-SPEC for SPY Alpaca volatility study, non-leakage regression tests, integrated C++ demo, and README",
+    "evidence_refs":  [
+                          "docs/m1_spec.md",
+                          "ROADMAP.md"
+                      ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T17:23:56Z",
+    "version":  1
+}

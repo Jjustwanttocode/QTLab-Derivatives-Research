@@ -1,0 +1,23 @@
+{
+    "id":  "PROP-M1-MATH",
+    "origin":  "researcher-aux:abc702b1-48c5-462e-bf4f-cc5d7751912c:M1-MATH",
+    "workstream":  "options-pricing",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "BSM continuous-dividend reference vectors, boundary limits, and Vomma remainder",
+    "content":  "Verified continuous-dividend BSM, parity C-P=S*e^-qT-K*e^-rT, Delta/Gamma/Vega(per 0.01)=0.01*S*e^-qT*sqrtT*phi(d1), Vomma=Vega_raw*d1*d2/sigma. Prices (6dp/12dp): A(S=K=100,T=1,r=.05,q=0,s=.2) call 10.450584/10.450583572186 put 5.573526/5.573526022257; B(q=.02) call 9.227006/9.227005508154 put 6.330081/6.330080627550; C(S=110,K=100,T=.5,r=.04,q=.03,s=.25) call 13.574708/13.574708003621 put 3.232262/3.232261977959. Case A matches spec JSON bit-for-bit. Parity residuals \u003c=3.6e-15; FD errors delta\u003c=1.1e-10, vega\u003c=6e-11, gamma\u003c=1.4e-6 (round-off; use gamma tol 1e-5). Boundaries: T=0 vega=0 even at S=K (only delta/gamma null); sigma=0 kink F_disc=K_disc vega is NOT 0 (right-derivative S*e^-qT*sqrt(T/2pi)) so delta/gamma/vega null+warning. dC - Vega_1pt*100*dsigma = 0.5*Vomma*dsigma^2 + O(dsigma^3).",
+    "evidence_refs":  [
+                          "docs/m1_math_reference.md"
+                      ],
+    "assumptions":  [
+                        "Analytical continuous-dividend BSM with math.erfc IEEE-754 double precision"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-04T17:20:45Z",
+    "version":  1,
+    "resolved_at":  "2026-12-04T17:22:48Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M1-MATH",
+    "resolution_note":  "Verified continuous-dividend BSM derivations, boundary limits (vega=0 at T=0; delta/gamma/vega=null at sigma=0 kink), and 15-digit reference vectors"
+}
