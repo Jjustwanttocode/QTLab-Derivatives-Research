@@ -38,3 +38,11 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Build & generated outputs (C++ / Python runs)
+build/
+outputs/
+*.exe
+*.obj
+*.pdb
+*.ilk

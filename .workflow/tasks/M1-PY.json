@@ -1,0 +1,41 @@
+{
+    "task_id":  "M1-PY",
+    "parent_id":  "M1-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "builder-aux",
+    "is_dynamic":  true,
+    "helper_class":  "builder",
+    "run_id":  "5ad19099-392f-4f71-a244-07375cb9c1a3",
+    "status":  "released",
+    "correction_round":  0,
+    "title":  "Implement SPY Alpaca volatility study, non-leakage tests, integrated C++ demo, and README",
+    "inputs":  [
+                   "docs/m1_spec.md",
+                   "docs/m1_math_reference.md",
+                   ".workflow/memory/canonical/shared.json"
+               ],
+    "file_ownership":  [
+                           "pyproject.toml",
+                           "python/",
+                           "docs/m1_study_report.md",
+                           "README.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Run SPY study + pytest, connect C++ CLI demo, update README and report, and commit locally",
+    "created_at":  "2026-12-04T17:23:54Z",
+    "updated_at":  "2026-12-04T17:45:38Z"
+}

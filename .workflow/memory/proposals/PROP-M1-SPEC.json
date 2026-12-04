@@ -1,0 +1,24 @@
+{
+    "id":  "PROP-M1-SPEC",
+    "origin":  "researcher:808a55d2-de03-4928-8b95-a90ffdacc737:M1-SPEC",
+    "workstream":  "shared",
+    "record_type":  "interface_dependency",
+    "status":  "accepted",
+    "title":  "M1 ROADMAP and shared BSM-CLI / SPY-volatility interface specification",
+    "content":  "Defined ROADMAP.md (4 areas + next trading study candidate) and docs/m1_spec.md (bsm_pricer_cli JSON schema, boundary rules, Alpaca SPY adjustment=all log-return ddof=1*sqrt(252) 2022-01..2025-12 windows, percentage-point MAE, and S=K=100 T=30/365 r=0.04 q=0 demo contract).",
+    "evidence_refs":  [
+                          "ROADMAP.md",
+                          "docs/m1_spec.md"
+                      ],
+    "assumptions":  [
+                        "Approved M1 kickoff specification"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-04T17:21:41Z",
+    "version":  1,
+    "resolved_at":  "2026-12-04T17:23:50Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M1-SPEC",
+    "resolution_note":  "Approved M1 interface specification (ROADMAP.md + aligned docs/m1_spec.md) and released M1-SPEC"
+}

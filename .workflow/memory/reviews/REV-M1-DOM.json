@@ -1,0 +1,45 @@
+{
+    "review_id":  "REV-M1-DOM",
+    "task_id":  "M1-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "0e780727-106d-419f-8846-1561d6a4be35",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1a ROADMAP.md covers all 4 capability pillars (Pricing Models, Risk, Volatility, Trading Research), marks M1 items as ACTIVE/CURRENT, keeps later directions as Backlog, and contains the exact verbatim next trading study candidate at line 60: \u0027After a large negative daily return, does SPY exhibit positive short-horizon reversal after trading costs?\u0027.",
+                     "1b cpp/src/bsm.cpp and cpp/src/bsm_cli.cpp implement continuous-dividend BSM identically to docs/m1_spec.md and docs/m1_math_reference.md: e^(-qT) spot discount in price/delta/gamma/vega, (r-q+0.5*sigma^2)*T drift in d1, vega scaled per +0.01 vol with JSON vega_unit=\u0027per_0.01_vol\u0027, strict domain validation throwing std::invalid_argument (CLI exit 2), T==0 handling before sigma==0 (delta/gamma null + warning at S==K, vega=0), and sigma==0,T\u003e0 handling (delta/gamma/vega null + warning within 1e-14*max(F_disc,K_disc) kink tolerance). Independent CLI checks matched analytic formulas to \u003c1e-13, put-call parity \u003c1e-14, and central finite differences across Cases A/B/C and negative-r/positive-q.",
+                     "1c Independent Python recomputation directly from data/raw/SPY_1Day_sip_adj-all_2021-09-01_2026-02-28.json (1127 bars, feed=sip, adjustment=all, fetched_at_utc=2026-12-04T17:34:39Z, 0 missing expected NYSE sessions) matches outputs/m1/spy_vol_forecasts.csv across all 48 month-end dates (2022-01-31..2025-12-31) with max_abs_diff=0.0. Confirmed ddof=1*sqrt(252), zero return overlap (trailing ending at r_k, forward starting at r_{k+1}=ln(C_{k+1}/C_k)), MAE_20d=4.7161 pts, MAE_60d=5.6274 pts (diff=-0.9113, SE=0.7998, naive t=-1.139, 20d better 28/48, median=-0.584), annual MAE (2022: 4.050 vs 5.654; 2023: 2.310 vs 2.863; 2024: 3.212 vs 3.182; 2025: 9.293 vs 10.811), and 2025-12-31 ATM call + Vomma Taylor decomposition against outputs/m1/demo_m1_results.json and docs/m1_study_report.md.",
+                     "1d Strict separation between Theoretical Scenario Values (historical-vol inputs, non-market quotes/IV) and Retrospective Evaluation (post-hoc sigma_real_20d=10.3073%, C=1.348290) is enforced in demo_m1.py, demo_m1_results.json, and docs/m1_study_report.md. Statistical interpretation in volatility_study.py, summary_metrics.json, and m1_study_report.md honestly concludes the difference is noisy/not distinguishable from zero (t=-1.14 over N=48 overlapping/serially correlated months), notes regime flips across years (2024 favours 60d), and checks sensitivity to the Mar-Jun 2025 volatility spike. Git hygiene verified: .env, data/raw/, and outputs/ are excluded by .gitignore and absent from git ls-files.",
+                     "Non-blocking notes: (i) the review prompt referenced outputs/m1/spy_vol_forecasts_m1.csv whereas volatility_study.py, README.md, docs/m1_study_report.md, and disk use outputs/m1/spy_vol_forecasts.csv; (ii) docs/m1_study_report.md line 58 rounds 2025-04-30 trailing 20d vol (53.2485%) to 53.3% instead of 53.2% (53.2613% -\u003e 53.3% is 2025-03-31 forward realised vol); (iii) ROADMAP.md:51-54 Milestone 1 Summary table and docs/m1_spec.md:5 header still show Planned/Proposed M1-SPEC status text."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "ROADMAP.md:11-62",
+                          "docs/m1_spec.md:41-239",
+                          "docs/m1_math_reference.md:12-212",
+                          "cpp/src/bsm.cpp:34-151",
+                          "cpp/src/bsm_cli.cpp:52-144",
+                          "python/qtlab_research/volatility_study.py:48-299",
+                          "python/qtlab_research/demo_m1.py:25-158",
+                          "outputs/m1/spy_vol_forecasts.csv:1-49",
+                          "outputs/m1/summary_metrics.json:1-94",
+                          "outputs/m1/demo_m1_results.json:1-52",
+                          "outputs/m1/spy_vol_comparison.png",
+                          "docs/m1_study_report.md:1-89",
+                          ".gitignore:1-48"
+                      ],
+    "commands_executed":  [
+                              ".\\.venv\\Scripts\\python.exe -c \u003cindependent recomputation of SPY log returns, month-ends, MAE, annual breakdown, Vomma Taylor decomposition, and bsm_pricer_cli.exe cross-check from data/raw/SPY_1Day_sip_adj-all_2021-09-01_2026-02-28.json\u003e",
+                              ".\\.venv\\Scripts\\python.exe -c \u003cNYSE calendar/month-end check, BSM CLI Cases A/B/C/NegR_Div parity, finite differences, T==0 and sigma==0 boundaries, exit-2 error checks\u003e",
+                              "git ls-files; git status --short; git log -n 8 --oneline"
+                          ],
+    "assumptions":  [
+                        "Empirical study uses Alpaca adjusted (splits+dividends) SIP daily closes mapped from UTC bar timestamps to US/Eastern NYSE session dates with a fixed 252 trading-day annualisation factor.",
+                        "BSM scenario uses constant r=0.04, q=0.0, T=30/365, and historical volatility inputs for illustration only (not tradable option quotes or implied volatilities)."
+                    ],
+    "timestamp":  "2026-12-04T17:56:56Z",
+    "version":  1
+}
