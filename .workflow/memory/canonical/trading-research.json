@@ -1,7 +1,32 @@
 {
     "workstream":  "trading-research",
-    "updated_at":  "2026-12-04T15:06:33Z",
+    "updated_at":  "2026-12-04T18:01:45Z",
     "records":  [
-
+                    {
+                        "id":  "MEM-PROP-M1-RESULT",
+                        "proposal_id":  "PROP-M1-RESULT",
+                        "origin":  "domain-evidence-reviewer:M1-REV-DOM",
+                        "accepted_by":  "lead",
+                        "workstream":  "trading-research",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "M1 SPY Trailing Volatility Study \u0026 BSM Scenario Sensitivity (2022-2025)",
+                        "content":  "Verified empirical SPY trailing-volatility study (2022-01..2025-12, N=48 paired month-ends, zero return overlap) and 2025-12-31 BSM scenario sensitivity. Provenance: Alpaca REST v2 SPY 1Day bars, feed=sip (no IEX fallback), adjustment=all, 2021-09-01..2026-02-27 (1127 NYSE sessions, 0 duplicates/non-positive/missing sessions, fetched_at_utc=2026-12-04T17:34:39Z). Study metrics (ddof=1*sqrt(252)): MAE_20d=4.7161 vol pts, MAE_60d=5.6274 vol pts, paired diff (20d-60d)=-0.9113 pts (SE=0.7998, naive t=-1.139, 20d better 28/48, median=-0.584). Annual MAE (20d vs 60d): 2022 4.050 vs 5.654 (-1.603), 2023 2.310 vs 2.863 (-0.553), 2024 3.212 vs 3.182 (+0.030), 2025 9.293 vs 10.811 (-1.518). Statistical conclusion: noisy/non-significant difference over N=48 serially correlated monthly points; ranking flips in 2024 and is heavily influenced by Mar-Jun 2025 spike (excl those 4 months, N=44: MAE_20d=3.341 vs MAE_60d=3.805, t=-1.20). Integrated 2025-12-31 ATM call scenario (S=K=100, T=30/365, r=0.04, q=0, Theoretical Scenario Values via bsm_pricer_cli.exe): sigma_60d=13.0076% -\u003e C=1.655077, delta=0.542529, gamma=0.106370, vega=0.113723/0.01; sigma_20d=8.9411% -\u003e C=1.193419, delta=0.556094, gamma=0.154093, vega=0.113241/0.01; dC_exact=-0.461658, dC_vega=-0.462452, residual=+7.938e-4 (0.172% of |dC_exact|), 0.5*Vomma*ds^2=+5.367e-4 (Vomma=0.649123, d1=0.106807, d2=0.069515), higher-order remainder=+2.571e-4. Retrospective Evaluation (post-hoc): sigma_real_20d=10.3073%, C(sigma_real)=1.348290, vol errors -1.366 pts (20d) / +2.700 pts (60d), price errors -0.1549 (20d) / +0.3068 (60d).",
+                        "evidence_refs":  [
+                                              "data/raw/SPY_1Day_sip_adj-all_2021-09-01_2026-02-28.json",
+                                              "outputs/m1/spy_vol_forecasts.csv:1-49",
+                                              "outputs/m1/summary_metrics.json:1-94",
+                                              "outputs/m1/demo_m1_results.json:1-52",
+                                              "docs/m1_study_report.md:10-84"
+                                          ],
+                        "assumptions":  [
+                                            "Daily log returns on Alpaca SIP adjusted (splits+dividends) closes mapped to US/Eastern NYSE session dates, ddof=1, 252 trading-day annualisation.",
+                                            "Scenario option prices use constant BSM inputs (S=K=100, T=30/365, r=0.04, q=0) and historical volatility estimates as Theoretical Scenario Values, not market option quotes or implied vols."
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Lead scrutinized and accepted M1 SPY trailing volatility study and 2025-12-31 BSM scenario verification following independent Hydrogen reviews REV-M1-IMPL and REV-M1-DOM.",
+                        "timestamp":  "2026-12-04T18:01:45Z",
+                        "version":  1
+                    }
                 ]
 }

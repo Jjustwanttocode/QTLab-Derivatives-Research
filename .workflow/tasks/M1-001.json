@@ -6,7 +6,7 @@
     "is_dynamic":  false,
     "helper_class":  "lead",
     "run_id":  "35cac0f4-1f68-4d3d-92f0-464e9ac4a5a3",
-    "status":  "running",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "M1: How does the volatility estimate change a European option\u0027s price?",
     "inputs":  [
@@ -33,5 +33,5 @@
                  ],
     "next_action":  "Complete M1 specification, C++ engine, Python SPY study, integrated demo, reviews, and PR",
     "created_at":  "2026-12-04T17:17:44Z",
-    "updated_at":  "2026-12-04T17:17:44Z"
+    "updated_at":  "2026-12-04T18:01:46Z"
 }

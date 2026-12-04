@@ -1,0 +1,36 @@
+{
+    "task_id":  "M1-REV-DOM",
+    "parent_id":  "M1-001",
+    "workstream":  "shared",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "0e780727-106d-419f-8846-1561d6a4be35",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "M1 independent domain, volatility methodology, and evidence review",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-04T17:50:03Z",
+    "updated_at":  "2026-12-04T17:57:52Z"
+}

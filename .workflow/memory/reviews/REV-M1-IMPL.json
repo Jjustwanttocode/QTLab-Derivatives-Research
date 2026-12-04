@@ -1,0 +1,37 @@
+{
+    "review_id":  "REV-M1-IMPL",
+    "task_id":  "M1-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "4d9b53fe-cf49-46fe-869d-9aef5effac97",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "C++17 build \u0026 tests pass: CTest 1/1 (0.88s) and test_bsm.exe 1749 checks, 0 failures.,bsm_pricer_cli.exe matches spec golden vector byte-for-byte (call price=10.450583572185565, delta=0.6368306511756191, gamma=0.018762017345846895, vega=0.3752403469169379, vega_unit=per_0.01_vol), put-call parity at q=0.02 (parity err 1.42e-14, delta parity err 0.0), T==0 and sigma==0 boundaries/kink tolerances (\u003c=1e-14 rel), and exit code 2 JSON errors for negative S/K/T/sigma, invalid --type, nan/inf, and trailing chars.,Python suite passes 58/58 in 4.99s with QTLAB_REQUIRE_REAL_PRICER=1 and QTLAB_PRICER_BIN=build/Release/bsm_pricer_cli.exe.,Chronological non-leakage verified in python/tests/test_volatility_study.py:153-187: mutating all closes strictly after t_k (5x shock and random [0.3,3.0]) preserves 8-byte IEEE-754 bitwise equality of 20d/60d estimates at t_k and all prior month-ends while changing sigma_real_20d, and mutating close[k] changes estimates.,Windows demo_m1 --use-cache reproduces outputs/m1/ exactly (spy_vol_forecasts.csv byte-identical, spy_vol_comparison.png SHA256 CB534903902BEAE1986A788479735FEC8DBD74DC57CC4322411175FAA2B53F23 identical, summary_metrics.json and demo_m1_results.json exact match) and matches docs/m1_study_report.md (N=48, MAE_20d=4.7161, MAE_60d=5.6274, diff=-0.9113, 2025-12-31 scenario \u0026 Vomma). demo_m1 --offline-fixture succeeds with source=offline_fixture (N=48, MAE_20d=3.3502, MAE_60d=2.9536). Temporary output dirs removed.,Hygiene clean: git ls-files .env data/ build/ .venv/ outputs/ returns empty; git status --short shows only .workflow/ state files.,Non-blocking notes: (1) docs/m1_study_report.md:48 prints 2022 diff -1.604 (from rounded 4.050-5.654) vs exact -1.60347 (-1.603) in summary_metrics.json, and lines 64/87 cite pre-integration local SHAs 7e733c5/cca07e0 instead of integrated SHAs 1739ac6/295b67d; (2) canonical CLI flag in README.md:76 and demo_m1.py:130 is --offline-fixture (not --offline)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "README.md:38-82",
+                          "cpp/src/bsm.cpp:51-151",
+                          "cpp/src/bsm_cli.cpp:52-148",
+                          "cpp/tests/test_bsm.cpp:101-689",
+                          "python/qtlab_research/volatility_study.py:60-260",
+                          "python/qtlab_research/demo_m1.py:39-160",
+                          "python/qtlab_research/pricer_bridge.py:41-134",
+                          "python/tests/test_volatility_study.py:153-187",
+                          "outputs/m1/summary_metrics.json:1-94",
+                          "outputs/m1/demo_m1_results.json:1-52",
+                          "docs/m1_study_report.md:10-89",
+                          ".gitignore:1-48"
+                      ],
+    "commands_executed":  [
+                              "ctest.exe --test-dir build -C Release --output-on-failure,.\\build\\Release\\test_bsm.exe,.\\build\\Release\\bsm_pricer_cli.exe (golden, q=0.02 parity, T=0/sigma=0 kinks, invalid inputs),pytest python/tests -v (QTLAB_REQUIRE_REAL_PRICER=1),python -m qtlab_research.demo_m1 --use-cache --output-dir outputs/rev_impl_check,python -m qtlab_research.demo_m1 --offline-fixture --output-dir outputs/rev_impl_offline,git status --short; git ls-files .env data/ build/ .venv/ outputs/"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-04T17:57:15Z",
+    "version":  1
+}
