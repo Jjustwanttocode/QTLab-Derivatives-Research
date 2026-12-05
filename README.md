@@ -14,6 +14,7 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 | `qtlab_research.volatility_study` | Month-end (2022-01..2025-12, 48 dates) trailing 20d/60d volatility (log returns, sample std `ddof=1`, x sqrt(252)) vs. the subsequent 20-day realised volatility; paired eligibility; MAE in vol percentage points; annual 2022-2025 breakdown; CSV + JSON + PNG outputs. Strictly no look-ahead (bitwise regression test). |
 | `qtlab_research.nyse_calendar` | NYSE full-day closures, scheduled **13:00 ET early closes** (July 3, day after Thanksgiving, Dec 24; `2026-07-03` is a full closure), `last_expected_session_of_month`, preceding-full-session helpers. `volatility_study.compute_study(enforce_calendar=True)` now marks a forecast date ineligible when the archive misses the true month-end session or any expected session inside the 60-return trailing / 20-return forward window (`missing_month_end_session`, `missing_expected_trailing_session`, `missing_expected_forward_session`). |
 | `qtlab_research.m1b_quotes_study` (M1B) | **European BSM benchmark for American-style SPY options**: 96 weekly dates (2024-03-01..2025-12-31, Wednesdays, holiday/early-close moved to the preceding full session), deterministic 21-45 DTE contract selection nearest 30 DTE and strike nearest the unadjusted close, bid/ask quality filters, causal inputs (lagged 1M Treasury rate, TTM dividend yield, 20d/60d adjusted-close vol through the previous session), pricing by the C++ CLI with *only* `--vol` varied, spread-aware scoring, date-level paired comparison with circular block bootstrap + Newey-West. A separate Cboe 2023-08-25 15:45 ET example is never pooled. |
+| `qtlab_research.m1c_stocks_study` (M1C) | **European BSM benchmark for American-style equity/ETF options** on nine stocks (Technology NVDA/MSFT/AAPL, Consumer Staples PG/KO/PEP, Healthcare JNJ/MRK/ABBV) with SPY as an M1B-regression reference (excluded from pooled metrics): same 96 weekly dates, contract selection and quote filters as M1B (standard-root contracts only), split-safe inputs (raw spot, `adjustment=all` vols, split-normalised TTM dividends, ATM/put-call-parity basis check), a causal 120d-vol yardstick vs each stock's frozen 2022-03..2024-02 median, per-contract `D = 1e4(\|e20\|-\|e60\|)/S` bps, equal-ticker-weight high-vs-low-vol contrast with a joint calendar-week block bootstrap. |
 | `qtlab_research.pricer_bridge` | Subprocess wrapper for `bsm_pricer_cli` with binary discovery, strict JSON parsing and descriptive errors. |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
@@ -23,7 +24,7 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, test_bsm)
 cpp/                      include/qtlab/bsm.hpp, src/{bsm.cpp,bsm_cli.cpp}, tests/test_bsm.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, fixtures/
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, fixtures/
 python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, real-binary integration)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
 docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md
@@ -112,6 +113,37 @@ example), `summary_metrics.json` (per-estimator and calls/puts bias, MAE in $ an
 outside the spread; date-level paired difference with 95% block-bootstrap CI, p-value, Newey-West check, block-length
 sensitivity, N_eff, worked dollar example), `spy_m1b_comparison.png`. The EOD archive carries no quote timestamps, so
 `last_quote_time="unknown"` / `quote_freshness_status="unknown"`.
+
+### 5. Reproduce M1C (nine stocks + SPY reference; stock EOD option quotes vs 20d/60d-vol BSM benchmark)
+
+Cache layout (all git-ignored under `data\raw\`): `m1c\options\<TICKER>_options_2024_2025.(parquet|csv)`,
+`m1c\<TICKER>_1Day_sip_adj-raw_2023-11-01_2026-01-05.json`, `m1c\<TICKER>_1Day_sip_adj-all_2021-09-01_2026-01-05.json`
+(globs `*_1Day_*_adj-{raw,all}_*.json` are accepted), `m1c\corporate_actions_2021_2026.json` (`cash_dividends` plus
+`forward_splits`/`reverse_splits`), and the M1B files reused for the Treasury curve and the SPY reference
+(`us_treasury_par_yields_2023_2025.csv`, `options_dataset_hist\`, `SPY_1Day_*`, `SPY_cash_dividends_2022_2026.json`).
+Tickers whose files are missing stay visible (zero coverage) in every table. The SPY reference path is re-run through the
+unmodified M1B pipeline (and compared with `outputs\m1b\spy_m1b_contract_results.csv` when present) and the study aborts
+with `RegressionError` on any difference; `--m1b-results none` skips only the CSV comparison.
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+# Full study from the cache (needs build\Release\bsm_pricer_cli.exe or --pricer-bin / QTLAB_PRICER_BIN)
+.\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1c
+# Subset of tickers, options in a different directory
+.\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --tickers NVDA,SPY --options-dir D:\path\to\options --data-dir .\data\raw
+# Synthetic committed fixture (labelled source=offline_fixture, writes outputs\m1c_offline\, never mixed with real results)
+.\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --offline-fixture --pricer-bin .\build\Release\bsm_pricer_cli.exe
+# M1C tests (real C++ CLI required in CI): offline fixture + stub BSM, plus real-binary checks
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"; .\.venv\Scripts\python.exe -m pytest python\tests\test_m1c_stocks_study.py python\tests\test_real_pricer_integration.py -v
+```
+
+Outputs (`outputs\m1c\`): `summary_metrics.json` (cross-section with `m_i`, mean `D_i`, % weeks favouring 20d, dollar MAEs,
+Spearman/Pearson of `(m_i, D_i)`; primary within-stock high-vs-low-vol contrast with joint week-block bootstrap CI and
+block-length sensitivity, within-sample-median and common-date sensitivities, secondary rising-vs-falling-vol check, SPY
+regression status), `m1c_coverage_table.csv`, `m1c_contract_results.csv`, `m1c_schedule_log.csv`, `m1c_ticker_summary.csv`,
+`m1c_sector_summary.csv`, `m1c_high_low_contrast.png`. Negative `D`/contrast favours the 20d window. EOD quotes carry no
+timestamps (`last_quote_time="unknown"`, `quote_freshness_status="unknown"`), and quote sizes may be absent
+(`quote_size_present=False`). Results are a European benchmark for American-style options, not a mispricing claim.
 
 ## Safety and scope notes
 
