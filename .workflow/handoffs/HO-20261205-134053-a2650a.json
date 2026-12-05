@@ -1,0 +1,18 @@
+{
+    "id":  "HO-20261205-134053-a2650a",
+    "origin":  "researcher",
+    "workstream":  "shared",
+    "status":  "handed_off",
+    "from_agent":  "researcher",
+    "to_agent":  "domain-evidence-reviewer",
+    "task_id":  "M1B-REV-DOM",
+    "summary":  "M1B data/study report docs/m1b_study_report.md, outputs/m1b/, and PROP-M1B-RESULT-V2 ready for independent domain/evidence audit.",
+    "evidence_refs":  [
+
+                      ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-05T13:40:53Z",
+    "version":  1
+}

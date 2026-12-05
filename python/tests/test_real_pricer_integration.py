@@ -63,3 +63,34 @@ def test_offline_demo_against_real_cli(capsys, tmp_path, real_pricer):
     rc, out, err = run_demo(capsys, tmp_path, real_pricer)
     check_demo_output(rc, out, err, tmp_path)
     assert math.isfinite(json.loads((tmp_path / "demo_m1_results.json").read_text())["vega_vs_exact"]["vomma"])
+
+
+# ---------------------------------------------------------------- M1B pipeline against the real binary
+def test_m1b_offline_pipeline_real_cli_matches_reference_bsm(real_pricer):
+    import datetime as dt
+
+    from qtlab_research import m1b_fixture as fx
+    from qtlab_research import m1b_quotes_study as ms
+
+    inputs = fx.load_offline_inputs()
+    sched = [r for r in ms.weekly_schedule() if r["scheduled_date"] in (dt.date(2024, 3, 6), dt.date(2024, 6, 18), dt.date(2025, 6, 4))]
+    assert len(sched) == 3
+    res, log = ms.run_schedule(inputs, PricerBridge(real_pricer), "offline_fixture", sched)
+    assert len(res) == 6 and (log["status"] == "ok").all()
+    for r in res.itertuples(index=False):
+        for w in (20, 60):
+            ref = ref_price(r.option_type, r.spot, r.strike, r.T_years, r.rate_r, r.div_yield_q, getattr(r, f"vol_{w}d"))
+            assert getattr(r, f"model_{w}d") == pytest.approx(ref["price"], abs=1e-9, rel=1e-12)
+    assert set(res["benchmark_label"]) == {ms.BENCHMARK_LABEL}
+
+
+def test_m1b_cboe_example_real_cli_and_separation(real_pricer):
+    from qtlab_research import m1b_fixture as fx
+    from qtlab_research import m1b_quotes_study as ms
+
+    inputs = fx.load_offline_inputs()
+    ex = ms.build_cboe_example(inputs.cboe, inputs, PricerBridge(real_pricer))
+    assert ex["status"] == "ok" and ex["pooled_with_eod"] is False and ex["quote_time_et"] == "15:45"
+    for leg in ex["legs"].values():
+        assert math.isfinite(leg["model_20d"]) and math.isfinite(leg["model_60d"]) and leg["model_20d"] != leg["model_60d"]
+        assert leg["err_20d"] == pytest.approx(leg["model_20d"] - leg["mid"], abs=1e-12)

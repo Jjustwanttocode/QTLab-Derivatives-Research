@@ -52,6 +52,7 @@ This roadmap organizes the repository's two connected workstreams — `options-p
 | C++17 BSM Library & `bsm_pricer_cli` | `options-pricing` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §2 |
 | SPY 20d vs. 60d Historical Vol Study | `trading-research` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §3 |
 | Integrated Volatility Scenario Demo | `shared` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §4 |
+| **M1B** EOD SPY option quotes vs 20d/60d-vol European BSM benchmark (96 weekly dates, block-bootstrap inference; NYSE missing-session fix) | `shared` | Implemented (`qtlab_research.m1b_quotes_study`) | `docs/m1b_study_report.md`; reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1b` |
 
 ---
 

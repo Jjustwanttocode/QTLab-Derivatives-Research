@@ -1,0 +1,55 @@
+{
+    "review_id":  "REV-M1B-IMPL",
+    "task_id":  "M1B-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "88c1b511-68ef-46bf-a301-19afa85ca8d6",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "C++ Release CTest (1/1 test_bsm) and full pytest suite with real bsm_pricer_cli.exe (QTLAB_REQUIRE_REAL_PRICER=1: 114/114 passed in 10.91s) both passed.",
+                     "All 7 offline regression test categories audited in test_m1b_quotes_study.py, test_volatility_study.py, and test_real_pricer_integration.py (selection/tie-breaks/non-switching, missing NYSE sessions, strict causality/mutation invariance, invalid quotes, unknown freshness \u0026 Cboe non-pooling, exact 4.90/5.10 spread scoring, date-level pairing \u0026 deterministic circular block bootstrap).",
+                     "Independent CLI reproduction succeeded: demo_m1 --use-cache matched M1A (48/48, MAE_20d=4.7161, MAE_60d=5.6274); m1b_quotes_study --use-cache matched outputs/m1b/{summary_metrics.json,spy_m1b_contract_results.csv,spy_m1b_schedule_log.csv,cboe_2023_08_25_1545_example.json} byte-for-byte in text and matched docs/m1b_study_report.md figures; standalone --options-path data/raw/options_dataset_hist succeeded offline (source=local_options_file) with identical metrics/primary_comparison/cboe_example; --offline-fixture succeeded (source=offline_fixture, 96 weeks: 93 both-legs, 2 single-leg, 1 excluded).",
+                     "Repo and branch hygiene verified: git ls-files data/raw/ outputs/ .env is empty, git check-ignore covers .env/data/raw/outputs, git diff --name-only main..HEAD touches only expected code/tests/CI/docs files, and shared/M1-RPT-checkpoint-2026-12-05 is untouched at 06f899b.",
+                     "Non-blocking note 1: in m1b_quotes_study.py:181 select_contracts expiry sort key includes is_standard_monthly after -dte, which is unreachable for distinct expiries on fixed date d since -dte already breaks all |D-30| ties (and test_selection_standard_monthly_tiebreak_key tests only the helper directly). Harmless to results.",
+                     "Non-blocking note 2: nyse_calendar.py:3 has a literal escaped \\r\\n in its module docstring (cosmetic).",
+                     "Cleanup note: Remove-Item on the four temporary git-ignored outputs/rev_impl_* folders timed out awaiting user confirmation, so those untracked temp folders remain under git-ignored outputs/."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "build/Release/bsm_pricer_cli.exe",
+                          "python/qtlab_research/m1b_quotes_study.py",
+                          "python/qtlab_research/m1b_data.py",
+                          "python/qtlab_research/m1b_fetch.py",
+                          "python/qtlab_research/m1b_fixture.py",
+                          "python/qtlab_research/nyse_calendar.py",
+                          "python/qtlab_research/volatility_study.py",
+                          "python/tests/test_m1b_quotes_study.py",
+                          "python/tests/test_volatility_study.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          "docs/m1b_study_report.md",
+                          "outputs/m1b/summary_metrics.json",
+                          "outputs/m1b/spy_m1b_contract_results.csv",
+                          "outputs/m1b/spy_m1b_schedule_log.csv",
+                          "outputs/m1b/cboe_2023_08_25_1545_example.json"
+                      ],
+    "commands_executed":  [
+                              "ctest.exe --test-dir build -C Release --output-on-failure (1/1 passed)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=.../bsm_pricer_cli.exe pytest python/tests -v (114/114 passed)",
+                              "python -m qtlab_research.demo_m1 --use-cache --output-dir outputs/rev_impl_m1a",
+                              "python -m qtlab_research.m1b_quotes_study --use-cache --output-dir outputs/rev_impl_m1b",
+                              "python -m qtlab_research.m1b_quotes_study --options-path data/raw/options_dataset_hist --output-dir outputs/rev_impl_local",
+                              "python -m qtlab_research.m1b_quotes_study --offline-fixture --output-dir outputs/rev_impl_off",
+                              "git ls-files data/raw/ outputs/ .env",
+                              "git diff --name-only main..HEAD",
+                              "git check-ignore -v .env data/raw outputs",
+                              "git branch -vv"
+                          ],
+    "assumptions":  [
+                        "Sealed-first review protocol followed: REV-M1B-DOM.json and board posts after #59 were not read prior to submitting REV-M1B-IMPL."
+                    ],
+    "timestamp":  "2026-12-05T13:49:09Z",
+    "version":  1
+}
