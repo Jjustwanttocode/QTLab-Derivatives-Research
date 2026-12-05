@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "qtlab-research"
 version = "0.1.0"
-description = "QTLab trading-research: SPY historical volatility study and BSM scenario demo (Milestone 1)"
+description = "QTLab trading-research: SPY historical volatility study, BSM scenario demo and EOD option-quote benchmark (Milestones 1 and 1B)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
     "pandas",
     "matplotlib",
     "requests",
+    "pyarrow",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +27,7 @@ where = ["python"]
 include = ["qtlab_research*"]
 
 [tool.setuptools.package-data]
-qtlab_research = ["fixtures/*.csv"]
+qtlab_research = ["fixtures/*.csv", "fixtures/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]

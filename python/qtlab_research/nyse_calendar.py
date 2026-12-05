@@ -1,6 +1,6 @@
 """Minimal NYSE full-day-closure calendar (2021-2030) for missing-session diagnostics.
 
-Only *full-day* closures are modelled (early 13:00 closes are still sessions).
+Full-day closures are modelled by ``nyse_holidays``; scheduled 13:00 ET early closes are still sessions\r\n(``expected_sessions`` includes them) and are exposed separately via ``nyse_early_closes``.
 This is a diagnostic aid, not an authoritative exchange calendar: Alpaca's bars are the
 ground truth for which sessions traded; this module is only used to flag discrepancies.
 """
@@ -87,3 +87,61 @@ def expected_sessions(start: dt.date, end: dt.date) -> List[dt.date]:
             out.append(day)
         day += dt.timedelta(days=1)
     return out
+
+
+# --------------------------------------------------------------------------------------
+# Scheduled 13:00 ET early closes and month-end helpers (2021-2030)
+# --------------------------------------------------------------------------------------
+def nyse_early_closes(year: int) -> Set[dt.date]:
+    """Scheduled NYSE 13:00 ET early closes in ``year``.
+
+    Rules: July 3 (a weekday that is not itself a full closure, so 2026-07-03 - the observed
+    Independence Day holiday because July 4 is a Saturday - is excluded), the Friday after
+    Thanksgiving, and December 24 (a weekday that is not a full closure).
+    """
+    holidays = nyse_holidays(year)
+    days: Set[dt.date] = set()
+    jul3 = dt.date(year, 7, 3)
+    if jul3.weekday() < 5 and jul3 not in holidays:
+        days.add(jul3)
+    days.add(_nth_weekday(year, 11, 3, 4) + dt.timedelta(days=1))  # Friday after Thanksgiving
+    dec24 = dt.date(year, 12, 24)
+    if dec24.weekday() < 5 and dec24 not in holidays:
+        days.add(dec24)
+    return days - holidays
+
+
+def is_session(day: dt.date) -> bool:
+    """True if ``day`` is an expected NYSE trading session (full or early close)."""
+    return day.weekday() < 5 and day not in nyse_holidays(day.year)
+
+
+def is_early_close(day: dt.date) -> bool:
+    """True if ``day`` is a scheduled 13:00 ET early-close session."""
+    return day in nyse_early_closes(day.year)
+
+
+def is_full_regular_session(day: dt.date) -> bool:
+    """True if ``day`` is a full 16:00 ET regular session (a session that is not an early close)."""
+    return is_session(day) and not is_early_close(day)
+
+
+def last_expected_session_of_month(year: int, month: int) -> dt.date:
+    """Last expected NYSE trading session (full or early close) of the calendar month."""
+    day = dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)
+    while not is_session(day):
+        day -= dt.timedelta(days=1)
+    return day
+
+
+def preceding_full_regular_session(day: dt.date, *, same_iso_week: bool = False) -> dt.date | None:
+    """Latest full 16:00 ET session on or before ``day`` (``None`` if none within the ISO week
+    when ``same_iso_week`` is set)."""
+    cur = day
+    for _ in range(14):
+        if same_iso_week and cur.isocalendar()[:2] != day.isocalendar()[:2]:
+            return None
+        if is_full_regular_session(cur):
+            return cur
+        cur -= dt.timedelta(days=1)
+    return None

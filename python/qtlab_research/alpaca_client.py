@@ -127,8 +127,9 @@ def fetch_bars_for_feed(
     end: dt.date = FETCH_END,
     base_url: Optional[str] = None,
     session: Any = None,
+    adjustment: str = ADJUSTMENT,
 ) -> List[Dict[str, Any]]:
-    """Fetch every SPY ``1Day`` bar for ``feed`` following ``next_page_token`` pagination."""
+    """Fetch every SPY ``1Day`` bar for ``feed`` (``adjustment``: all|raw|split|dividend) following pagination."""
     import requests  # local import keeps offline use light
 
     http = session or requests
@@ -138,7 +139,7 @@ def fetch_bars_for_feed(
         "timeframe": TIMEFRAME,
         "start": start.isoformat(),
         "end": end.isoformat(),
-        "adjustment": ADJUSTMENT,
+        "adjustment": adjustment,
         "feed": feed,
         "limit": 10000,
         "sort": "asc",

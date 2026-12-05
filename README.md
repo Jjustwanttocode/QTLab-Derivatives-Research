@@ -12,6 +12,8 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 | `bsm_pricer_cli` (C++17) | European BSM call/put with continuous dividend yield; price, delta, gamma, vega (`per_0.01_vol`); exact `T==0` / `sigma==0` boundary semantics (`null` + warnings); strict JSON on stdout, exit `2` + `{"ok":false,...}` on bad input. |
 | `qtlab_research.alpaca_client` | Alpaca Market Data v2 SPY `1Day` bars (`adjustment=all`, 2021-09-01..2026-02-28, paginated), `feed=sip` with automatic `iex` fallback on HTTP 403/entitlement errors, full provenance (feed, UTC->US/Eastern date convention, fetch time, min/max date, session count, duplicate/non-positive and missing-session diagnostics), raw cache under `data/raw/`, credentials read at runtime from `.env` and never printed. Deterministic **synthetic** offline fixture labelled `source="offline_fixture"`. |
 | `qtlab_research.volatility_study` | Month-end (2022-01..2025-12, 48 dates) trailing 20d/60d volatility (log returns, sample std `ddof=1`, x sqrt(252)) vs. the subsequent 20-day realised volatility; paired eligibility; MAE in vol percentage points; annual 2022-2025 breakdown; CSV + JSON + PNG outputs. Strictly no look-ahead (bitwise regression test). |
+| `qtlab_research.nyse_calendar` | NYSE full-day closures, scheduled **13:00 ET early closes** (July 3, day after Thanksgiving, Dec 24; `2026-07-03` is a full closure), `last_expected_session_of_month`, preceding-full-session helpers. `volatility_study.compute_study(enforce_calendar=True)` now marks a forecast date ineligible when the archive misses the true month-end session or any expected session inside the 60-return trailing / 20-return forward window (`missing_month_end_session`, `missing_expected_trailing_session`, `missing_expected_forward_session`). |
+| `qtlab_research.m1b_quotes_study` (M1B) | **European BSM benchmark for American-style SPY options**: 96 weekly dates (2024-03-01..2025-12-31, Wednesdays, holiday/early-close moved to the preceding full session), deterministic 21-45 DTE contract selection nearest 30 DTE and strike nearest the unadjusted close, bid/ask quality filters, causal inputs (lagged 1M Treasury rate, TTM dividend yield, 20d/60d adjusted-close vol through the previous session), pricing by the C++ CLI with *only* `--vol` varied, spread-aware scoring, date-level paired comparison with circular block bootstrap + Newey-West. A separate Cboe 2023-08-25 15:45 ET example is never pooled. |
 | `qtlab_research.pricer_bridge` | Subprocess wrapper for `bsm_pricer_cli` with binary discovery, strict JSON parsing and descriptive errors. |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
@@ -21,9 +23,9 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, test_bsm)
 cpp/                      include/qtlab/bsm.hpp, src/{bsm.cpp,bsm_cli.cpp}, tests/test_bsm.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, fixtures/
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, fixtures/
 python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, real-binary integration)
-python/scripts/           make_offline_fixture.py (regenerates the synthetic fixture)
+python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
 docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md
 data/raw/                 cached Alpaca bars (git-ignored)
 outputs/                  generated tables/charts (never commit)
@@ -83,6 +85,33 @@ Pricer binary discovery: `--pricer-bin`, then `QTLAB_PRICER_BIN`, then `build\Re
 
 Outputs (`outputs/m1/`): `spy_vol_forecasts.csv`, `summary_metrics.json` (provenance, `N_eligible`, exclusions,
 MAE, annual breakdown, interpretation), `spy_vol_comparison.png`, `demo_m1_results.json`.
+
+### 4. Reproduce M1B (SPY EOD option quotes vs 20d/60d-vol BSM benchmark)
+
+Inputs live in git-ignored `data\raw\` (`options_dataset_hist\options_2024.parquet`, `options_2025.parquet`,
+`SPY_1Day_sip_adj-raw_*.json`, `SPY_1Day_sip_adj-all_*.json`, `us_treasury_par_yields_2023_2025.csv`,
+`SPY_cash_dividends_2022_2026.json`, `cboe_2023_08_25_spy_441_pair.json`; hashes are recorded in
+`outputs\m1b\summary_metrics.json`). Requires `pyarrow` for the parquet archive.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pyarrow
+$env:PYTHONPATH = "$PWD\python"
+# From the cache (no network): needs build\Release\bsm_pricer_cli.exe (or --pricer-bin / QTLAB_PRICER_BIN)
+.\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1b
+# Entirely offline on a local options file (.parquet or .csv, or a directory of them) + the other cached inputs
+.\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --options-path D:\path\to\options_2024.parquet --data-dir .\data\raw
+# Download the public archive (pinned commit), Treasury and Alpaca raw bars/dividends first (needs .env for Alpaca)
+.\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --fetch --env-file .\.env
+# Synthetic committed fixture (labelled source=offline_fixture, writes outputs\m1b_offline\)
+.\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --offline-fixture
+```
+
+Outputs (`outputs\m1b\`): `spy_m1b_contract_results.csv` (one row per valid leg, both vols), `spy_m1b_schedule_log.csv`
+(every scheduled date, selected contracts, exclusion reason), `cboe_2023_08_25_1545_example.json` (separate intraday
+example), `summary_metrics.json` (per-estimator and calls/puts bias, MAE in $ and bps of spot, inside-spread rate, distance
+outside the spread; date-level paired difference with 95% block-bootstrap CI, p-value, Newey-West check, block-length
+sensitivity, N_eff, worked dollar example), `spy_m1b_comparison.png`. The EOD archive carries no quote timestamps, so
+`last_quote_time="unknown"` / `quote_freshness_status="unknown"`.
 
 ## Safety and scope notes
 
