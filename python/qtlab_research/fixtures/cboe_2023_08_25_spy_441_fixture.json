@@ -1,0 +1,33 @@
+{
+  "provenance": {
+    "source_product": "SYNTHETIC fixture mimicking the Cboe DataShop 15:45 ET SPY 441 pair (not market data)"
+  },
+  "contract_spec": {
+    "underlying_symbol": "SPY",
+    "quote_date": "2023-08-25",
+    "expiration": "2023-09-22",
+    "strike": 441.0,
+    "dte_calendar": 28
+  },
+  "snapshot_1545_et": {
+    "call": {
+      "snapshot_time_et": "15:45:00",
+      "active_underlying_price_1545": 440.5,
+      "bid_1545": 7.18,
+      "ask_1545": 7.26,
+      "bid_size_1545": 40,
+      "ask_size_1545": 50
+    },
+    "put": {
+      "snapshot_time_et": "15:45:00",
+      "active_underlying_price_1545": 440.5,
+      "bid_1545": 6.36,
+      "ask_1545": 6.44,
+      "bid_size_1545": 40,
+      "ask_size_1545": 50
+    }
+  },
+  "snapshot_eod_separate": {
+    "note": "must never be merged with the 15:45 ET block"
+  }
+}

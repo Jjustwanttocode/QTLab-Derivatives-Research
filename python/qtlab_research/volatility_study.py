@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import pandas as pd
 
 from .alpaca_client import MarketData, load_live_spy, load_offline_fixture
+from .nyse_calendar import expected_sessions, last_expected_session_of_month
 
 ANNUALISATION_DAYS = 252
 WINDOWS = (20, 60)
@@ -169,8 +170,18 @@ def compute_study(
     dates: Sequence[dt.date],
     closes: Sequence[float],
     provenance: Optional[Dict[str, Any]] = None,
+    enforce_calendar: bool = True,
 ) -> StudyResult:
-    """Run the full month-end study on an ascending close series (no file I/O)."""
+    """Run the full month-end study on an ascending close series (no file I/O).
+
+    With ``enforce_calendar=True`` (default) a forecast date is *ineligible* when the archive is missing an
+    expected NYSE session that matters: (a) the forecast date is not the last expected session of its month
+    (``missing_month_end_session``), (b) the 60-return trailing window ``dates[k-60..k]`` has a gap vs the NYSE
+    calendar (``missing_expected_trailing_session``; this also covers the 20-return window), or (c) the
+    20-return forward window ``dates[k..k+20]`` has a gap (``missing_expected_forward_session``).  A missing
+    session would otherwise silently turn a multi-day return into a single "daily" return.  Pass
+    ``enforce_calendar=False`` only for intentionally non-NYSE synthetic calendars.
+    """
     validate_series(dates, closes)
     dates = list(dates)
     closes = [float(c) for c in closes]
@@ -195,6 +206,21 @@ def compute_study(
             reasons.append(f"insufficient_trailing_returns(k={k}<60)")
         if sreal is None:
             reasons.append(f"insufficient_forward_returns(k+20={k + FORWARD_HORIZON}>M-1={m_total - 1})")
+        if enforce_calendar:
+            expected_me = last_expected_session_of_month(item["year"], item["month"])
+            if dates[k] != expected_me:
+                reasons.append(f"missing_month_end_session(expected={expected_me.isoformat()},"
+                               f"observed_last={dates[k].isoformat()})")
+            if k >= 60:
+                exp = expected_sessions(dates[k - 60], dates[k])
+                if dates[k - 60: k + 1] != exp:
+                    gap = sorted(set(exp) - set(dates[k - 60: k + 1]))
+                    reasons.append("missing_expected_trailing_session(" + ",".join(d.isoformat() for d in gap) + ")")
+            if k + FORWARD_HORIZON <= m_total - 1:
+                exp = expected_sessions(dates[k], dates[k + FORWARD_HORIZON])
+                if dates[k: k + FORWARD_HORIZON + 1] != exp:
+                    gap = sorted(set(exp) - set(dates[k: k + FORWARD_HORIZON + 1]))
+                    reasons.append("missing_expected_forward_session(" + ",".join(d.isoformat() for d in gap) + ")")
         eligible = not reasons
         rows.append({
             "forecast_date": dates[k].isoformat(),
@@ -244,6 +270,7 @@ def compute_study(
             "annualisation_days": ANNUALISATION_DAYS, "windows": list(WINDOWS), "forward_horizon": FORWARD_HORIZON,
             "ddof": 1, "forecast_dates": "last available session of each month 2022-01..2025-12",
             "n_forecast_months": len(rows), "return": "ln(C_i/C_{i-1})",
+            "enforce_calendar": enforce_calendar,
         },
         "N_sessions": m_total, "N_forecast_months": len(rows), "N_eligible": n,
         "exclusions": exclusions,

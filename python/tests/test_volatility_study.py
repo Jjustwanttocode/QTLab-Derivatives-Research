@@ -203,3 +203,107 @@ def test_offline_study_writes_labelled_outputs(tmp_path, fixture_market):
         assert key in summary
     assert (tmp_path / "spy_vol_comparison.png").stat().st_size > 5000
     assert res.summary["MAE_20d_pct_pts"] == summary["MAE_20d_pct_pts"]
+
+
+# ---------------------------------------------------------------- NYSE calendar: early closes / month ends
+from qtlab_research import nyse_calendar as cal  # noqa: E402
+
+
+def test_scheduled_early_closes_2021_2030():
+    D = dt.date
+    assert cal.nyse_early_closes(2024) == {D(2024, 7, 3), D(2024, 11, 29), D(2024, 12, 24)}
+    assert cal.nyse_early_closes(2025) == {D(2025, 7, 3), D(2025, 11, 28), D(2025, 12, 24)}
+    assert cal.nyse_early_closes(2023) == {D(2023, 7, 3), D(2023, 11, 24)}      # Dec 24 2023 is a Sunday
+    assert cal.nyse_early_closes(2022) == {D(2022, 11, 25)}                     # Jul 3 2022 Sunday, Dec 24 Saturday
+    assert cal.nyse_early_closes(2021) == {D(2021, 11, 26)}                     # Dec 24 2021 is the observed Christmas closure
+    # 2026-07-03 is the observed Independence Day FULL closure (July 4 is a Saturday), not an early close
+    assert D(2026, 7, 3) not in cal.nyse_early_closes(2026) and D(2026, 7, 3) in cal.nyse_holidays(2026)
+    assert cal.nyse_early_closes(2026) == {D(2026, 11, 27), D(2026, 12, 24)}
+    for year in range(2021, 2031):
+        for day in cal.nyse_early_closes(year):
+            assert cal.is_session(day) and cal.is_early_close(day) and not cal.is_full_regular_session(day)
+            assert day in cal.expected_sessions(day, day)         # early closes remain sessions
+    assert cal.is_full_regular_session(D(2024, 12, 23)) and not cal.is_full_regular_session(D(2024, 12, 25))
+    assert not cal.is_full_regular_session(D(2024, 6, 22))                       # weekend
+
+
+def test_last_expected_session_of_month_and_preceding_full_session():
+    D = dt.date
+    assert cal.last_expected_session_of_month(2024, 3) == D(2024, 3, 28)     # Good Friday 2024-03-29
+    assert cal.last_expected_session_of_month(2024, 12) == D(2024, 12, 31)
+    assert cal.last_expected_session_of_month(2023, 9) == D(2023, 9, 29)
+    assert cal.last_expected_session_of_month(2022, 12) == D(2022, 12, 30)   # Jan 1 2023 is a Sunday: holiday Jan 2
+    assert cal.last_expected_session_of_month(2025, 2) == D(2025, 2, 28)
+    assert cal.preceding_full_regular_session(D(2024, 12, 25), same_iso_week=True) == D(2024, 12, 23)
+    assert cal.preceding_full_regular_session(D(2025, 1, 1), same_iso_week=True) == D(2024, 12, 31)
+    assert cal.preceding_full_regular_session(D(2024, 7, 3), same_iso_week=True) == D(2024, 7, 2)
+    assert cal.preceding_full_regular_session(D(2024, 6, 19), same_iso_week=True) == D(2024, 6, 18)
+
+
+# ---------------------------------------------------------------- missing-session regression (M1 bug fix)
+def _drop(dates, closes, drop):
+    keep = [i for i, d in enumerate(dates) if d not in drop]
+    return [dates[i] for i in keep], [closes[i] for i in keep]
+
+
+def test_calendar_enforcement_is_a_noop_on_complete_series(fixture_series):
+    dates, closes = fixture_series
+    a = vs.compute_study(dates, closes, enforce_calendar=True)
+    b = vs.compute_study(dates, closes, enforce_calendar=False)
+    pd.testing.assert_frame_equal(a.table, b.table)
+    assert a.summary["N_eligible"] == 48 and a.summary["study_config"]["enforce_calendar"] is True
+
+
+def test_missing_month_end_session_is_excluded_not_replaced_by_earlier_day(fixture_series):
+    dates, closes = fixture_series
+    d, c = _drop(dates, closes, {dt.date(2023, 3, 31)})
+    res = vs.compute_study(d, c)
+    row = _row(res, "2023-03-30")
+    assert not row["eligible"] and "missing_month_end_session" in row["exclusion_reason"]
+    assert "expected=2023-03-31" in row["exclusion_reason"]
+    # the gap also contaminates the trailing windows of the next ~60 sessions, so more than one date drops out
+    assert res.summary["N_eligible"] < 47 and pd.isna(row["abs_err_20d_pct_pts"])
+    assert any("missing_expected_trailing_session(2023-03-31)" in r for r in res.table["exclusion_reason"])
+    loose = vs.compute_study(d, c, enforce_calendar=False)
+    assert _row(loose, "2023-03-30")["eligible"] and loose.summary["N_eligible"] == 48
+
+
+@pytest.mark.parametrize("offset", [5, 30, 59])   # sessions before the month-end: inside 20d, inside 60d only, oldest edge
+def test_gap_inside_trailing_window_excludes_forecast_date(fixture_series, offset):
+    dates, closes = fixture_series
+    k = dates.index(dt.date(2024, 8, 30))
+    missing = dates[k - offset]
+    d, c = _drop(dates, closes, {missing})
+    res = vs.compute_study(d, c)
+    row = _row(res, "2024-08-30")
+    assert not row["eligible"] and "missing_expected_trailing_session" in row["exclusion_reason"]
+    assert missing.isoformat() in row["exclusion_reason"]
+    assert _row(vs.compute_study(d, c, enforce_calendar=False), "2024-08-30")["eligible"]
+
+
+def test_gap_outside_the_61_close_trailing_window_is_ignored(fixture_series):
+    dates, closes = fixture_series
+    k = dates.index(dt.date(2024, 8, 30))
+    d, c = _drop(dates, closes, {dates[k - 70]})
+    assert _row(vs.compute_study(d, c), "2024-08-30")["eligible"]
+
+
+@pytest.mark.parametrize("offset", [1, 10, 20])
+def test_gap_inside_forward_window_excludes_forecast_date(fixture_series, offset):
+    dates, closes = fixture_series
+    k = dates.index(dt.date(2024, 8, 30))
+    missing = dates[k + offset]
+    d, c = _drop(dates, closes, {missing})
+    row = _row(vs.compute_study(d, c), "2024-08-30")
+    assert not row["eligible"] and "missing_expected_forward_session" in row["exclusion_reason"]
+    assert missing.isoformat() in row["exclusion_reason"]
+
+
+def test_non_nyse_calendar_series_requires_enforce_calendar_false():
+    start = dt.date(2022, 1, 3)
+    days = [start + dt.timedelta(days=i) for i in range(1500)]              # every calendar day: not an NYSE calendar
+    closes = [100.0 * (1.001 ** i) * (1 + 0.01 * ((i * 7919) % 13 - 6) / 6) for i in range(1500)]
+    strict = vs.compute_study(days, closes)
+    assert strict.summary["N_eligible"] == 0
+    loose = vs.compute_study(days, closes, enforce_calendar=False)
+    assert loose.summary["N_eligible"] > 0 and loose.summary["study_config"]["enforce_calendar"] is False
