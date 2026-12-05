@@ -1,0 +1,30 @@
+{
+    "history_id":  "HIST-20261205-135429-PROP-M1B-RESULT-reject",
+    "timestamp":  "2026-12-05T13:54:29Z",
+    "actor":  "lead",
+    "action":  "reject",
+    "proposal_before":  {
+                            "id":  "PROP-M1B-RESULT",
+                            "origin":  "researcher:M1B-DATA",
+                            "workstream":  "shared",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "M1B EOD SPY Option Quotes Study (2024-2025) \u0026 M1A Missing-Session Fix",
+                            "content":  "M1B evaluated a European BSM benchmark (C++ bsm_pricer_cli, varying only --vol) against public EOD SPY option quotes from anahatsingh-ui/options-dataset-hist@37f6c456fe1a4775c875673fb8ef907d5cd2fd66 (MIT, 449 sessions 2024-03-01..2025-12-12, 0 interior gaps, 12 tail gaps \u003e2025-12-12; unadjusted spot basis verified via 6,812 ATM parity pairs median +.0501 vs raw close vs +.02 vs adj-all). Across 96 scheduled weekly dates (92 paired Call+Put, 1 single-leg 2025-01-29 Call rel-spread 32.8% \u003e25%, 3 archive_date_missing; 185 contract rows), 60d vol had slightly lower pooled MAE (.6481, 44.70 bps, inside-spread 3.78%, bias +.3164) than 20d vol (.7777, 48.07 bps, inside-spread 1.62%, bias -.2869); Calls MAE 2.8189(20d)/2.7035(60d), Puts 2.7369(20d)/2.5933(60d). Equal-date-weighted paired difference (N=92) mean D=|e20|-|e60| = +.1274/sh (95% circular-block bootstrap CI L=6 [-.4915, +.4199], p=0.8662; Newey-West 5-lag SE=.7509, t=+0.17, p=0.8653, N_eff=30.26; sensitivity L in {2,4,6,8,12} gives p in [0.814, 0.872]) -\u003e no statistically distinguishable difference due to April-June 2025 volatility regime whipsaw. Separate unpooled Cboe 2023-08-25 15:45 ET SPY  pair: Call mid .65 vs .33(20d)/.71(60d), Put mid .485 vs .21/.59. M1A missing-session fix (nyse_calendar early closes + volatility_study enforce_calendar=True) verified invariant on cached SPY_1Day_sip_adj-all_2021-09-01_2026-02-28.json (0 missing/unexpected sessions, 48/48 eligible, MAE_20d=4.7161, MAE_60d=5.6274, table identical). Limitations: European benchmark on American SPY options, unknown EOD quote timestamps, discrete-dividend vs continuous-q parity asymmetry (-.83 no-div vs +.86 ex-div), single ETF/window, not tradable mispricing.",
+                            "evidence_refs":  [
+                                                  "docs/m1b_study_report.md",
+                                                  "outputs/m1b/summary_metrics.json",
+                                                  "outputs/m1b/spy_m1b_contract_results.csv",
+                                                  "outputs/m1b/spy_m1b_schedule_log.csv",
+                                                  "outputs/m1b/cboe_2023_08_25_1545_example.json"
+                                              ],
+                            "assumptions":  [
+                                                "European BSM benchmark compared against EOD SPY bid/ask quotes of unknown quote-update timestamp; raw S_d paired with causal adj-all trailing vols through previous completed session."
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-05T13:38:58Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Superseded prior to acceptance by clean single-quoted PROP-M1B-RESULT-V2."
+}

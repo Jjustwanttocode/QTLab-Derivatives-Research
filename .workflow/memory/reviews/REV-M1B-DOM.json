@@ -1,0 +1,53 @@
+{
+    "review_id":  "REV-M1B-DOM",
+    "task_id":  "M1B-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "3593e836-e9c5-40c9-a1e9-74d0140adc5a",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Causal inputs verified on all 185 rows (93 active dates) from data/raw/: 20d/60d trailing log-return vols (ddof=1 * sqrt(252)) use adjustment=all closes strictly \u003c d with 61-session NYSE continuity; spot S_d uses same-session adjustment=raw close; T_years uses exact DST-aware UTC seconds; 1M Treasury rate r=ln(1+y) uses latest obs \u003c= d-1 weekday (max staleness \u003c=7d); TTM dividend yield q=ln(1+D_TTM/S_d) uses ex_date in (d-365d, d]. Independent Python BSM recomputation matches all 185 rows and C++ bsm_pricer_cli to \u003c1e-11, and full --use-cache re-run produces identical CSV/JSON outputs.",
+                     "Schedule \u0026 deterministic selection verified: 96 Wednesdays (2024-03-01..2025-12-31) with 5 expected holiday/13:00 ET early-close shifts (2024-06-18, 2024-07-02, 2024-12-23, 2024-12-31, 2025-12-23); 21-45 DTE nearest 30 (longer/3rd-Fri tie-breaks) and nearest strike (lower tie-break); no post-hoc switching on quote failure. Exclusions verified: 3 archive_date_missing tail dates (\u003e2025-12-12) and 1 single_leg_only date (2025-01-29 Call excluded with relative_spread_above_25pct at 32.84%, Put retained).",
+                     "Spread scoring, paired inference, and report figures verified exact: overall (n=185, 20d MAE .7777 / 48.07 bps vs 60d .6481 / 44.70 bps, inside-spread 1.62% vs 3.78%), calls (n=92), puts (n=93), paired-only (n=184), calendar-year split (2024 vs 2025), equal-date paired D_d (N=92, mean +.1274/sh, 36/55/1 tie on 2025-02-05), circular block bootstrap (L=6 CI [-.4915, +.4199], SE .7426, p=0.8662) and L in {2,4,6,8,12}, Newey-West HAC (SE .7509, t=+0.1697, p=0.8653, N_eff=30.26), worked dollar contract (2024-03-06 SPY240405C00510000 and paired Put), and April-June 2025 episode statistics.",
+                     "Required labels, freshness, Cboe separation, and M1A fix verified: 185/185 rows carry benchmark_label=\u0027European BSM benchmark for American-style SPY options\u0027, last_quote_time=\u0027unknown\u0027, quote_age_seconds=null, quote_freshness_status=\u0027unknown\u0027, american_exercise_flag=True, put_early_exercise_bound_flag=False; Cboe 2023-08-25 15:45 ET example (outputs/m1b/cboe_2023_08_25_1545_example.json) is strictly unpooled (pooled_with_eod=false, absent from EOD CSV/metrics) and matches independent/C++ CLI recomputation; M1A enforce_calendar=True excludes missing month-end, trailing, and forward gaps while leaving cached M1A 48-month outputs identical (N=48, MAE_20d=4.7161, MAE_60d=5.6274, diff=-0.9113, t=-1.14).",
+                     "Non-blocking note 1 (TTM dividend 365d window rollover): On 4 dates (2024-06-18, 2024-09-18, 2024-12-18, 2025-03-19), 3rd-Friday ex-dividend calendar shifts cause (d-365d, d] to capture 3 dividends instead of 4; follows frozen spec literally and sensitivity vs 4-quarterly-dividend rollover changes mean D by \u003c.002/sh.",
+                     "Non-blocking note 2 (2025-07-03 early-close expiry): Contract 2025-06-04 selects expiry 2025-07-03 (13:00 ET early close) using frozen 16:00 ET UTC rule; adjusting T to 13:00 ET shifts D on that date by +.0247/sh (combined sensitivity with note 1 moves mean D from +0.12741 to +0.12862 $/sh).",
+                     "Non-blocking note 3 (raw verification scope \u0026 minor polish): All 8 local raw file hashes and 4,612,996 parquet rows verified, and parity audit confirms adjustment=raw spot alignment (+.0971/4.94 bps median abs vs +.0585 on adj-all across 6,812 no-div pairs); direct spy/underlying_prices.parquet cross-check in report section 1.5 is not locally re-verified because underlying_prices.parquet is not cached under data/raw/. Minor polish: middle-panel legend in spy_m1b_comparison.png slightly overlaps puts bars, and m1b_fetch.fetch_options overwrites the detailed manifest.json if re-run over an existing cache."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/nyse_calendar.py",
+                          "python/qtlab_research/volatility_study.py",
+                          "python/qtlab_research/m1b_quotes_study.py",
+                          "python/qtlab_research/m1b_data.py",
+                          "python/qtlab_research/m1b_fetch.py",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/m1b_study_report.md",
+                          "data/raw/options_dataset_hist/manifest.json",
+                          "data/raw/m1b_data_manifest.json",
+                          "outputs/m1b/summary_metrics.json",
+                          "outputs/m1b/spy_m1b_contract_results.csv",
+                          "outputs/m1b/spy_m1b_schedule_log.csv",
+                          "outputs/m1b/cboe_2023_08_25_1545_example.json",
+                          "outputs/m1b/spy_m1b_comparison.png"
+                      ],
+    "commands_executed":  [
+                              ".\\.venv\\Scripts\\python.exe -c \u003cindependent recomputation of hashes, schedule, contract selection, causal vols/spot/T/r/q, and 185-row BSM vs spy_m1b_contract_results.csv\u003e",
+                              ".\\.venv\\Scripts\\python.exe -c \u003cindependent verification of spread metrics, L in {2,4,6,8,12} block bootstrap \u0026 Newey-West HAC, worked example vs bsm_pricer_cli.exe\u003e",
+                              ".\\.venv\\Scripts\\python.exe -c \u003cindependent verification of Cboe 15:45 ET example vs bsm_pricer_cli.exe, report diagnostics, and M1A 48-month invariance \u0026 gap exclusions\u003e",
+                              ".\\.venv\\Scripts\\python.exe -c \u003cfull 4,612,996-row parquet schema/coverage audit and 6,812-pair put-call parity check\u003e",
+                              ".\\.venv\\Scripts\\python.exe -m qtlab_research.m1b_quotes_study --use-cache --data-dir .\\data\\raw --output-dir \u003cscratch\u003e\\m1b_repro",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 .\\.venv\\Scripts\\python.exe -m pytest python/tests -v (114 passed)",
+                              ".\\.venv\\Scripts\\python.exe -c \u003csensitivity check for 4-dividend rollover and 2025-07-03 13:00 ET expiry\u003e"
+                          ],
+    "assumptions":  [
+                        "Sealed-first review protocol enforced: REV-M1B-IMPL.json, SHARED_MEMORY.md, and board posts were not read prior to submitting REV-M1B-DOM.",
+                        "ctest CLI binary was not on PATH in plain PowerShell; real C++17 bsm_pricer_cli.exe was verified directly and via pytest real-pricer integration tests."
+                    ],
+    "timestamp":  "2026-12-05T13:49:43Z",
+    "version":  1
+}
