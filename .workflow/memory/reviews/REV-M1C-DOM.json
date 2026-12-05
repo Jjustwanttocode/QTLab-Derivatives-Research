@@ -1,0 +1,37 @@
+{
+    "review_id":  "REV-M1C-DOM",
+    "task_id":  "M1C-REV-DOM",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "eb04a45d-990f-4aef-bbf2-8886237a8464",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "1. Provenance \u0026 Coverage Verified: All 34 input files in summary_metrics.json and all entries in data/raw/m1c/manifest.json (24,820 bytes) match on-disk sizes and SHA-256 hashes (0 mismatches). DoltHub post-no-preference/options commit 57nc856if0ef7qlf3lq99nd7pk7ncf9u (latest option_chain 9bqluc838f07vfqbsg1onlhnr0ip8p1o, CC BY-SA 4.0) contains 44,216 rows (25-44 DTE inside 21-45), 0 duplicate keys, 0 non-standard roots, 1 raw crossed quote in KO (2025-08-06 USD 80 Call 0.08/0.07, deep OTM unselected), and no quote-size or quote-timestamp columns. Alpaca OPRA options returned HTTP 403. Alpaca SIP adj-raw (545 sessions/stock) and adj-all (1,090 sessions/stock) plus SPY bars show 0 NYSE session gaps/dups/bad closes. corporate_actions_2021_2026.json contains 160 cash dividends and 1 forward split (NVDA 10:1 ex_date=2024-06-10). Schedule coverage (96 weeks, 5 shifted Wednesdays) matches m1c_coverage_table.csv: 4 shared DoltHub missing dates plus KO 2025-08-27 (37 archive-missing), 605 paired stock-dates, 164 single-leg (92 call/72 put), 58 both-failed, 1,374 valid legs (697 calls/677 puts), 280 excluded legs (130 calls/150 puts, 100% relative_spread_above_25pct), plus SPY (92 paired, 1 single-leg, 3 tail missing, 185 rows).,2. Independent Python Recomputation \u0026 C++ Spot Checks Match: Recomputed spot, strike, dte_days, T_years, r, split-normalized TTM dividends (USD 0.160 -\u003e q=0.0131% on 2024-06-05, USD 0.022 -\u003e q=0.0176% on 2024-06-12 for NVDA), causal vol_20d/vol_60d/vol_120d/vol_20d_lag20, European BSM prices, and D_bps across all 1,559 rows of m1c_contract_results.csv (max abs diff 0.0 for inputs, 3.469e-18 ttm_dividend, 1.137e-13 BSM prices, 3.109e-12 D_bps). Direct build/Release/bsm_pricer_cli.exe runs on NVDA 2024-06-12 USD 125 Call/Put, 2025-05-07 USD 117 Call, and 2025-06-04 USD 142 Call match m1c_contract_results.csv to 0.000e+00. Pre-study 503-session (2022-03-01..2024-02-29) vol_120d medians m_i match identically, confirming MSFT (m_i=31.80%, max valid-date study vol_120d 30.42% on 2025-05-07, max any-session 30.55%) has 0 high-vol weeks. NVDA pre-split (14 dates, K USD 560-1,600, parity vs raw +4.92 / med abs 5.41 bps vs adj-all +90,495.69 bps) and post-split (78 dates, K USD 74-270, parity vs raw +3.87 / med abs 5.05 bps) plus all 8 other stocks pass verified_raw_basis (0 flagged).,3. Cross-Section, Bootstrap \u0026 SPY Regression Verified: 9-stock eq-wt mean D = +15.2053 bps (MAE USD 1.4636 20d vs USD 1.1613 60d), Pearson(m_i, D_i) = -0.4585, Spearman = -0.2833, sector means (Tech +13.20, Staples +15.00, Healthcare +17.42 bps), 8-stock primary contrast = -0.4474 bps (high +11.2771, low +11.7245), joint circular block bootstrap for L = 2, 4, 6, 8, 12 (L=6 SE 16.8868, 95% CI [-32.4397, +33.8265], p2=0.9792, p1=0.4704), 20-week common-date (+0.3695, CI [-33.5026, +33.7573], p2=0.9813), within-sample median (+9.9420, CI [-12.0610, +30.1267], p2=0.3687), and secondary rising-vs-falling (+17.6173, CI [-5.0435, +43.9680], p2=0.1573, L = 2, 4, 6, 8, 12) all reproduce identically. SPY stays excluded from 9-stock metrics and matches outputs/m1b/spy_m1b_contract_results.csv across 185/185 rows (max_abs_diff 0.0). Both test_bsm.exe (1749/1749) and pytest python/tests with QTLAB_REQUIRE_REAL_PRICER=1 (147/147) pass on e8b807e.,4. Report, Proposal \u0026 Chart Audit (Non-Blocking Notes): docs/m1c_study_report.md, PROP-M1C-RESULT.json, and m1c_high_low_contrast.png (clear zero lines, MSFT n/a, mean -0.45 and L=6 CI band, worked dollar contract, honest limitations) accurately reflect the data, with 3 minor notes: (a) Report section 2 line 39 cites 35 loaded inputs in summary_metrics.json, whereas provenance.input_files has 34 entries (27 stock + 1 corp actions + 1 treasury + 5 SPY), (b) Report Table 3.1 includes non-Wednesday DoltHub strike ranges for 2024-06-07 (USD 850-1,550) and 2024-06-10 (USD 85-160) whose Alpaca closes are cached in adj-raw/adj-all JSONs, but those two non-schedule option dates are not in cached NVDA_options_2024_2025.parquet, (c) By European put-call parity, when call and put models fall on opposite sides of their mids (25/605 stock pairs, 7/92 SPY pairs), D_id = 0 mathematically, because pct_weeks_favoring_20d tests D_bps \u003c 0 without a tie EPS, IEEE-754 noise in [-7.5e-13, -2.5e-13] bps classifies 6/25 stock ties and 4/7 SPY ties as favoring 20d (9-stock eq-wt 35.63% vs 34.59% under D_bps \u003c -1e-9, SPY 39.13% vs 34.78%) with zero impact on means, MAEs, contrasts, CIs, or conclusions."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "data/raw/m1c/manifest.json",
+                          "data/raw/m1c/corporate_actions_2021_2026.json",
+                          "outputs/m1c/summary_metrics.json",
+                          "outputs/m1c/m1c_coverage_table.csv",
+                          "outputs/m1c/m1c_ticker_summary.csv",
+                          "outputs/m1c/m1c_sector_summary.csv",
+                          "outputs/m1c/m1c_contract_results.csv",
+                          "outputs/m1c/m1c_schedule_log.csv",
+                          "outputs/m1c/m1c_high_low_contrast.png",
+                          "outputs/m1b/spy_m1b_contract_results.csv",
+                          "docs/m1c_study_report.md",
+                          ".workflow/memory/proposals/PROP-M1C-RESULT.json"
+                      ],
+    "commands_executed":  [
+                              ".venv\\Scripts\\python.exe independent_audit_m1c.py,.venv\\Scripts\\python.exe audit_report_claims.py,.venv\\Scripts\\python.exe check_extras.py,.\\build\\Release\\bsm_pricer_cli.exe spot checks on NVDA 2024-06-12, 2025-05-07, 2025-06-04,.\\build\\Release\\test_bsm.exe,QTLAB_REQUIRE_REAL_PRICER=1 .venv\\Scripts\\python.exe -m pytest python/tests -v"
+                          ],
+    "assumptions":  [
+                        "Sealed initial review completed strictly before reading REV-M1C-IMPL.json, SHARED_MEMORY.md, or post-brief board messages.,European BSM benchmark compared against American-style EOD option quotes of unknown quote-update timestamp and absent quote sizes, primary regime threshold m_i frozen from pre-study 2022-03-01..2024-02-29 503-session vol_120d."
+                    ],
+    "timestamp":  "2026-12-05T19:21:48Z",
+    "version":  1
+}

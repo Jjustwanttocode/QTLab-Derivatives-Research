@@ -1,0 +1,36 @@
+{
+    "task_id":  "M1C-REV-DOM",
+    "parent_id":  "M1C-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "eb04a45d-990f-4aef-bbf2-8886237a8464",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Independent domain, split/basis math, bootstrap, and report evidence audit of M1C",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Independently recompute M1C stats, split basis, joint bootstrap, and report figures; submit REV-M1C-DOM with -IndependentInitial",
+    "created_at":  "2026-12-05T19:06:33Z",
+    "updated_at":  "2026-12-05T19:22:22Z"
+}
