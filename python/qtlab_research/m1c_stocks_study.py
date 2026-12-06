@@ -54,6 +54,7 @@ BOOT_RESAMPLES = ms.BOOT_RESAMPLES
 PRIMARY_BLOCK = ms.PRIMARY_BLOCK
 SENSITIVITY_BLOCKS = ms.SENSITIVITY_BLOCKS
 HORIZON_END = dt.date(2026, 12, 31)
+TIE_EPS_BPS = 1e-9                # |D| <= this (bps) is a floating-point tie, not a 20d/60d winner
 
 RESULT_COLUMNS = (["ticker", "sector", "is_reference"] + ms.RESULT_COLUMNS +
                   ["vol_120d", "vol_20d_lag20", "D_bps", "ttm_dividend_raw", "n_dividends_in_window",
@@ -568,7 +569,9 @@ def regime_contrast_test(panel: Panel, flag: np.ndarray, cache: _CountsCache, pa
     out: Dict[str, Any] = {"label": label, "n_stocks_with_both_regimes": int(include.sum()),
                            "stocks_with_both_regimes": [t for t, ok in zip(panel.tickers, include) if ok],
                            "stocks_missing_a_regime": missing, "per_stock": per_stock,
-                           "n_paired_ticker_weeks": int(paired.sum())}
+                           "n_paired_ticker_weeks_available": int(paired.sum()),
+                           "n_paired_ticker_weeks_contributing": int(paired[:, include].sum()),
+                           "n_paired_ticker_weeks": int(paired[:, include].sum())}
     if not include.any():
         out["note"] = "no ticker has paired weeks in both regimes: no inference"
         return out
@@ -616,6 +619,15 @@ def correlations(m: Sequence[float], D: Sequence[float]) -> Dict[str, Any]:
     return out
 
 
+def classify_winner(d_bps: float, eps: float = TIE_EPS_BPS) -> str:
+    """``D`` < 0 favours 20d; |D| <= eps is a floating-point tie (e.g. identical 20d/60d vols up to IEEE-754 noise)."""
+    if d_bps < -eps:
+        return "20d"
+    if d_bps > eps:
+        return "60d"
+    return "tie"
+
+
 def ticker_summary_table(runs: Dict[str, TickerRun], scores: pd.DataFrame, panel: Panel, test: Dict[str, Any],
                          tickers: Sequence[str]) -> pd.DataFrame:
     rows = []
@@ -632,7 +644,7 @@ def ticker_summary_table(runs: Dict[str, TickerRun], scores: pd.DataFrame, panel
             "pre_study_median_vol120": m, "pre_study_n_sessions": run.calibration.get("n_sessions", 0),
             "mean_D_bps": float(sc["D_bps"].mean()) if len(sc) else None,
             "median_D_bps": float(sc["D_bps"].median()) if len(sc) else None,
-            "pct_weeks_favoring_20d": float(100.0 * (sc["D_bps"] < 0).mean()) if len(sc) else None,
+            "pct_weeks_favoring_20d": float(100.0 * (sc["D_bps"] < -TIE_EPS_BPS).mean()) if len(sc) else None,
             "mean_vol120_study": float(sc["vol_120d"].mean()) if len(sc) else None,
             "status": "ok" if len(sc) else ("no_paired_weeks" if len(res) else "no_data"),
         }
@@ -642,6 +654,13 @@ def ticker_summary_table(runs: Dict[str, TickerRun], scores: pd.DataFrame, panel
                         f"bias_{w}d_usd": em["bias_usd"], f"inside_spread_{w}d_pct": em["inside_spread_rate_pct"],
                         f"dist_outside_{w}d_usd_all": em["mean_dist_outside_usd_all"],
                         f"dist_outside_{w}d_usd_outside_only": em["mean_dist_outside_usd_when_outside"]})
+        n20 = int((sc["D_bps"] < -TIE_EPS_BPS).sum())
+        n60 = int((sc["D_bps"] > TIE_EPS_BPS).sum())
+        nt = int(len(sc)) - n20 - n60
+        rec.update(n_weeks_favoring_20d=n20 if len(sc) else None, n_weeks_favoring_60d=n60 if len(sc) else None,
+                   n_weeks_tied=nt if len(sc) else None,
+                   pct_weeks_favoring_60d=float(100.0 * n60 / len(sc)) if len(sc) else None,
+                   pct_weeks_tied=float(100.0 * nt / len(sc)) if len(sc) else None)
         ps = test.get("per_stock", {}).get(t)
         rec.update(n_high_weeks=ps["n_high"] if ps else None, n_low_weeks=ps["n_low"] if ps else None,
                    mean_D_high_bps=ps["mean_high"] if ps else None, mean_D_low_bps=ps["mean_low"] if ps else None,
@@ -725,6 +744,23 @@ def _fmt(x: Optional[float], nd: int = 2) -> str:
     return "n/a" if x is None else f"{x:+.{nd}f}"
 
 
+def _leave_nvda_out_diagnostic(primary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """EXPLORATORY: equal-weight regime contrast of the primary per-stock results with NVDA removed."""
+    ps = primary.get("per_stock", {})
+    if "NVDA" not in ps or len(ps) < 2:
+        return None
+    rest = [t for t in ps if t != "NVDA"]
+    return {
+        "exploratory": True, "removed_ticker": "NVDA", "remaining_tickers": rest, "n_remaining_stocks": len(rest),
+        "nvda_contrast": float(ps["NVDA"]["contrast"]),
+        "contrast_mean": float(np.mean([ps[t]["contrast"] for t in rest])),
+        "high_mean": float(np.mean([ps[t]["mean_high"] for t in rest])),
+        "low_mean": float(np.mean([ps[t]["mean_low"] for t in rest])),
+        "note": ("Exploratory, no inference: NVDA's high-volatility result remains exploratory; without NVDA the "
+                 "remaining stocks shift toward 60d in high-volatility weeks (positive contrast favours 60d)."),
+    }
+
+
 def _interpretation(primary: Dict[str, Any], secondary: Dict[str, Any]) -> str:
     if "bootstrap_primary" not in primary:
         return "Too few stocks with paired weeks in both vol regimes for inference; no conclusion can be drawn."
@@ -788,6 +824,9 @@ def run_study(inputs: M1CInputs, bridge: Any, source: str, tickers: Optional[Seq
     sens_common = regime_contrast_test(panel, high, cache, pc, blocks=(PRIMARY_BLOCK,),
                                        label="SENSITIVITY: common-date weeks (paired for all eligible stocks)")
     sens_common.update(n_common_weeks=int(common.sum()), common_date_tickers=common_tickers)
+    leave_nvda_out = _leave_nvda_out_diagnostic(primary)
+    if leave_nvda_out is not None:
+        primary["leave_nvda_out_diagnostic"] = leave_nvda_out
     secondary = regime_contrast_test(
         panel, panel.rising, cache, panel.paired,
         label="SECONDARY: rising_vol iff vol_20d(t_{k-1}) > vol_20d(t_{k-21}) (non-overlapping 20d windows < d)")
@@ -812,6 +851,7 @@ def run_study(inputs: M1CInputs, bridge: Any, source: str, tickers: Optional[Seq
             "tickers": tickers, "reference_ticker": cd.REFERENCE, "reference_excluded_from_pooled_metrics": True,
             "sectors": cd.SECTORS,
             "schedule": f"every Wednesday {ms.SCHEDULE_START}..{ms.SCHEDULE_END}; holiday/13:00 ET early close -> preceding full session",
+            "tie_tolerance_bps": TIE_EPS_BPS,
             "n_scheduled_weeks": len(weeks), "dte_window_days": [ms.DTE_MIN, ms.DTE_MAX], "dte_target": ms.DTE_TARGET,
             "min_mid": ms.MIN_MID, "max_relative_spread": ms.MAX_REL_SPREAD, "vol_windows": list(ms.VOL_WINDOWS),
             "yardstick": "causal trailing 120-session annualised log-return vol (ddof=1, sqrt(252)), 121 contiguous NYSE closes < d",

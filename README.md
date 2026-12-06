@@ -145,6 +145,13 @@ regression status), `m1c_coverage_table.csv`, `m1c_contract_results.csv`, `m1c_s
 timestamps (`last_quote_time="unknown"`, `quote_freshness_status="unknown"`), and quote sizes may be absent
 (`quote_size_present=False`). Results are a European benchmark for American-style options, not a mispricing claim.
 
+M1C summary notes: `20d`/`60d` win counts use a floating-point tie tolerance (`config.tie_tolerance_bps = 1e-9`; per-ticker
+`n_weeks_favoring_20d/60d`, `n_weeks_tied` and matching `pct_*` columns), so `|D| <= 1e-9` bps is a tie, not a `20d` win.
+Regime tests report both `n_paired_ticker_weeks_available` (all paired stock-weeks) and `n_paired_ticker_weeks_contributing`
+(only stocks with both regimes; equals `n_paired_ticker_weeks`). `hypothesis_primary.leave_nvda_out_diagnostic` is an
+exploratory, inference-free recomputation of the equal-weight contrast without NVDA. The `60d` window is the preferred
+baseline across all nine stocks; any `20d` advantage in extreme volatility remains exploratory (see `docs/m1c_study_report.md`).
+
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be

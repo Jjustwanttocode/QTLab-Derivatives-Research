@@ -612,3 +612,83 @@ def test_interpretation_is_balanced_and_labelled(fixture_run):
     assert "European BSM benchmark" in txt and "historical (not implied) volatility" in txt
     assert ("does not exclude zero" in txt) or ("excludes zero" in txt)
     assert "not establish tradable mispricing" in txt
+
+
+# ---------------------------------------------------------------- M1C-CORR-R1: tie tolerance, contributing counts, leave-NVDA-out
+def test_classify_winner_tie_tolerance_absorbs_ieee754_noise():
+    assert st.TIE_EPS_BPS == 1e-9
+    assert st.classify_winner(-5e-13) == "tie" and st.classify_winner(5e-13) == "tie" and st.classify_winner(0.0) == "tie"
+    assert st.classify_winner(-1e-6) == "20d" and st.classify_winner(1e-6) == "60d"
+    assert st.classify_winner(-1e-9) == "tie" and st.classify_winner(1e-9) == "tie"      # boundary is inclusive tie
+    assert st.classify_winner(-0.2, eps=0.5) == "tie" and st.classify_winner(-0.7, eps=0.5) == "20d"
+
+
+def test_ticker_summary_tie_counts_use_tolerance_and_sum_to_paired_dates():
+    d = [-3.0, -1e-6, -5e-13, 0.0, 5e-13, 1e-6, 2.0, 4.0]
+    sc = pd.DataFrame({"ticker": "KO", "D_bps": d, "vol_120d": 0.2})
+    log = pd.DataFrame({"status": ["ok"] * len(d)})
+    run = st.TickerRun("KO", pd.DataFrame(), log, {}, {})
+    panel = st.Panel(["KO"], [f"w{i}" for i in range(len(d))], np.array(d, float)[:, None], np.ones((len(d), 1), bool),
+                     np.full((len(d), 1), 0.2), np.zeros((len(d), 1), bool))
+    test = {"per_stock": {}, "stocks_missing_a_regime": {}}
+    row = st.ticker_summary_table({"KO": run}, sc, panel, test, ["KO"]).iloc[0]
+    assert (row["n_weeks_favoring_20d"], row["n_weeks_favoring_60d"], row["n_weeks_tied"]) == (2, 3, 3)
+    assert row["n_weeks_favoring_20d"] + row["n_weeks_favoring_60d"] + row["n_weeks_tied"] == row["n_paired_dates"] == 8
+    assert row["pct_weeks_favoring_20d"] == pytest.approx(25.0) and row["pct_weeks_favoring_60d"] == pytest.approx(37.5)
+    assert row["pct_weeks_tied"] == pytest.approx(37.5)
+    assert row["pct_weeks_favoring_20d"] + row["pct_weeks_favoring_60d"] + row["pct_weeks_tied"] == pytest.approx(100.0)
+    assert row["mean_D_bps"] == pytest.approx(float(np.mean(d)))            # means are not tolerance-affected
+    cols = list(st.ticker_summary_table({"KO": run}, sc, panel, test, ["KO"]).columns)
+    assert cols.index("pct_weeks_favoring_20d") < cols.index("mean_vol120_study") < cols.index("n_weeks_favoring_20d")
+
+
+def test_contributing_vs_available_paired_ticker_weeks_and_leave_nvda_out_inputs():
+    W = 6
+    weeks = [f"w{i}" for i in range(W)]
+    Dm = np.full((W, 3), np.nan)
+    Dm[:, 0] = [-60, -70, 5, 6, 4, 7]                   # NVDA-like: high weeks 0-1 strongly favour 20d
+    Dm[:, 1] = [10, 12, 1, 2, 3, 2]                     # AAA: contrast positive
+    Dm[:4, 2] = [1, 2, 3, 4]                            # MSFT-like: never in the high regime -> not contributing
+    paired = ~np.isnan(Dm)
+    flag = np.zeros((W, 3), bool)
+    flag[:2, 0] = flag[:2, 1] = True
+    panel = st.Panel(["NVDA", "AAA", "MSFT"], weeks, Dm, paired, np.zeros((W, 3)), flag)
+    out = st.regime_contrast_test(panel, flag, st._CountsCache(W, 50, 1), paired)
+    assert out["stocks_missing_a_regime"] == {"MSFT": "no_high_regime_week"}
+    assert out["n_paired_ticker_weeks_available"] == int(paired.sum()) == 16
+    assert out["n_paired_ticker_weeks_contributing"] == out["n_paired_ticker_weeks"] == 12
+    assert out["n_paired_ticker_weeks_contributing"] == sum(v["n_high"] + v["n_low"] for v in out["per_stock"].values())
+    # common-date style restriction (weeks 0-3 only)
+    common = np.array([True] * 4 + [False] * 2)
+    pc = paired & common[:, None]
+    oc = st.regime_contrast_test(panel, flag, st._CountsCache(W, 50, 1), pc, blocks=(st.PRIMARY_BLOCK,))
+    assert oc["n_paired_ticker_weeks_available"] == 12 and oc["n_paired_ticker_weeks_contributing"] == 8
+    assert oc["n_paired_ticker_weeks_contributing"] == sum(v["n_high"] + v["n_low"] for v in oc["per_stock"].values())
+    # leave-NVDA-out helper: equal-weight mean of the remaining per-stock contrasts
+    diag = st._leave_nvda_out_diagnostic(out)
+    rest = [t for t in out["per_stock"] if t != "NVDA"]
+    assert diag["remaining_tickers"] == rest == ["AAA"] and diag["n_remaining_stocks"] == 1
+    assert diag["contrast_mean"] == pytest.approx(np.mean([out["per_stock"][t]["contrast"] for t in rest]))
+    assert diag["contrast_mean"] > out["contrast_mean"] and "exploratory" in diag["note"].lower()
+    assert st._leave_nvda_out_diagnostic({"per_stock": {"NVDA": out["per_stock"]["NVDA"]}}) is None
+    assert st._leave_nvda_out_diagnostic({"per_stock": {"AAA": out["per_stock"]["AAA"], "BBB": out["per_stock"]["AAA"]}}) is None
+
+
+def test_study_level_counts_tie_config_and_leave_nvda_out(fixture_run):
+    s = fixture_run.summary
+    assert s["config"]["tie_tolerance_bps"] == st.TIE_EPS_BPS
+    for key in ("hypothesis_primary", "sensitivity_common_dates", "sensitivity_within_sample_median"):
+        t = s[key]
+        assert t["n_paired_ticker_weeks_contributing"] == t["n_paired_ticker_weeks"]
+        assert t["n_paired_ticker_weeks_contributing"] == sum(v["n_high"] + v["n_low"] for v in t["per_stock"].values())
+        assert t["n_paired_ticker_weeks_available"] >= t["n_paired_ticker_weeks_contributing"]
+    prim = s["hypothesis_primary"]
+    assert "leave_nvda_out_diagnostic" not in s["sensitivity_common_dates"]
+    diag = prim["leave_nvda_out_diagnostic"]
+    rest = [t for t in prim["per_stock"] if t != "NVDA"]
+    assert diag["remaining_tickers"] == rest and diag["n_remaining_stocks"] == len(rest) == 7
+    assert diag["contrast_mean"] == pytest.approx(np.mean([prim["per_stock"][t]["contrast"] for t in rest]), abs=1e-12)
+    assert diag["high_mean"] - diag["low_mean"] == pytest.approx(diag["contrast_mean"], abs=1e-10)
+    ts = fixture_run.ticker_summary
+    assert (ts["n_weeks_favoring_20d"] + ts["n_weeks_favoring_60d"] + ts["n_weeks_tied"]).where(ts["status"] == "ok").dropna().eq(
+        ts["n_paired_dates"].where(ts["status"] == "ok").dropna()).all()

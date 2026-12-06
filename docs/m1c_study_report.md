@@ -1,10 +1,10 @@
 # M1C Multi-Stock EOD Option Quotes Study Report (2024–2025)
 
-- **Tasks:** `M1C-DATA` (workstream `trading-research`, author `researcher-8`) & `M1C-IMPL` (workstream `shared`, author `builder-5`)
+- **Tasks:** `M1C-DATA` (workstream `trading-research`, author `researcher-8`), `M1C-IMPL` (workstream `shared`, author `builder-5`) & `M1C-CORR-R1` (correction round 1: floating-point tie tolerance, contributing-vs-available stock-week counts, leave-`NVDA`-out diagnostic, provenance wording; author `builder-6`)
 - **Benchmark Label:** **European BSM benchmark for American-style equity/ETF options**
 - **Reference Implementation:** `python/qtlab_research/m1c_stocks_study.py` + `python/qtlab_research/m1c_data.py` + C++17 `bsm_pricer_cli` (`cpp/src/bsm_cli.cpp`)
-- **Chart:** `outputs/m1c/m1c_high_low_contrast.png` (git-ignored generated artifact; reproduced by the command in §9)
-- **Verification Status:** `test_bsm.exe` (`1749/1749` passed), `pytest python/tests -v` with `QTLAB_REQUIRE_REAL_PRICER=1` (`147/147` passed), `SPY` reference regression vs. M1B (`185/185` rows, `max_abs_diff = 0.0`, status `match`)
+- **Chart:** `outputs/m1c/m1c_high_low_contrast.png` (git-ignored generated artifact; reproduced by the command in §10)
+- **Verification Status:** `test_bsm.exe` (`1749/1749` passed), `pytest python/tests -v` with `QTLAB_REQUIRE_REAL_PRICER=1` (`151/151` passed), `SPY` reference regression vs. M1B (`185/185` rows, `max_abs_diff = 0.0`, status `match`)
 
 > [!NOTE]
 > All findings below are **ex-post benchmark statistics across 9 large-cap U.S. stocks** (plus `SPY` kept strictly separate as a regression reference) over **2024-03-01..2025-12-31**, comparing a **European Black–Scholes–Merton (BSM) benchmark** fed with causal historical close-to-close volatility (`20d` vs. `60d`) against **American-style EOD option bid/ask quotes of unknown quote-update timestamp and absent quote sizes**. Differences between historical-vol BSM prices and market mids reflect variance risk premia, scheduled earnings implied-volatility cycles, volatility regime transitions, discrete dividend timing, and European-vs.-American exercise structure — **not** tradable mispricing or trading recommendations.
@@ -13,22 +13,27 @@
 
 ## 1. Executive Summary: Three Plain-English Answers
 
+> [!IMPORTANT]
+> **Bottom line.** **60-day historical volatility is our preferred baseline** for estimating option premiums across all nine equities: it achieved the lower dollar and bps pricing error (MAE) in **all nine names** and a positive mean $D_i$ in all nine. There is some **exploratory** evidence that `20d` becomes more competitive under extreme volatility (`NVDA`'s high-volatility result, `-63.89 bps`, remains **exploratory**; see §1.2 and §9). Nothing here is a tradable-mispricing claim.
+
 ### 1.1 Which stocks favored 20-day volatility?
 - **None of the 9 stocks favored 20-day volatility overall.** Over the 2024–2025 weekly sample, **60-day historical volatility beat 20-day volatility on average in all 9 stocks**, producing positive mean $D_i = 10{,}000 \times (|\text{BSM}_{20} - \text{mid}| - |\text{BSM}_{60} - \text{mid}|)/S_d$ in every single ticker (negative $D$ favors `20d`; positive $D$ favors `60d`).
-- Across the 9 stocks (equal-weighted), mean $D = \mathbf{+15.21\text{ bps}}$ of spot (`20d` won only **`35.63%`** of paired weeks; average dollar MAE **`$1.4636/sh`** for `20d` vs. **`$1.1613/sh`** for `60d`).
-- Individually, `NVDA` came closest to a tie (**`+7.78 bps`**, `20d` better on `45.45%` of paired weeks), followed by `KO` (`+9.06 bps`) and `PG` (`+10.61 bps`), while `PEP` (`+25.32 bps`, `20d` better on only `17.65%` of weeks) and `MRK` (`+20.25 bps`) favored `60d` most strongly. The excluded `SPY` reference ETF showed the same direction (`+3.34 bps`, `39.13%` favoring `20d`).
+- Across the 9 stocks (equal-weighted), mean $D = \mathbf{+15.21\text{ bps}}$ of spot (`20d` won only **`34.59%`** of paired weeks on average across the 9 stocks, `60d` won `60.97%` and `4.44%` were floating-point ties, `|D| <= 1e-9 bps`; average dollar MAE **`$1.4636/sh`** for `20d` vs. **`$1.1613/sh`** for `60d`; the equal-weighted mean $D$ and all MAEs are unaffected by the tie tolerance).
+- Individually, `NVDA` came closest to a tie (**`+7.78 bps`**, `20d` better on `45.45%` of paired weeks), followed by `KO` (`+9.06 bps`) and `PG` (`+10.61 bps`), while `PEP` (`+25.32 bps`, `20d` better on only `17.65%` of weeks) and `MRK` (`+20.25 bps`) favored `60d` most strongly. The excluded `SPY` reference ETF showed the same direction (`+3.34 bps`, `34.78%` favoring `20d`, `7.61%` ties).
 - Across the 9 names, higher pre-study baseline volatility ($m_i$) was weakly associated with a smaller `60d` advantage (Pearson $r = -0.459$, Spearman $\rho = -0.283$, $N = 9$), driven mainly by `NVDA` ($m_i = 58.44\%$).
+- **Sector view (descriptive only, 3 stocks per sector):** the average `60d` advantage was `Technology: +13.20 bps`, `Consumer Staples: +15.00 bps` and `Healthcare: +17.42 bps`. The `60d` advantage is smallest in the highest-volatility sector (Technology, mean $m_i = 39.76\%$) and somewhat larger in the calmer sectors, but the ordering is not monotonic in $m_i$ (Healthcare $m_i = 19.62\%$ vs. Staples $17.28\%$) and 3 tickers per sector cannot separate sector identity from ticker-specific volatility or liquidity.
 
 ### 1.2 Within the same stock, did higher volatility shift the advantage toward 20-day volatility?
-- **No consistent shift was observed.** On the frozen primary test — comparing each stock's weeks where causal `vol_120d` exceeded its pre-study `2022-03-01..2024-02-29` median $m_i$ (`high_vol`) against its `low_vol` weeks across the **8 stocks** that experienced both regimes (`MSFT` never exceeded its `31.80%` pre-study median during 2024–2025; its peak was `30.42%`) — the equal-weighted high-minus-low contrast was **`-0.45 bps`** (`high_mean = +11.28 bps`, `low_mean = +11.72 bps`), essentially **zero**.
+- **No consistent shift was observed.** On the frozen primary test — comparing each stock's weeks where causal `vol_120d` exceeded its pre-study `2022-03-01..2024-02-29` median $m_i$ (`high_vol`) against its `low_vol` weeks across the **8 stocks** that experienced both regimes (`MSFT` never exceeded its `31.80%` pre-study median during 2024–2025; its peak was `30.42%`, so its `80` paired weeks do not contribute: `525` contributing of `605` available paired stock-weeks) — the equal-weighted high-minus-low contrast was **`-0.45 bps`** (`high_mean = +11.28 bps`, `low_mean = +11.72 bps`), essentially **zero**.
 - Rather than a uniform shift, the 8 stocks split sharply: **only 3 of 8** had negative contrasts (`NVDA -63.89 bps`, `PG -20.92 bps`, `AAPL -3.28 bps`), whereas **5 of 8** shifted in the **opposite direction**, with `60d` outperforming `20d` by *more* during high-vol weeks (`JNJ +24.28 bps`, `PEP +20.78 bps`, `MRK +18.25 bps`, `ABBV +17.72 bps`, `KO +3.46 bps`).
+- **Leave-`NVDA`-out diagnostic (exploratory, no inference):** removing `NVDA` (`-63.89 bps`) moves the equal-weighted high-minus-low contrast from **`-0.45 bps`** (8 stocks) to **`+8.62 bps`** (7 remaining stocks; `high_mean = +18.73 bps`, `low_mean = +10.11 bps`), i.e. the remaining stocks shift toward `60d` in high-volatility weeks. `NVDA` alone pulls the aggregate contrast toward zero/negative; its high-volatility result remains **exploratory**.
 - **Observed pattern vs. possible explanation:** In `NVDA`'s 21 high-vol weeks, `20d` lost heavily during volatility *spikes* (`2024-08-14`, `2025-04-16..2025-05-07`) but won heavily during *post-spike cooldowns* (`2024-09-11..2024-10-09`, `2025-05-14..2025-07-02`) when `vol_20d` had already decayed while `vol_60d` remained elevated. Consistently, in the secondary **rising-vs.-falling volatility** check (`vol_20d` rising vs. falling across non-overlapping 20-session windows), **8 of 9 stocks** moved *toward `60d`* when volatility was rising (`+17.62 bps` equal-weight contrast: rising `+24.59 bps` vs. falling `+6.97 bps`). One plausible explanation (untested here) is that 30-day option implied volatility mean-reverts relative to sudden 20-day realized spikes, so `20d` overshoots during shocks and only catches up faster during sustained post-shock decay.
 
 ### 1.3 How much uncertainty remains?
 - **Substantial uncertainty remains.** Under the primary **joint calendar-week circular moving-block bootstrap** (`10,000` resamples, `seed = 20260301`, block length $L = 6$ weeks across the 96-week master grid), the 95% confidence interval for the `-0.45 bps` primary contrast is **`[-32.44, +33.83] bps`** (bootstrap SE `16.89 bps`, two-sided **`p = 0.979`**, one-sided negative `p = 0.470`). The data cannot distinguish a ~32 bps shift favoring `20d` from a ~34 bps shift favoring `60d`.
 - Every sensitivity check confirms that the hypothesis is **not statistically separated from zero**:
   - Block lengths $L \in \{2, 4, 6, 8, 12\}$: two-sided $p \in [0.971, 0.980]$, 95% CIs at least `[-25.73, +26.23] bps` wide.
-  - Common-date sensitivity (`20` weeks where all 9 stocks had valid paired quotes; 8 contrast stocks): **`+0.37 bps`**, 95% CI **`[-33.50, +33.76] bps`**, `p = 0.981`.
+  - Common-date sensitivity (`20` weeks where all 9 stocks had valid paired quotes; 8 contrast stocks; `160` contributing of `180` available paired stock-weeks): **`+0.37 bps`**, 95% CI **`[-33.50, +33.76] bps`**, `p = 0.981`.
   - Within-sample ticker-median sensitivity (all `9` stocks incl. `MSFT`, not the frozen yardstick): **`+9.94 bps`**, 95% CI **`[-12.06, +30.13] bps`**, `p = 0.369` (notably, `NVDA` itself flips from `-63.89 bps` to `+16.59 bps` under its lower in-sample median).
   - Secondary rising-vs.-falling volatility check (`9` stocks): **`+17.62 bps`**, 95% CI **`[-5.04, +43.97] bps`** (`L = 6`, `p = 0.157`; $p \in [0.055, 0.246]$ across $L \in \{2, 4, 6, 8, 12\}$).
 
@@ -36,7 +41,7 @@
 
 ## 2. Data Provenance, Schema Audit & Coverage
 
-All inputs were acquired at **$0 budget** and cached locally under git-ignored `data/raw/m1c/` (full file-level SHA-256 inventory and per-ticker audits in `data/raw/m1c/manifest.json`, `24,820` bytes; SHA-256 hashes of all 35 loaded inputs are also echoed in `outputs/m1c/summary_metrics.json`). Alpaca API credentials were loaded in memory from local `.env` and are never logged, printed, or written to outputs.
+All inputs were acquired at **$0 budget** and cached locally under git-ignored `data/raw/m1c/` (full file-level SHA-256 inventory and per-ticker audits in `data/raw/m1c/manifest.json`, `24,820` bytes; SHA-256 hashes of all `34` loaded inputs — `27` stock files + `1` corporate-actions file + `1` Treasury file + `5` SPY files — are also echoed in `outputs/m1c/summary_metrics.json`). Alpaca API credentials were loaded in memory from local `.env` and are never logged, printed, or written to outputs.
 
 ### 2.1 Source Audit & Provenance
 
@@ -85,11 +90,13 @@ Across `2021-09-01..2026-02-15`, Alpaca `/v1/corporate-actions` confirms **exact
 | Slice / Date | Alpaca `adj-raw` Close | Alpaca `adj-all` Close | Option Strike Range (`21–45` DTE) | Med. `\|K* − S_raw\| / S_raw` | Parity vs. `adj-raw` (Med / Med Abs) | Parity vs. `adj-all` (Med / Med Abs) |
 | :--- | --: | --: | :---: | --: | --: | --: |
 | `2024-06-05` (Wed pre-split) | `$1,224.40` | `$121.90` | `$855.00 – $1,600.00` | `0.36%` (`K*=$1,220`) | — | — |
-| `2024-06-07` (Fri pre-split) | `$1,208.88` | `$120.35` | `$850.00 – $1,550.00` | — | — | — |
-| `2024-06-10` (Mon ex-split) | `$121.79` | `$121.25` | `$85.00 – $160.00` | — | — | — |
+| `2024-06-07` (Fri pre-split) ¹ | `$1,208.88` | `$120.35` | `$850.00 – $1,550.00` ¹ | — | — | — |
+| `2024-06-10` (Mon ex-split) ¹ | `$121.79` | `$121.25` | `$85.00 – $160.00` ¹ | — | — | — |
 | `2024-06-12` (Wed post-split) | `$125.20` | `$124.66` | `$88.00 – $165.00` | `0.16%` (`K*=$125`) | `+4.39 bps` (`S_imp=$125.255`) | — |
 | **All Pre-Split (`< 2024-06-10`, 14 dates)** | — | — | `$560.00 – $1,600.00` | **`0.13%`** | **`+4.92 / 5.41 bps`** | `+90,495.69 / 90,495.69 bps` |
 | **All Post-Split (`>= 2024-06-10`, 78 dates)** | — | — | `$74.00 – $270.00` | **`0.23%`** | **`+3.87 / 5.05 bps`** | `+44.89 / 44.99 bps` |
+
+¹ **Provenance of the `2024-06-07` and `2024-06-10` rows:** these two reference dates are non-Wednesday dates outside the 96-week scheduled grid. Their equity closes (`adj-raw` and `adj-all`) are cached in the Alpaca daily-bar JSONs. Their option strike ranges (`$850–$1,550` and `$85–$160`) come from a separate live DoltHub `option_chain` audit query at commit `57nc856if0ef7qlf3lq99nd7pk7ncf9u` and are **not** stored in the scheduled-Wednesday-only `NVDA_options_2024_2025.parquet` cache, so they cannot be regenerated from `--use-cache` alone. The scheduled-Wednesday rows (`2024-06-05`, `2024-06-12`) and the aggregate pre/post-split rows are reproducible from the cache.
 
 - **Unadjusted (`raw`) options confirmed:** Pre-split DoltHub `NVDA` strikes (`$560–$1,600`) and option premiums align to `adj-raw` close within `5.41 bps` median absolute parity residual (vs. `>90,000 bps` / 9× off against `adj-all`), and transition cleanly on `2024-06-10` to post-split `$74–$270` strikes matching post-split `adj-raw` close within `5.05 bps`.
 - **Dividend split normalization confirmed:** Alpaca reports cash dividends on an **as-declared (unadjusted)** basis (`NVDA` paid `$0.04/sh` quarterly pre-split through `2024-03-05`, then raised its dividend to `$0.01/sh` post-split starting `ex_date = 2024-06-11`). For every session $d$, `m1c_stocks_study.py` divides each cash dividend in $(d - 365\text{d}, d]$ by $\prod (\text{new\_rate}/\text{old\_rate})$ for splits satisfying $\text{ex\_date} < \text{split\_ex} \le d$. Thus on `2024-06-05` (pre-split), $D_{\text{TTM}} = 4 \times \$0.04 = \$0.160/\$1{,}224.40 \Rightarrow q = 0.0131\%$; on `2024-06-12` (post-split), the three pre-split `$0.04` payouts are each divided by `10` (`$0.004`) and added to the `2024-06-11` `$0.01` payout, yielding $D_{\text{TTM}} = \$0.022/\$125.20 \Rightarrow q = 0.0176\%$ (instead of an erroneous unnormalized `$0.130`).
@@ -108,35 +115,38 @@ Using `adjustment=all` daily closes starting `2021-09-01` (ensuring $\ge 120$ pr
 
 ### 4.2 Per-Stock Across-Stock Results (`outputs/m1c/m1c_ticker_summary.csv`)
 
-Negative $D$ favors `20d`; positive $D$ favors `60d`. Dollar and bps MAEs, signed biases, inside-spread rates, and distance outside spread are computed over all valid legs per ticker; paired $D$ uses equal Call+Put averages on paired dates.
+Negative $D$ favors `20d`; positive $D$ favors `60d`; `% Weeks 20d Better` counts only $D < -10^{-9}$ bps (`tie_tolerance_bps = 1e-9`), so weeks where `20d` and `60d` give identical prices up to IEEE-754 noise are ties, not `20d` wins (per-ticker counts of `20d` / `60d` / tied weeks are in the table note below). Dollar and bps MAEs, signed biases, inside-spread rates, and distance outside spread are computed over all valid legs per ticker; paired $D$ uses equal Call+Put averages on paired dates.
 
 | Ticker | Sector | Pre-Study $m_i$ | Study Mean `vol_120d` | Paired Dates | Mean $D_i$ (bps) | Median $D_i$ (bps) | % Weeks 20d Better | 20d MAE (`$/sh` / bps) | 60d MAE (`$/sh` / bps) | 20d / 60d Bias (`$/sh`) | 20d / 60d Inside Spread | 20d / 60d Dist Out All (`$/sh`) |
 | :--- | :--- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | **NVDA** | Tech | 58.44% | 50.78% | 88 | +7.78 | +3.45 | 45.45% | $2.683 / 122.2 | **$2.442 / 115.4** | +0.098 / +0.121 | 3.89% / 2.78% | $2.463 / $2.218 |
 | **MSFT** | Tech | 31.80% | 22.13% | 80 | +15.72 | +17.46 | 35.00% | $3.600 / 80.2 | **$2.960 / 64.7** | -1.491 / -1.019 | 7.02% / 8.77% | $3.228 / $2.588 |
-| **AAPL** | Tech | 29.04% | 27.37% | 91 | +16.09 | +17.65 | 34.07% | $1.679 / 77.1 | **$1.292 / 61.2** | +0.003 / +0.358 | 3.83% / 7.10% | $1.547 / $1.161 |
+| **AAPL** | Tech | 29.04% | 27.37% | 91 | +16.09 | +17.65 | 31.87% | $1.679 / 77.1 | **$1.292 / 61.2** | +0.003 / +0.358 | 3.83% / 7.10% | $1.547 / $1.161 |
 | **PG** | Staples | 17.58% | 17.37% | 50 | +10.61 | +10.63 | 38.00% | $0.824 / 50.9 | **$0.628 / 39.0** | -0.208 / -0.063 | 13.18% / 13.95% | $0.655 / $0.464 |
-| **KO** | Staples | 17.42% | 15.22% | 62 | +9.06 | +3.80 | 32.26% | $0.291 / 43.3 | **$0.225 / 33.6** | -0.147 / -0.105 | 11.56% / 12.93% | $0.231 / $0.166 |
+| **KO** | Staples | 17.42% | 15.22% | 62 | +9.06 | +3.80 | 29.03% | $0.291 / 43.3 | **$0.225 / 33.6** | -0.147 / -0.105 | 11.56% / 12.93% | $0.231 / $0.166 |
 | **PEP** | Staples | 16.85% | 19.26% | 68 | +25.32 | +13.83 | 17.65% | $0.916 / 60.5 | **$0.537 / 34.9** | -0.134 / -0.049 | 9.09% / 17.53% | $0.767 / $0.395 |
-| **JNJ** | Health | 17.13% | 16.88% | 48 | +15.35 | +2.25 | 43.75% | $0.921 / 57.3 | **$0.635 / 39.5** | -0.098 / -0.051 | 9.60% / 16.80% | $0.756 / $0.483 |
-| **MRK** | Health | 20.12% | 26.11% | 54 | +20.25 | +13.27 | 37.04% | $0.725 / 74.1 | **$0.549 / 54.8** | -0.045 / +0.031 | 15.44% / 17.65% | $0.605 / $0.423 |
+| **JNJ** | Health | 17.13% | 16.88% | 48 | +15.35 | +2.25 | 41.67% | $0.921 / 57.3 | **$0.635 / 39.5** | -0.098 / -0.051 | 9.60% / 16.80% | $0.756 / $0.483 |
+| **MRK** | Health | 20.12% | 26.11% | 54 | +20.25 | +13.27 | 35.19% | $0.725 / 74.1 | **$0.549 / 54.8** | -0.045 / +0.031 | 15.44% / 17.65% | $0.605 / $0.423 |
 | **ABBV** | Health | 21.62% | 25.37% | 64 | +16.66 | +11.52 | 37.50% | $1.533 / 81.6 | **$1.185 / 63.3** | -0.049 / +0.158 | 14.77% / 13.42% | $1.279 / $0.922 |
-| **9-Stock Eq.-Wt. Mean** | — | **25.55%** | **24.50%** | **605 tot.** | **+15.21** | — | **35.63%** | **$1.464 / 71.9** | **$1.161 / 56.3** | — | — | — |
-| *SPY (Ref., excl.)* | *Ref. ETF* | *18.68%* | *15.85%* | *92* | *+3.34* | *+4.64* | *39.13%* | *$2.778 / 48.1* | *$2.648 / 44.7* | *-0.287 / +0.316* | *1.62% / 3.78%* | *$2.715 / $2.591* |
+| **9-Stock Eq.-Wt. Mean** | — | **25.55%** | **24.50%** | **605 tot.** | **+15.21** | — | **34.59%** | **$1.464 / 71.9** | **$1.161 / 56.3** | — | — | — |
+| *SPY (Ref., excl.)* | *Ref. ETF* | *18.68%* | *15.85%* | *92* | *+3.34* | *+4.64* | *34.78%* | *$2.778 / 48.1* | *$2.648 / 44.7* | *-0.287 / +0.316* | *1.62% / 3.78%* | *$2.715 / $2.591* |
 
+- **Winner counts per ticker (`20d` / `60d` / tied paired weeks; tie tolerance `1e-9` bps):** `NVDA` 40 / 46 / 2 of 88; `MSFT` 28 / 51 / 1 of 80; `AAPL` 29 / 60 / 2 of 91; `PG` 19 / 29 / 2 of 50; `KO` 18 / 36 / 8 of 62; `PEP` 12 / 51 / 5 of 68; `JNJ` 20 / 25 / 3 of 48; `MRK` 19 / 33 / 2 of 54; `ABBV` 24 / 40 / 0 of 64; 9-stock total 209 / 371 / 25 of 605; `SPY` (reference) 32 / 53 / 7 of 92. The equal-weighted `% Weeks 20d Better` is `34.59%` (`60d`: `60.97%`, ties: `4.44%`). Mean, median, MAE, bias and all contrast/CI figures are unchanged by the tie tolerance (before the correction, tie weeks were counted as `20d` wins for `AAPL`, `KO`, `JNJ`, `MRK` and `SPY` because of $\sim 10^{-13}$ bps rounding noise).
 - **Cross-sectional correlation of $(m_i, D_i)$ across the 9 stocks:** Pearson $r = \mathbf{-0.4585}$, Spearman $\rho = \mathbf{-0.2833}$ ($N = 9$, descriptive only).
 - **Calls vs. Puts (9 stocks pooled, `1,374` legs):** Calls (`n = 697`) MAE `20d` `$1.5811` (`74.51 bps`) vs. `60d` `$1.2566` (`58.65 bps`), inside-spread `9.47%` vs. `11.76%`; Puts (`n = 677`) MAE `20d` `$1.5305` (`73.16 bps`) vs. `60d` `$1.2312` (`58.10 bps`), inside-spread `9.31%` vs. `11.82%`. Diagnostic flags: `american_exercise_flag = True` (`1,374/1,374`), `ex_dividend_in_window_flag = True` (`455/1,374`), `put_early_exercise_bound_flag = True` (`0/1,374`).
 
 ### 4.3 Descriptive Sector Breakdown (`outputs/m1c/m1c_sector_summary.csv`)
 
+Sector `% Weeks 20d Better` values are simple averages of the tie-corrected per-ticker percentages in Table 4.2.
+
 Sector averages are kept strictly **descriptive and separate** from the within-stock volatility test (3 tickers per sector cannot disentangle sector identity from ticker-specific volatility or liquidity).
 
 | Sector | Tickers | Mean Pre-Study $m_i$ | Mean $D$ (bps) | % Weeks 20d Better | Mean 20d MAE (`$/sh` / bps) | Mean 60d MAE (`$/sh` / bps) | Mean High−Low Contrast (bps) |
 | :--- | :--- | --: | --: | --: | --: | --: | --: |
-| **Technology** | NVDA, MSFT, AAPL | 39.76% | +13.20 | 38.17% | $2.654 / 93.15 | $2.231 / 80.43 | −33.58 *(2 stocks: NVDA, AAPL)* |
-| **Consumer Staples** | PG, KO, PEP | 17.28% | +15.00 | 29.30% | $0.677 / 51.59 | $0.463 / 35.86 | +1.11 *(3 stocks)* |
-| **Healthcare** | JNJ, MRK, ABBV | 19.62% | +17.42 | 39.43% | $1.060 / 70.99 | $0.790 / 52.53 | +20.09 *(3 stocks)* |
-| *Reference (excl.)* | *SPY* | *18.68%* | *+3.34* | *39.13%* | *$2.778 / 48.07* | *$2.648 / 44.70* | *n/a* |
+| **Technology** | NVDA, MSFT, AAPL | 39.76% | +13.20 | 37.44% | $2.654 / 93.15 | $2.231 / 80.43 | −33.58 *(2 stocks: NVDA, AAPL)* |
+| **Consumer Staples** | PG, KO, PEP | 17.28% | +15.00 | 28.23% | $0.677 / 51.59 | $0.463 / 35.86 | +1.11 *(3 stocks)* |
+| **Healthcare** | JNJ, MRK, ABBV | 19.62% | +17.42 | 38.12% | $1.060 / 70.99 | $0.790 / 52.53 | +20.09 *(3 stocks)* |
+| *Reference (excl.)* | *SPY* | *18.68%* | *+3.34* | *34.78%* | *$2.778 / 48.07* | *$2.648 / 44.70* | *n/a* |
 
 ---
 
@@ -166,18 +176,32 @@ Each paired `(ticker, date)` row is classified strictly causally as `high_vol` i
 
 ### 5.2 Block-Length & Specification Sensitivity
 
-| Test / Specification | Eligible Stocks | Paired Stock-Weeks | Estimate (bps) | Bootstrap SE (bps) | 95% Joint Block CI (bps) | Two-Sided $p$ | One-Sided Neg. $p$ |
+| Test / Specification | Eligible Stocks | Paired Stock-Weeks: Contributing (Available) | Estimate (bps) | Bootstrap SE (bps) | 95% Joint Block CI (bps) | Two-Sided $p$ | One-Sided Neg. $p$ |
 | :--- | --: | --: | --: | --: | :---: | --: | --: |
-| Primary contrast, $L = 2$ weeks | 8 | 605 | −0.45 | 13.22 | `[−25.73, +26.23]` | 0.972 | 0.487 |
-| Primary contrast, $L = 4$ weeks | 8 | 605 | −0.45 | 16.16 | `[−31.25, +31.87]` | 0.978 | 0.482 |
-| **Primary contrast, $L = 6$ weeks (primary)** | **8** | **605** | **−0.45** | **16.89** | **`[−32.44, +33.83]`** | **0.979** | **0.470** |
-| Primary contrast, $L = 8$ weeks | 8 | 605 | −0.45 | 16.01 | `[−30.02, +34.06]` | 0.980 | 0.481 |
-| Primary contrast, $L = 12$ weeks | 8 | 605 | −0.45 | 13.83 | `[−22.12, +33.73]` | 0.971 | 0.507 |
-| **Sensitivity: Common dates (20 weeks, $L = 6$)** | 8 | 180 *(20 wks × 9)* | **+0.37** | 17.04 | `[−33.50, +33.76]` | 0.981 | 0.507 |
-| **Sensitivity: Within-sample ticker median ($L = 6$)** *(non-frozen)* | 9 *(incl. MSFT)* | 605 | **+9.94** | 10.92 | `[−12.06, +30.13]` | 0.369 | 0.808 |
+| Primary contrast, $L = 2$ weeks | 8 | 525 (605) | −0.45 | 13.22 | `[−25.73, +26.23]` | 0.972 | 0.487 |
+| Primary contrast, $L = 4$ weeks | 8 | 525 (605) | −0.45 | 16.16 | `[−31.25, +31.87]` | 0.978 | 0.482 |
+| **Primary contrast, $L = 6$ weeks (primary)** | **8** | **525 (605)** | **−0.45** | **16.89** | **`[−32.44, +33.83]`** | **0.979** | **0.470** |
+| Primary contrast, $L = 8$ weeks | 8 | 525 (605) | −0.45 | 16.01 | `[−30.02, +34.06]` | 0.980 | 0.481 |
+| Primary contrast, $L = 12$ weeks | 8 | 525 (605) | −0.45 | 13.83 | `[−22.12, +33.73]` | 0.971 | 0.507 |
+| **Sensitivity: Common dates (20 weeks, $L = 6$)** | 8 | 160 (180) *(20 wks × 8 contributing; × 9 available)* | **+0.37** | 17.04 | `[−33.50, +33.76]` | 0.981 | 0.507 |
+| **Sensitivity: Within-sample ticker median ($L = 6$)** *(non-frozen)* | 9 *(incl. MSFT)* | 605 (605) | **+9.94** | 10.92 | `[−12.06, +30.13]` | 0.369 | 0.808 |
 
+- **Contributing vs. available paired stock-weeks:** *Available* = all paired (stock, week) observations in the sample (`605` primary; `180` = 20 common weeks × 9 stocks; `605` within-sample). *Contributing* = those from stocks that have both regimes and therefore enter the equal-weight contrast (`525` = `240` high + `285` low for the 8 primary stocks; `160` = 20 × 8 for common dates; `605` for the within-sample median, where `MSFT` has both regimes). The difference is `MSFT`'s `80` (primary) or `20` (common-date) paired weeks, which never enter the frozen-yardstick contrast.
 - **Common-date sensitivity (`20` calendar weeks where all 9 stocks had valid paired quotes):** Confirms that unequal missingness/spread exclusions between Tech and Staples/Healthcare are **not** driving the null result (`+0.37 bps`, 95% CI `[-33.50, +33.76] bps`, `p = 0.981`; `NVDA` `-67.39 bps`, `PG` `-30.54 bps`, `AAPL` `+6.10 bps`, `KO` `+3.22 bps`, `PEP` `+10.85 bps`, `MRK` `+18.88 bps`, `ABBV` `+30.43 bps`, `JNJ` `+31.40 bps`).
 - **Within-sample median sensitivity (clearly non-frozen, uses study median `vol_120d` per ticker):** Includes all 9 stocks (`MSFT +11.59 bps`) and shifts the equal-weighted contrast to **`+9.94 bps`** (`high_mean = +20.18 bps`, `low_mean = +10.23 bps`, 95% CI `[-12.06, +30.13] bps`, `p = 0.369`), with **8 of 9** stocks positive (only `PG` remains negative at `-17.74 bps`; `NVDA` flips to `+16.59 bps` because splitting `NVDA` at its lower in-sample median pools its calmer mid-2024 weeks into `high_vol`).
+
+---
+
+### 5.3 Leave-`NVDA`-Out Diagnostic (Exploratory)
+
+Because `NVDA` is the largest negative contrast (`-63.89 bps`, `21` high-vol weeks, pre-study $m_i = 58.44\%$), the equal-weighted primary contrast was recomputed from the existing per-stock results with `NVDA` removed (`summary_metrics.json["hypothesis_primary"]["leave_nvda_out_diagnostic"]`; no bootstrap, no p-value — **exploratory** only).
+
+| Specification | Stocks | Equal-Weight Contrast (bps) | `high_mean` (bps) | `low_mean` (bps) |
+| :--- | --: | --: | --: | --: |
+| Primary (frozen) | 8 | **−0.45** | +11.28 | +11.72 |
+| Leave-`NVDA`-out | 7 (`AAPL, PG, KO, PEP, JNJ, MRK, ABBV`) | **+8.62** | +18.73 | +10.11 |
+
+Without `NVDA`, the remaining stocks shift toward `60d` in high-volatility weeks (`+8.62 bps`), whereas `NVDA` alone pulls the aggregate contrast toward zero/negative. This is a post-hoc diagnostic on a single outlier stock; the primary 8-stock result (`-0.45 bps`, 95% CI `[-32.44, +33.83]`, `p = 0.979`) is unchanged and remains the pre-specified test.
 
 ---
 
@@ -247,7 +271,20 @@ Taken verbatim from `outputs/m1c/m1c_contract_results.csv` for **`NVDA` on `2024
 
 ---
 
-## 9. Reproducibility (Windows PowerShell)
+## 9. Interpretation, Conclusions & New Exploratory Hypothesis
+
+1. **Preferred baseline: `60d`.** Across all nine equities, `60d` historical volatility produced lower overall pricing errors than `20d` (lower MAE in all 9 names; positive mean $D_i$ in all 9; equal-weighted `+15.21 bps`; `20d` better in only `34.59%` of paired weeks, with `4.44%` ties). We therefore prefer `60d` as the baseline historical-volatility input for estimating option premiums in this benchmark.
+2. **Higher volatility does not reliably favor `20d`.** The frozen within-stock test is null (`-0.45 bps`, 95% CI `[-32.44, +33.83]`, `p = 0.979`; 3 of 8 negative). There is only *exploratory* evidence that `20d` becomes more competitive in extreme volatility, and it rests on `NVDA` (`-63.89 bps`), whose high-volatility result remains **exploratory**.
+3. **Leave-`NVDA`-out.** Removing `NVDA` shifts the equal-weighted contrast from `-0.45 bps` (8 stocks) to `+8.62 bps` (7 stocks), favoring `60d` even more in higher-volatility periods (§5.3).
+4. **Sectors (descriptive).** Mean `60d` advantage: `Technology +13.20 bps`, `Consumer Staples +15.00 bps`, `Healthcare +17.42 bps`; the advantage is smallest in the highest-baseline-volatility sector but not monotonic in $m_i$, and 3 stocks per sector cannot support sector-level inference.
+5. **Not tradable mispricing.** All results are ex-post fit statistics of a European BSM benchmark against American-style EOD quotes of unknown timestamp.
+
+> [!NOTE]
+> **New exploratory hypothesis (for future investigation, not tested here):** *`20d` becomes preferable only beyond an extreme volatility threshold (`NVDA`'s high-volatility result remains exploratory).* A future study would pre-specify an absolute or percentile volatility threshold (e.g., an upper-tail `vol_120d` level) and test it on a larger, more extreme-volatility sample before any claim is made.
+
+---
+
+## 10. Reproducibility (Windows PowerShell)
 
 All commands run from the repository root with the C++17 pricer built at `.\build\Release\bsm_pricer_cli.exe` and cached raw inputs under git-ignored `.\data\raw\` (hashes recorded in `data/raw/m1c/manifest.json` and `outputs/m1c/summary_metrics.json`):
 
@@ -258,7 +295,7 @@ All commands run from the repository root with the C++17 pricer built at `.\buil
 # 2. Optional: single-stock or subset run (e.g., NVDA + SPY reference)
 .\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1c_nvda --tickers NVDA,SPY
 
-# 3. Verify C++ unit tests (1749/1749) and full Python + real-C++-pricer regression suite (147/147)
+# 3. Verify C++ unit tests (1749/1749) and full Python + real-C++-pricer regression suite (151/151)
 .\build\Release\test_bsm.exe
 $env:QTLAB_REQUIRE_REAL_PRICER = "1"
 .\.venv\Scripts\python.exe -m pytest python/tests -v
