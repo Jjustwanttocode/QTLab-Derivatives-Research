@@ -1,0 +1,30 @@
+{
+    "id":  "PROP-M1C-RESULT",
+    "origin":  "researcher:75ee1c13-107d-4d0f-a76b-8e9adfd5b870:M1C-DATA",
+    "workstream":  "shared",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "M1C 9-Stock EOD Option Quotes Volatility-Regime Study (2024-2025)",
+    "content":  "M1C evaluated a European BSM benchmark (C++ bsm_pricer_cli, varying only --vol between causal 20d and 60d adj-all trailing vols) across 9 stocks (Tech: NVDA, MSFT, AAPL; Consumer Staples: PG, KO, PEP; Healthcare: JNJ, MRK, ABBV) plus SPY as an excluded M1B regression reference (185/185 rows, max_abs_diff=0.0, match) over 96 weekly dates (2024-03-01..2025-12-31). Data provenance: DoltHub post-no-preference/options (CC BY-SA 4.0, commit 57nc856if0ef7qlf3lq99nd7pk7ncf9u / option_chain 9bqluc838f07vfqbsg1onlhnr0ip8p1o, 44,216 rows 21-45 DTE, 100% COUNT(*)-verified zero truncation, 0 dups, no quote-size or quote-timestamp columns); Alpaca OPRA options quotes returned HTTP 403 (OPRA agreement not signed; indicative/trade-only rejected); Alpaca SIP daily bars (adj-raw 545 sessions, adj-all 1,090 sessions, 0 missing/dup/bad closes) and corporate actions (160 cash dividends, 1 forward split: NVDA 10-for-1 ex_date=2024-06-10). All 9/9 stocks passed verified_raw_basis (0 flagged dates); NVDA pre-split (14 dates, K $560-$1,600) parity vs raw +4.92 bps (med abs 5.41 bps) vs adj-all +90,496 bps, post-split (78 dates, K $74-$270) +3.87 bps (med abs 5.05 bps), with pre-split $0.04 dividends normalized /10 -\u003e $0.004 ($0.022 TTM on 2024-06-12). Across all 9 stocks (605 paired stock-weeks, 1,374 valid legs; all 280 leg quote exclusions were relative_spread_above_25pct, heavily in Staples/Healthcare 50%-71% paired cov vs Tech 83%-95%), NONE favored 20d overall: equal-weighted mean D = 1e4*(|e20|-|e60|)/S = +15.21 bps (20d won 35.63% of weeks; mean MAE $1.4636 20d vs $1.1613 60d; range NVDA +7.78 bps to PEP +25.32 bps; cross-sectional corr(m_i, D_i) Pearson -0.459, Spearman -0.283; sector mean D: Tech +13.20, Staples +15.00, Healthcare +17.42 bps). Primary within-stock test (vol_120d \u003e 2022-03-01..2024-02-29 503-session pre-study median m_i; MSFT excluded with no_high_regime_week, max vol_120d 30.42% vs m_i 31.80%): across 8 stocks, equal-weighted high-minus-low contrast = -0.45 bps (high +11.28 vs low +11.72; 3 neg [NVDA -63.89, PG -20.92, AAPL -3.28] vs 5 pos [KO +3.46, ABBV +17.72, MRK +18.25, PEP +20.78, JNJ +24.28]), joint calendar-week circular block bootstrap (10,000 resamples, seed=20260301, L=6) 95% CI [-32.44, +33.83] bps, SE 16.89 bps, two-sided p=0.979 (L in {2,4,6,8,12}: p in [0.971, 0.980]). Common-date sensitivity (20 weeks, 8 stocks): +0.37 bps, 95% CI [-33.50, +33.76], p=0.981. Within-sample median sensitivity (9 stocks incl MSFT): +9.94 bps, 95% CI [-12.06, +30.13], p=0.369. Secondary rising-vs-falling vol_20d check (9 stocks): +17.62 bps (rising +24.59 vs falling +6.97; 8/9 positive), 95% CI [-5.04, +43.97] bps, p=0.157. Worked dollar example: NVDA 2024-06-12 2024-07-12 $125 Call (S=$125.20, q=0.0176% from split-normalized $0.022 TTM div, bid/ask $5.95/$6.20 mid $6.075, BSM 20d=$7.3781 vs 60d=$7.4615, D=-6.66 bps). Limitations: unknown quote timestamps, absent quote sizes, European BSM vs American options, quarterly earnings IV cycles, discrete dividends, small 9-stock 22-month panel, not tradable mispricing.",
+    "evidence_refs":  [
+                          "docs/m1c_study_report.md",
+                          "outputs/m1c/summary_metrics.json",
+                          "outputs/m1c/m1c_coverage_table.csv",
+                          "outputs/m1c/m1c_ticker_summary.csv",
+                          "outputs/m1c/m1c_sector_summary.csv",
+                          "outputs/m1c/m1c_contract_results.csv",
+                          "outputs/m1c/m1c_schedule_log.csv",
+                          "data/raw/m1c/manifest.json"
+                      ],
+    "assumptions":  [
+                        "European BSM benchmark compared against American-style EOD equity option bid/ask quotes of unknown quote-update timestamp and absent quote sizes; unadjusted raw S_d paired with causal adjustment=all trailing volatilities strictly through previous completed session and split-normalized cash dividends."
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-05T19:05:48Z",
+    "version":  1,
+    "resolved_at":  "2026-12-05T19:22:19Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M1C-RESULT",
+    "resolution_note":  "Carbon Lead scrutinized and accepted M1C 9-stock option-quote volatility-regime study after independent Hydrogen reviews REV-M1C-IMPL and REV-M1C-DOM (0 defects)."
+}

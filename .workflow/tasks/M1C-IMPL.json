@@ -1,0 +1,43 @@
+{
+    "task_id":  "M1C-IMPL",
+    "parent_id":  "M1C-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "b661256e-e60f-4cfc-9e99-a781efb1a5ec",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Implement generalized M1C multi-ticker pipeline, split/basis verification, 120d calibration, joint block bootstrap, chart, and tests",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "python/qtlab_research/m1c_data.py",
+                           "python/qtlab_research/m1c_stocks_study.py",
+                           "python/qtlab_research/m1c_fixture.py",
+                           "python/qtlab_research/fixtures/m1c_offline_fixture.json",
+                           "python/tests/test_m1c_stocks_study.py",
+                           "python/tests/test_real_pricer_integration.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Implement M1C pipeline and regression tests in isolated share workspace and commit locally",
+    "created_at":  "2026-12-05T18:32:30Z",
+    "updated_at":  "2026-12-05T18:58:47Z"
+}

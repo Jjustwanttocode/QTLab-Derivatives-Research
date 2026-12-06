@@ -94,3 +94,38 @@ def test_m1b_cboe_example_real_cli_and_separation(real_pricer):
     for leg in ex["legs"].values():
         assert math.isfinite(leg["model_20d"]) and math.isfinite(leg["model_60d"]) and leg["model_20d"] != leg["model_60d"]
         assert leg["err_20d"] == pytest.approx(leg["model_20d"] - leg["mid"], abs=1e-12)
+
+
+# ---------------------------------------------------------------- M1C pipeline against the real binary
+def test_m1c_offline_pipeline_real_cli_matches_reference_bsm_and_m1b_spy(real_pricer):
+    import datetime as dt
+
+    from qtlab_research import m1b_quotes_study as ms
+    from qtlab_research import m1c_fixture as fx
+    from qtlab_research import m1c_stocks_study as st
+
+    inputs = fx.load_offline_inputs(["NVDA", "KO", "SPY"])
+    wanted = (dt.date(2024, 3, 6), dt.date(2024, 6, 12), dt.date(2025, 6, 4))     # NVDA: pre-split, post-split, later
+    sched = [r for r in ms.weekly_schedule() if r["scheduled_date"] in wanted]
+    assert len(sched) == 3
+    bridge = PricerBridge(real_pricer)
+    runs = {t: st.run_ticker(inputs.tickers[t], inputs.treasury, bridge, "offline_fixture", sched) for t in ("NVDA", "KO", "SPY")}
+    for t, run in runs.items():
+        assert len(run.results) == 6 and (run.log["status"] == "ok").all(), t
+        for r in run.results.itertuples(index=False):
+            for w in (20, 60):                      # S, K, T, r, q held fixed; only vol varies between the two prices
+                ref = ref_price(r.option_type, r.spot, r.strike, r.T_years, r.rate_r, r.div_yield_q, getattr(r, f"vol_{w}d"))
+                assert getattr(r, f"model_{w}d") == pytest.approx(ref["price"], abs=1e-9, rel=1e-12), (t, r.date, w)
+            expect_d = 1e4 * (abs(r.model_20d - r.mid) - abs(r.model_60d - r.mid)) / r.spot
+            assert r.D_bps == pytest.approx(expect_d, rel=1e-12, abs=1e-9)
+            assert r.model_20d != r.model_60d and r.benchmark_label == st.BENCHMARK_LABEL
+    nv = runs["NVDA"].results
+    post = nv[nv["date"] == "2024-06-12"].iloc[0]
+    norm = st.normalised_ttm_dividends(inputs.tickers["NVDA"].dividends, inputs.tickers["NVDA"].splits, dt.date(2024, 6, 12))
+    assert post["ttm_dividend"] == pytest.approx(norm["total"], abs=1e-15) and post["ttm_dividend_raw"] > post["ttm_dividend"]
+    assert post["div_yield_q"] == pytest.approx(math.log(1 + norm["total"] / post["spot"]), abs=1e-15)
+    # SPY reference: the real-CLI M1C rows reproduce the unmodified M1B pipeline (also run with the real CLI)
+    reg = st.spy_regression_check(inputs.tickers["SPY"], inputs.treasury, bridge, runs["SPY"].results, "offline_fixture", sched)
+    assert reg["status"] == "match" and reg["checks"][0]["max_abs_diff"] == 0.0
+
+

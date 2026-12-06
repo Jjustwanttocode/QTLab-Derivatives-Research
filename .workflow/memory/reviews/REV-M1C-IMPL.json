@@ -1,0 +1,46 @@
+{
+    "review_id":  "REV-M1C-IMPL",
+    "task_id":  "M1C-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "43f3a0eb-df94-4d3d-92f0-464e9ac4a5a3",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Implementation and docs audit passed on shared/M1C-stock-volatility-quotes (e8b807e020fa5ea2be78ba8b6c2b74986e436fa5) with zero edits to m1b_* files and shared/M1-RPT-checkpoint-2026-12-05 untouched at 06f899b71da1a95b4a2ed560e7421ebb2eb2109d.",
+                     "C++ test_bsm.exe passed 1749/1749 checks (0 failures) and full pytest suite with QTLAB_REQUIRE_REAL_PRICER=1 passed 147/147 tests in 36.19s including test_m1c_stocks_study.py and real-pricer M1C integration.",
+                     "CLI cache reproduction (--use-cache --data-dir .\\data\\raw) and --options-dir override (--options-dir .\\data\\raw\\m1c\\options) both succeeded and reproduced all 5 CSV outputs (m1c_contract_results 1559x57, m1c_schedule_log 960x22, m1c_coverage_table 10x27, m1c_ticker_summary 10x34, m1c_sector_summary 4x14) identically vs outputs/m1c/ plus summary_metrics.json.",
+                     "SPY reference regression matched M1B identically (185/185 rows, max_abs_diff=0.0 against outputs/m1b/spy_m1b_contract_results.csv and in-process run_schedule).",
+                     "Split and basis safety verified: adjustment=all strictly \u003c d for 20d/60d/120d vols and 503/503 pre-study calibration; adjustment=raw close for S_d; normalised_ttm_dividends applies ex_date \u003c split_ex \u003c= d (NVDA 2024-06-12 raw 0.13 -\u003e normalised 0.022 with factors 10;10;10;1); verify_split_basis passed all 1559 legs (max |K/S_d-1|=0.0304, max |S_imp/S_d-1|=0.0615); missing quote sizes (quote_size_present=False on 9 stocks, True on SPY) and unknown quote timestamps handled without error.",
+                     "Non-blocking notes: (1) DoltHub parquet files omit contract_id so standard_ticker_chain filters on symbol==ticker (0 non-standard symbol/act_symbol rows and 0 duplicates across all 9 parquet files); md.contract_root regex only matches single leading digit without internal spaces; (2) verify_split_basis checks individual future split ratios rather than cumulative product across multiple future splits (NVDA has 1); (3) regime_contrast_test n_paired_ticker_weeks (605 primary / 180 common) sums paired weeks across all 9 stocks including MSFT (80 / 20 weeks) even though MSFT is excluded from the 8-stock contrast (525 / 160); (4) --offline-fixture CLI run and shutil.rmtree cleanup of outputs/rev_m1c_impl_{cache,opt} timed out at 60s waiting on permission prompts so those two git-ignored temp dirs remain in outputs/."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/m1c_data.py",
+                          "python/qtlab_research/m1c_stocks_study.py",
+                          "python/qtlab_research/m1c_fixture.py",
+                          "python/qtlab_research/fixtures/m1c_offline_fixture.json",
+                          "python/tests/test_m1c_stocks_study.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/m1c_study_report.md",
+                          "outputs/m1c/summary_metrics.json",
+                          "outputs/m1b/spy_m1b_contract_results.csv"
+                      ],
+    "commands_executed":  [
+                              ".\\build\\Release\\test_bsm.exe",
+                              "$env:QTLAB_REQUIRE_REAL_PRICER=\"1\"; $env:QTLAB_PRICER_BIN=\"$PWD\\build\\Release\\bsm_pricer_cli.exe\"; .\\.venv\\Scripts\\python.exe -m pytest python/tests -v",
+                              ".\\.venv\\Scripts\\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\\data\\raw --output-dir .\\outputs\\rev_m1c_impl_cache",
+                              ".\\.venv\\Scripts\\python.exe -m qtlab_research.m1c_stocks_study --options-dir .\\data\\raw\\m1c\\options --output-dir .\\outputs\\rev_m1c_impl_opt",
+                              ".\\.venv\\Scripts\\python.exe -m qtlab_research.m1c_stocks_study --offline-fixture --output-dir .\\outputs\\rev_m1c_impl_off [timed out on permission prompt]",
+                              "git ls-files .env data/raw outputs; git diff --name-only main..HEAD; git diff --name-only main..HEAD -- *m1b*"
+                          ],
+    "assumptions":  [
+                        "Static code and data audit covered all main..HEAD changed files and cached data/raw/m1c parquet/JSON inputs directly; --offline-fixture full CLI was not executed due to 60s permission prompt timeout while offline-fixture pytest unit and real-CLI integration tests passed."
+                    ],
+    "timestamp":  "2026-12-05T19:20:15Z",
+    "version":  1
+}

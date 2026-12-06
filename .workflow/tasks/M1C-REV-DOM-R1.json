@@ -1,0 +1,36 @@
+{
+    "task_id":  "M1C-REV-DOM-R1",
+    "parent_id":  "M1C-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "8c815dbe-477f-4659-8bd0-21f3db248cb7",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "Follow-up R1 domain and report audit of M1C corrections (8245363)",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Verify tie-corrected pct, 525/605 \u0026 160/180 counts, 34 input count, non-scheduled NVDA provenance, leave-NVDA-out +8.62 bps, and zero primary drift; submit REV-M1C-DOM-R1 preserving REV-M1C-DOM.json",
+    "created_at":  "2026-12-06T09:37:23Z",
+    "updated_at":  "2026-12-06T09:43:31Z"
+}

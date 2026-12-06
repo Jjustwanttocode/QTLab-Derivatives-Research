@@ -53,6 +53,9 @@ This roadmap organizes the repository's two connected workstreams — `options-p
 | SPY 20d vs. 60d Historical Vol Study | `trading-research` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §3 |
 | Integrated Volatility Scenario Demo | `shared` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §4 |
 | **M1B** EOD SPY option quotes vs 20d/60d-vol European BSM benchmark (96 weekly dates, block-bootstrap inference; NYSE missing-session fix) | `shared` | Implemented (`qtlab_research.m1b_quotes_study`) | `docs/m1b_study_report.md`; reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1b` |
+| **M1C** Nine stocks (Technology NVDA/MSFT/AAPL, Consumer Staples PG/KO/PEP, Healthcare JNJ/MRK/ABBV) + SPY M1B-regression reference: EOD option quotes vs 20d/60d-vol European BSM benchmark; does the 20d-vs-60d ranking depend on each stock's own 120d-vol regime vs its frozen 2022-03..2024-02 median? (split-safe inputs, joint calendar-week block bootstrap, equal-ticker weights) | `shared` | Implemented (`qtlab_research.m1c_stocks_study`); real-data run and `docs/m1c_study_report.md` owned by the research workstream | reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1c`; see README §5 |
+
+> **M2 remains paused** until the M1C results are reviewed and accepted; the backlog candidate below is not started.
 
 ---
 

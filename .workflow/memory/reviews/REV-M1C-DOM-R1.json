@@ -1,0 +1,39 @@
+{
+    "review_id":  "REV-M1C-DOM-R1",
+    "task_id":  "M1C-REV-DOM-R1",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "8c815dbe-477f-4659-8bd0-21f3db248cb7",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "1. Tie-Tolerance \u0026 Win Rates Verified: config.tie_tolerance_bps = 1e-9 bps (TIE_EPS_BPS) cleanly absorbs all 25 stock paired ties (max |D_bps| = 1.093e-12 bps) and 7 SPY paired ties (max |D_bps| = 5.009e-13 bps) arising from IEEE-754 cancellation when call and put legs straddle mids; next smallest |D_bps| across all non-tied weeks is 0.003007 bps. Recomputed totals match m1c_ticker_summary.csv, m1c_sector_summary.csv, summary_metrics.json, and docs/m1c_study_report.md: 9-stock total 209 favoring 20d / 371 favoring 60d / 25 tied of 605 paired weeks; 9-stock equal-weight 34.59% favoring 20d (34.5949%), 60.97% favoring 60d, 4.44% tied; SPY 32/53/7 of 92 (34.78% favoring 20d, 57.61% 60d, 7.61% tied); AAPL 31.87% (29/60/2), KO 29.03% (18/36/8), JNJ 41.67% (20/25/3), MRK 35.19% (19/33/2), NVDA 45.45%, MSFT 35.00%, PG 38.00%, PEP 17.65%, ABBV 37.50%; sector averages Technology 37.44%, Consumer Staples 28.23%, Healthcare 38.12%.; 2. Contributing vs Available Stock-Weeks Verified: Primary (8 stocks, MSFT no_high_regime_week) = 525 contributing (240 high + 285 low) / 605 available; Common-date (20 common weeks, 8 contrast stocks) = 160 contributing / 180 available; Within-sample median (9 stocks) = 605 / 605; Secondary rising-vs-falling (9 stocks) = 605 (281+324) / 605.; 3. Input Provenance \u0026 Non-Schedule NVDA Audit Verified: summary_metrics.json provenance.input_files has 34 entries (27 stock + 1 corporate_actions + 1 treasury + 5 SPY), all 34/34 SHA-256 verified with 0 mismatches, matching Report section 2. Verified 2024-06-07 and 2024-06-10 are absent from scheduled-Wednesday NVDA_options_2024_2025.parquet while adj-raw (1208.88, 121.79) and adj-all (120.35, 121.25) closes are cached locally; Report Table 3.1 footnote 1 clearly attributes those two non-schedule strike ranges to the live DoltHub audit at 57nc856if0ef7qlf3lq99nd7pk7ncf9u.; 4. Leave-NVDA-Out \u0026 Conclusions Verified: Recomputed 7-stock leave-NVDA-out diagnostic matches summary_metrics.json and Report section 5.3 (contrast +8.6155 bps / +8.62 bps, high +18.7254 / +18.73, low +10.1099 / +10.11; exploratory: true, no inference). Report bottom line and section 9 clearly designate 60d as preferred baseline (lower MAE and positive mean D_i in all 9 equities), keep sector 60d advantages descriptive (Tech +13.20, Staples +15.00, Healthcare +17.42 bps), and keep NVDA high-vol (-63.89 bps) and the extreme-volatility threshold hypothesis exploratory.; 5. Zero Primary Drift, Reproducibility \u0026 Tests Verified: All primary estimates, 95% CIs, MAEs, correlations, and SPY M1B regression (185/185 rows, max_abs_diff = 0.0, status match) are identical to REV-M1C-DOM. Full --use-cache reproduction matches all 7 files in outputs/m1c byte-for-byte (SHA-256). test_bsm.exe (1749/1749) and pytest python/tests with QTLAB_REQUIRE_REAL_PRICER=1 (151/151) pass on commit 8245363."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "outputs/m1c/summary_metrics.json",
+                          "outputs/m1c/m1c_ticker_summary.csv",
+                          "outputs/m1c/m1c_sector_summary.csv",
+                          "outputs/m1c/m1c_contract_results.csv",
+                          "outputs/m1c/m1c_coverage_table.csv",
+                          "outputs/m1c/m1c_high_low_contrast.png",
+                          "outputs/m1b/spy_m1b_contract_results.csv",
+                          "docs/m1c_study_report.md",
+                          "README.md",
+                          "python/qtlab_research/m1c_stocks_study.py",
+                          "python/tests/test_m1c_stocks_study.py",
+                          "data/raw/m1c/manifest.json",
+                          "data/raw/m1c/options/NVDA_options_2024_2025.parquet",
+                          ".workflow/memory/reviews/REV-M1C-DOM.json"
+                      ],
+    "commands_executed":  [
+                              "git show 8245363; python audit_m1c_r1.py; python -m qtlab_research.m1c_stocks_study --use-cache --data-dir data/raw --output-dir scratch/m1c_repro + sha256 match; build/Release/test_bsm.exe (1749/1749); QTLAB_REQUIRE_REAL_PRICER=1 python -m pytest python/tests -v (151/151)"
+                          ],
+    "assumptions":  [
+                        "Follow-up R1 domain audit completed strictly before reading REV-M1C-IMPL-R1.json or post-brief board messages; REV-M1C-IMPL.json and REV-M1C-DOM.json preserved untouched."
+                    ],
+    "timestamp":  "2026-12-06T09:42:43Z",
+    "version":  1
+}

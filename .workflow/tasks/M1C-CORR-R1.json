@@ -1,0 +1,39 @@
+{
+    "task_id":  "M1C-CORR-R1",
+    "parent_id":  "M1C-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "f268ac9a-51f4-4887-9c89-26e451dad399",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "Resolve 4 minor M1C review notes and add tie-tolerance, count clarity, and findings notes",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/m1c_stocks_study.py",
+                           "python/tests/test_m1c_stocks_study.py",
+                           "docs/m1c_study_report.md",
+                           "README.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Implement TIE_EPS_BPS tie handling, contributing/available counts, 34 input \u0026 non-scheduled NVDA wording, regression tests, and findings notes in share worktree",
+    "created_at":  "2026-12-06T09:26:36Z",
+    "updated_at":  "2026-12-06T09:37:22Z"
+}

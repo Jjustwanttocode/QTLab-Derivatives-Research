@@ -1,0 +1,28 @@
+{
+    "id":  "PROP-M1C-RESULT-R1",
+    "origin":  "lead:M1C-CORR-R1",
+    "workstream":  "shared",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "M1C 9-Stock EOD Option Quotes Study R1 Corrections \u0026 Baseline Conclusions (2024-2025)",
+    "content":  "Updated M1C canonical finding after R1 corrections (8245363) and follow-up Hydrogen reviews (REV-M1C-IMPL-R1 pass_with_notes, REV-M1C-DOM-R1 pass; 0 defects; original REV-M1C-IMPL and REV-M1C-DOM preserved). Preferred baseline: 60d achieved lower overall pricing errors across all 9 equities (eq-wt mean D = +15.21 bps favoring 60d; MAE USD 1.4636 20d vs USD 1.1613 60d). Descriptive sector average 60d advantage: Technology +13.20 bps, Consumer Staples +15.00 bps, Healthcare +17.42 bps (smallest in Tech, though not strictly monotonic in baseline m_i between Healthcare 19.62% and Staples 17.28%). Tie-tolerance fix (TIE_EPS_BPS = 1e-9 bps): 9-stock eq-wt 20d win rate 34.59% (209 favoring 20d / 371 favoring 60d / 25 tied of 605 paired weeks; SPY reference 34.78% = 32/53/7 of 92, exact 0.0 diff vs M1B). Contributing vs available paired stock-weeks: Primary (8 stocks, MSFT no_high_regime_week) = 525 contributing (240 high + 285 low) of 605 available (contrast -0.45 bps, 95% CI [-32.44, +33.83], p=0.979); Common-date (20 weeks, 8 stocks) = 160 contributing of 180 available (+0.37 bps, CI [-33.50, +33.76], p=0.981); Within-sample median (9 stocks) = 605 of 605 (+9.94 bps, p=0.369); Secondary rising-vs-falling (9 stocks) = 605 of 605 (+17.62 bps, p=0.157). Leave-NVDA-out diagnostic (exploratory, no inference): removing NVDA (-63.89 bps) shifts the remaining 7-stock high-minus-low contrast from -0.45 bps to +8.62 bps (+8.6155 bps; high +18.73 vs low +10.11), favoring 60d even more in high-vol weeks; NVDA high-volatility result and new extreme-volatility threshold hypothesis (that 20d becomes preferable only beyond an extreme volatility threshold) remain exploratory. Report §2 input count corrected to 34 and Table 3.1 provenance footnote clarified.",
+    "evidence_refs":  [
+                          "docs/m1c_study_report.md",
+                          "outputs/m1c/summary_metrics.json",
+                          "outputs/m1c/m1c_ticker_summary.csv",
+                          "outputs/m1c/m1c_sector_summary.csv",
+                          ".workflow/memory/reviews/REV-M1C-IMPL-R1.json",
+                          ".workflow/memory/reviews/REV-M1C-DOM-R1.json"
+                      ],
+    "assumptions":  [
+                        "R1 fixes preserve all primary estimates, 95% CIs, MAEs, and M1B SPY regression (match, 0.0 diff); NVDA high-vol contrast and extreme-volatility threshold hypothesis remain exploratory."
+                    ],
+    "supersedes":  "MEM-PROP-M1C-RESULT",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-06T09:43:29Z",
+    "version":  1,
+    "resolved_at":  "2026-12-06T09:43:29Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M1C-RESULT-R1",
+    "resolution_note":  "Resolved R1 minor review notes (tie tolerance, 525/605 \u0026 160/180 counts, 34 inputs, non-schedule NVDA provenance) and recorded leave-NVDA-out +8.62 bps \u0026 60d-baseline/exploratory conclusions after REV-M1C-IMPL-R1 and REV-M1C-DOM-R1."
+}
