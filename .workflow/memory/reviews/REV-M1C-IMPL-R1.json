@@ -1,0 +1,26 @@
+{
+    "review_id":  "REV-M1C-IMPL-R1",
+    "task_id":  "M1C-REV-IMPL-R1",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "5c31a617-9777-498e-ad15-d20395b65c7c",
+    "independent_initial":  false,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "R1 implementation and test audit passed on shared/M1C-stock-volatility-quotes commit 8245363 (diff a136cde..8245363 covers only python/qtlab_research/m1c_stocks_study.py, python/tests/test_m1c_stocks_study.py, docs/m1c_study_report.md, README.md). Verified TIE_EPS_BPS=1e-9, classify_winner, tie counts/pcts in ticker_summary_table (9-stock total 209/371/25 of 605; eq-wt 34.59%/60.97%/4.44%; SPY 32/53/7 of 92), and config.tie_tolerance_bps=1e-9 without altering mean_D_bps, median_D_bps, MAEs, biases, or contrasts. Verified regime_contrast_test distinguishes n_paired_ticker_weeks_available (605 primary, 180 common-date) vs n_paired_ticker_weeks_contributing (525 primary, 160 common-date, matching n_paired_ticker_weeks and exact sum(n_high+n_low)). Verified _leave_nvda_out_diagnostic computes exploratory 7-stock contrast (+8.615542 bps, high +18.725440, low +10.109898, 0.0 diff vs per_stock mean) without mutating primary estimates or bootstrap RNG stream. Independent checks passed: test_bsm.exe 1749/1749 (0 failures); pytest python/tests -v with QTLAB_REQUIRE_REAL_PRICER=1 passed 151/151 in 39.08s (including 4 new regression tests); m1c_stocks_study --use-cache matched outputs/m1c/ byte-for-byte across all 5 CSVs and summary_metrics.json with SPY M1B regression match and valid 80689-byte PNG. Git hygiene verified (git ls-files .env data/raw outputs empty; REV-M1C-IMPL.json and REV-M1C-DOM.json untouched). Non-blocking notes: (1) ticker_summary_table duplicates the TIE_EPS_BPS comparison vectorized inline rather than calling classify_winner, and classify_winner(nan) returns tie if called directly with NaN; (2) pre-existing test_ticker_summary_equal_weight_and_regime_split line 445 checks pct_weeks_favoring_20d against per_date \u003c 0 (passes on fixture where NVDA has 0 ties); (3) shutil.rmtree cleanup deleted all 7 files in outputs/rev_m1c_r1_check leaving only an empty dir stub due to Windows sandbox WinError 5 on os.rmdir."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/m1c_stocks_study.py; python/tests/test_m1c_stocks_study.py; docs/m1c_study_report.md; README.md; outputs/m1c/summary_metrics.json; outputs/m1c/m1c_ticker_summary.csv; outputs/m1c/m1c_sector_summary.csv"
+                      ],
+    "commands_executed":  [
+                              "git diff a136cde..8245363; git ls-files .env data/raw outputs; .\\build\\Release\\test_bsm.exe; QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=build/Release/bsm_pricer_cli.exe .\\.venv\\Scripts\\python.exe -m pytest python/tests -v; .\\.venv\\Scripts\\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\\data\\raw --output-dir .\\outputs\\rev_m1c_r1_check; byte-for-byte comparison vs outputs/m1c/; python shutil.rmtree outputs/rev_m1c_r1_check"
+                          ],
+    "assumptions":  [
+                        "Audit covered commit diff a136cde..8245363, independent real-pricer C++/Python execution, and cached study reproduction; REV-M1C-DOM-R1.json and substantive board posts after #85 were not read prior to submitting REV-M1C-IMPL-R1."
+                    ],
+    "timestamp":  "2026-12-06T09:42:39Z",
+    "version":  1
+}
