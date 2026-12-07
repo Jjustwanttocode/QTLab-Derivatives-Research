@@ -1,0 +1,36 @@
+{
+    "task_id":  "M1D-001",
+    "parent_id":  "",
+    "workstream":  "shared",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "M1D: Extreme volatility (60%+) and 20d vs 60d option pricing across 15 equities",
+    "inputs":  [
+                   "docs/m1d_spec.md"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "M1D complete locally on shared/M1D-extreme-volatility-quotes: 1749/1749 test_bsm.exe, 184/184 pytest (QTLAB_REQUIRE_REAL_PRICER=1), M1B SPY \u0026 M1C original_9+SPY 0.0 match, 6-page PDF \u0026 markdown report verified, REV-M1D-IMPL-R2 \u0026 REV-M1D-DOM-R2 pass."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Launch builder-7 (Sonnet High) and researcher-9 (Neon High) in parallel, run M1D study, produce report + PDF, obtain independent Hydrogen reviews, and pause before push",
+    "created_at":  "2026-12-06T18:42:05Z",
+    "updated_at":  "2026-12-07T09:01:51Z"
+}

@@ -1,0 +1,43 @@
+{
+    "task_id":  "M1D-IMPL",
+    "parent_id":  "M1D-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "c402cb8d-1059-4c50-b3d7-9a1b3120fadc",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Implement generalized M1D 15-stock+SPY study, split/stock-dividend basis checks, fixed 120d buckets, LOO influence CIs, charts, and tests",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "python/qtlab_research/m1d_data.py",
+                           "python/qtlab_research/m1d_extreme_vol_study.py",
+                           "python/qtlab_research/m1d_fixture.py",
+                           "python/qtlab_research/fixtures/m1d_offline_fixture.json",
+                           "python/tests/test_m1d_extreme_vol_study.py",
+                           "python/tests/test_real_pricer_integration.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Implement M1D modules, charts, and regression tests in isolated share workspace and commit locally",
+    "created_at":  "2026-12-06T18:42:07Z",
+    "updated_at":  "2026-12-07T08:01:17Z"
+}

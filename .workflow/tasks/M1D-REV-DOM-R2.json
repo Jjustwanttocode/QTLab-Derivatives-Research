@@ -1,0 +1,39 @@
+{
+    "task_id":  "M1D-REV-DOM-R2",
+    "parent_id":  "M1D-001",
+    "workstream":  "shared",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "bed1d69d-4827-4449-9b27-8f16f7b5b39e",
+    "status":  "completed",
+    "correction_round":  2,
+    "title":  "Round-2 verification of M1D-CORR-R2 report and exclusions",
+    "inputs":  [
+                   "docs/m1d_study_report.md",
+                   "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf",
+                   "outputs/m1d/summary_metrics.json",
+                   "REV-M1D-DOM"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "REV-M1D-DOM-R2 submitted: verdict=pass, 0 reproducible defects"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-07T08:57:01Z",
+    "updated_at":  "2026-12-07T09:01:09Z"
+}

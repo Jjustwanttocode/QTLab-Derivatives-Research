@@ -1,0 +1,36 @@
+{
+    "task_id":  "M1D-IMPL-FIX",
+    "parent_id":  "M1D-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "eb75412f-b88c-4f12-a6f0-f2f6f382a7e4",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "Fix test_cli_use_cache_end_to_end_on_synthetic_cache args",
+    "inputs":  [
+                   "python/tests/test_m1d_extreme_vol_study.py"
+               ],
+    "file_ownership":  [
+                           "python/tests/test_m1d_extreme_vol_study.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Cherry-picked a53b8484542518fbe14c95630cc9ba4b58564071 as 7431d59 on shared/M1D-extreme-volatility-quotes"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-07T08:06:03Z",
+    "updated_at":  "2026-12-07T08:10:13Z"
+}

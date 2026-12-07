@@ -1,0 +1,36 @@
+{
+    "review_id":  "REV-M1D-IMPL",
+    "task_id":  "M1D-001",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "62edfffd-9f83-4e02-bd3b-405e8d5e0ecb",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "Split and stock-dividend parsing (m1d_data.py:108-173) and verify_split_basis cumulative future split products (m1d_extreme_vol_study.py:89-107) match docs/m1d_spec.md (non-blocking: run_ticker lines 139-140 assume ti.splits is already ex_date-sorted, true via m1d_data loaders); Strict causality verified for vol_120d, vol_20d, vol_60d (adjustment=all closes strictly \u003c d), raw spot at d, and lagged Treasury rate (independent recomputation against adj-all JSON bars matched all active additional_6 rows and future bar/treasury tampering left m1d.run_ticker bit-identical); Tie tolerance (TIE_EPS_BPS=1e-9), equal-ticker vs pooled weighting, sparsity/concentration flags, circular moving-block bootstrap (10000 resamples, seed=20260301, L=6 and {2,4,6,8,12}), 40-60% -\u003e \u003e=60% step contrast, M1C LOO with CIs, and \u003e=60% LOO with CIs all match independent recomputation on outputs/m1d/summary_metrics.json and m1d_contract_results.csv; M1B SPY and M1C original_9+SPY regressions match 0.0 max_abs_diff across all columns (non-blocking: m1c_regression_check reuses st._compare_frames REGRESSION_COLUMNS rather than explicitly asserting vol_120d/D_bps); C++ test_bsm.exe (1749 checks, 0 failures) and full pytest suite (178 passed with QTLAB_REQUIRE_REAL_PRICER=1) passed (non-blocking test hygiene notes in test_m1d_extreme_vol_study.py lines 211, 335, 363-364 and missing CLI subset test without original_9)."
+                 ],
+    "reproducible_defects":  [
+                                 "1) write_charts crashes with TypeError (float(None)) at python/qtlab_research/m1d_extreme_vol_study.py:871-873 whenever --tickers omits original_9 (reproduced via documented README command --offline-fixture --tickers MSTR,MARA,SPY and --tickers AMD,TSLA,COIN,PLTR,MSTR,MARA with real bsm_pricer_cli.exe): _flat_loo produces object-dtype None columns in out.loo_m1c when no original_9 ticker contributes, and None != None evaluates False; 2) Same None-vs-NaN bug pattern in write_charts at python/qtlab_research/m1d_extreme_vol_study.py:887-889 for out.loo_60plus when ci95_low/ci95_high are None (None == None evaluates True, causing float(None) TypeError; reproduced with resamples=1 on KO,AMD,PLTR)."
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/m1d_data.py",
+                          "python/qtlab_research/m1d_extreme_vol_study.py",
+                          "python/qtlab_research/m1d_fixture.py",
+                          "python/tests/test_m1d_extreme_vol_study.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/m1d_spec.md",
+                          "outputs/m1d/summary_metrics.json",
+                          "outputs/m1d/m1d_contract_results.csv",
+                          "data/raw/m1d/manifest.json"
+                      ],
+    "commands_executed":  [
+                              ".\\build\\Release\\test_bsm.exe; QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=.\\build\\Release\\bsm_pricer_cli.exe .\\.venv\\Scripts\\python.exe -m pytest python/tests -v; independent Python verification of M1B/M1C 0.0 regressions, causal vols, bucket/step/bootstrap math on outputs/m1d; m1d_extreme_vol_study --offline-fixture --tickers MSTR,MARA,SPY --pricer-bin .\\build\\Release\\bsm_pricer_cli.exe; m1d_extreme_vol_study --offline-fixture --tickers AMD,TSLA,COIN,PLTR,MSTR,MARA --pricer-bin .\\build\\Release\\bsm_pricer_cli.exe"
+                          ],
+    "assumptions":  [
+                        "MSTR having 0 paired dates (options_cache_missing) reflects verified DoltHub archive unavailability in data/raw/m1d/manifest.json rather than a code defect; Sealed-first review conducted without reading sibling review REV-M1D-DOM.json or substantive board messages."
+                    ],
+    "timestamp":  "2026-12-07T08:33:33Z",
+    "version":  1
+}

@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-06T09:43:29Z",
+    "updated_at":  "2026-12-07T09:01:28Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -280,6 +280,30 @@
                         "resolution_note":  "Resolved R1 minor review notes (tie tolerance, 525/605 \u0026 160/180 counts, 34 inputs, non-schedule NVDA provenance) and recorded leave-NVDA-out +8.62 bps \u0026 60d-baseline/exploratory conclusions after REV-M1C-IMPL-R1 and REV-M1C-DOM-R1.",
                         "timestamp":  "2026-12-06T09:43:29Z",
                         "version":  2
+                    },
+                    {
+                        "id":  "MEM-PROP-M1D-RESULT",
+                        "proposal_id":  "PROP-M1D-RESULT",
+                        "origin":  "researcher-9",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "decision",
+                        "status":  "accepted",
+                        "title":  "M1D extreme-volatility (60%+) study: 60d remains preferred baseline across 15 equities",
+                        "content":  "Primary artifact paths: docs/m1d_spec.md, docs/m1d_study_report.md, docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf. C++ unit tests: 1749/1749; full pytest (QTLAB_REQUIRE_REAL_PRICER=1): 178/178 passed.",
+                        "evidence_refs":  [
+                                              "docs/m1d_spec.md",
+                                              "docs/m1d_study_report.md",
+                                              "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf",
+                                              "outputs/m1d/summary_metrics.json"
+                                          ],
+                        "assumptions":  [
+
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Verified against outputs/m1d/*, M1B/M1C 0.0 regressions, and passing Hydrogen R2 reviews REV-M1D-IMPL-R2 and REV-M1D-DOM-R2.",
+                        "timestamp":  "2026-12-07T09:01:28Z",
+                        "version":  1
                     }
                 ]
 }

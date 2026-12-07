@@ -1,0 +1,51 @@
+{
+    "review_id":  "REV-M1D-DOM",
+    "task_id":  "M1D-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "bed1d69d-4827-4449-9b27-8f16f7b5b39e",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "PASS: Pre-analysis freeze verified -- docs/m1d_spec.md committed in ddcb7ad (2026-12-06T18:42:16Z) with 0 diff to HEAD, strictly predating code commit 8a0a079 (2026-12-07T07:46:12Z), data/raw/m1d/manifest.json (2026-12-07T07:58:55Z), and outputs/m1d/* (2026-12-07T08:02:54Z).",
+                     "PASS: Provenance, regressions, and exclusions verified -- 18/18 manifest.json SHA-256 and 52/52 summary_metrics.json input_files SHA-256 hashes match disk; M1B SPY (185/185, max_abs_diff=0.0) and M1C original_9+SPY (1,559/1,559, max_abs_diff=0.0) match outputs/m1b and outputs/m1c CSVs; test_bsm.exe 1,749/1,749 and pytest 40/40 passed; .env, data/, and outputs/ are git-ignored and absent from git diff cf50ef4..HEAD.",
+                     "PASS: Statistical outputs, PDF report, and scientific honesty verified -- all numbers in docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf (Tables 1-6, Figures 1-2, worked contracts TSLA 2024-12-31 \u0026 AMD 2025-12-23, step contrast, L=2..12 sensitivity, M1C \u0026 60%+ LOO CIs) and docs/m1d_study_report.md sections 1, 2.2, 3.1, 4-8 match outputs/m1d/*.csv and summary_metrics.json; MSTR 0/96 and 2024-08-08 10:1 forward_splits audit verified against corporate_actions_m1d_2021_2026.json and adj-raw/adj-all bars (10.008428 pre vs 1.000810 ex-date); exploratory=true guardrail upheld on 60-80% vs \u003e=80%; AMD 3-week leverage, DoltHub quote_freshness_status=unknown / absent quote sizes, European-BSM vs American options, and M2 paused status honestly reported.",
+                     "DEFECT (docs/m1d_study_report.md only; PDF unaffected): Three reproducible factual discrepancies in docs/m1d_study_report.md sections 2 and 3.2 contradict outputs/m1d/m1d_contract_results.csv, summary_metrics.json, data/raw/m1d/manifest.json, and cached 21-45 DTE option parquets."
+                 ],
+    "reproducible_defects":  [
+                                 "docs/m1d_study_report.md line 102 (section 3.2 NVDA row): reports Max |Parity vs. adj-raw| (bps) as \u003c 100 bps, whereas outputs/m1d/m1d_contract_results.csv (and outputs/m1c/m1c_contract_results.csv) records NVDA on 2025-03-26 (spot=$113.76, strike=$114.00, parity_implied_spot=$120.750830) with absolute parity residual 614.52 bps; line 109 also states 336-592 bps for AMD/TSLA/PLTR/MARA on 2025-03-26 whereas MARA is 337.91 bps (338-592 bps) and omits NVDA 614.52 bps.",
+                                 "docs/m1d_study_report.md lines 103-107 (section 3.2 Chain Strike Range (21-45 DTE)): reports AMD $65-$350, TSLA $105-$690, COIN $150-$600, PLTR $25-$300, MARA $6-$45, whereas both data/raw/m1d/manifest.json and data/raw/m1d/options/*_options_2024_2025.parquet (21-45 DTE) contain AMD $70-$345, TSLA $110-$630, COIN $160-$520, PLTR $30-$260, MARA $6.50-$33.",
+                                 "docs/m1d_study_report.md line 41 (section 2): states all 53 loaded input files are SHA-256 hashed in outputs/m1d/summary_metrics.json, whereas provenance.input_files contains 52 files (MSTR has no options parquet)."
+                             ],
+    "evidence_refs":  [
+                          "docs/m1d_spec.md",
+                          "docs/m1d_study_report.md",
+                          "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf",
+                          "data/raw/m1d/manifest.json",
+                          "data/raw/m1d/corporate_actions_m1d_2021_2026.json",
+                          "outputs/m1d/summary_metrics.json",
+                          "outputs/m1d/m1d_contract_results.csv",
+                          "outputs/m1d/m1d_bucket_summary.csv",
+                          "outputs/m1d/m1d_step_contrast.csv",
+                          "outputs/m1d/m1d_leave_one_out_m1c.csv",
+                          "outputs/m1d/m1d_leave_one_out_60plus.csv",
+                          "outputs/m1d/m1d_coverage_table.csv",
+                          "outputs/m1d/m1d_ticker_summary.csv",
+                          "ROADMAP.md",
+                          "README.md"
+                      ],
+    "commands_executed":  [
+                              "git status --ignored -s",
+                              "git diff --name-only cf50ef48b04760f43295e08285f630b74902f206..HEAD",
+                              "git diff ddcb7ad HEAD -- docs/m1d_spec.md",
+                              ".\\build\\Release\\test_bsm.exe",
+                              ".\\.venv\\Scripts\\python.exe -m pytest python\\tests\\test_m1d_extreme_vol_study.py python\\tests\\test_real_pricer_integration.py -v",
+                              ".\\.venv\\Scripts\\python.exe ...\\audit_m1d.py",
+                              ".\\.venv\\Scripts\\python.exe ...\\audit_all_numbers.py"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-07T08:31:08Z",
+    "version":  1
+}
