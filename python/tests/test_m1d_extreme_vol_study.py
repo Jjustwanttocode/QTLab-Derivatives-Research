@@ -573,10 +573,10 @@ def test_cli_use_cache_end_to_end_on_synthetic_cache(fixture_inputs, tmp_path, m
     data = fx.write_cache(tmp_path / "raw", sub)
     out = tmp_path / "out"
     assert m1d.main(["--use-cache", "--data-dir", str(data), "--tickers", "KO,ABBV,COIN,TSLA,MARA", "--output-dir", str(out),
-                     "--bootstrap-resamples", "100"]) == 0
+                     "--bootstrap-resamples", "100", "--m1b-results", "none", "--m1c-results", "none"]) == 0
     s = json.loads((out / "summary_metrics.json").read_text())
     assert s["source"] == "m1d_cache" and s["regression"]["m1b_spy"]["status"] == "not_run"
-    assert s["regression"]["m1c_original_9_and_spy"]["status"] == "not_run"        # no outputs/m1c CSV under cwd defaults
+    assert s["regression"]["m1c_original_9_and_spy"]["status"] == "not_run"        # regression explicitly disabled via --m1c-results none (independent of any repo outputs/m1c CSV)
     cov = pd.read_csv(out / "m1d_coverage_table.csv").set_index("ticker")
     assert cov.loc["KO", "n_dates_both_legs_valid"] == 96 and cov.loc["COIN", "n_dates_both_legs_valid"] == 96
     assert cov.loc["ABBV", "n_dates_both_legs_valid"] == 0 and cov.loc["MARA", "n_dates_both_legs_valid"] == 0
