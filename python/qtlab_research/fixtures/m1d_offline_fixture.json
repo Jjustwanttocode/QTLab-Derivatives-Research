@@ -1,0 +1,35 @@
+{
+  "label": "SYNTHETIC deterministic M1D fixture (additional_6 only) - NOT market data; never report as stock/ETF results",
+  "source": "offline_fixture",
+  "bars": {"start": "2021-09-01", "end": "2026-01-05", "raw_start": "2023-11-01"},
+  "options": {"rate": 0.045, "strike_step_pct": 0.02, "n_strikes_each_side": 6, "half_spread_pct": 0.03,
+              "dte_far": 40, "dte_near": 14, "dte_mid_base": 26, "dte_mid_cycle": 7},
+  "notes": {
+    "AMD": "volatility ladder: ~29% -> ~48% (mid 2024) -> ~71% (2025); visits every fixed bucket except <20%",
+    "TSLA": "starts in the >=60% regime, drops to ~44% in mid 2024 and returns to ~67% in 2025",
+    "COIN": "always >=60% (never in 40-60%): must be listed under stocks_missing_a_bucket for the step contrast",
+    "PLTR": "~48% until 2024-09, then ~76%: a clean 40-60% -> >=60% step",
+    "MSTR": "9-for-1 STOCK DIVIDEND (rate 9.0 => x10) ex 2024-08-08 listed only under stock_dividends",
+    "MARA": "two forward splits (2-for-1 2024-07-01 under forward_splits, 3-for-1 2025-02-03 under stock_splits => cumulative x6 before July 2024), >=60% until 2024-12 then ~48%, several missing option weeks (sparse)"
+  },
+  "tickers": {
+    "AMD": {"seed": 201, "start_price": 100.0, "drift": 0.0004, "iv": 0.55,
+            "vol_segments": [["2021-09-01", 0.018], ["2024-06-01", 0.030], ["2025-01-01", 0.045]],
+            "dividends": []},
+    "TSLA": {"seed": 202, "start_price": 200.0, "drift": 0.0003, "iv": 0.70,
+             "vol_segments": [["2021-09-01", 0.040], ["2024-06-01", 0.028], ["2025-03-01", 0.042]],
+             "dividends": []},
+    "COIN": {"seed": 203, "start_price": 150.0, "drift": 0.0003, "iv": 0.90,
+             "vol_segments": [["2021-09-01", 0.055]], "dividends": []},
+    "PLTR": {"seed": 204, "start_price": 20.0, "drift": 0.0005, "iv": 0.80,
+             "vol_segments": [["2021-09-01", 0.030], ["2024-09-01", 0.048]], "dividends": []},
+    "MSTR": {"seed": 205, "start_price": 40.0, "drift": 0.0004, "iv": 1.00,
+             "vol_segments": [["2021-09-01", 0.050]], "dividends": [],
+             "stock_dividends": [{"ex_date": "2024-08-08", "rate": 9.0}]},
+    "MARA": {"seed": 206, "start_price": 10.0, "drift": 0.0002, "iv": 1.10,
+             "vol_segments": [["2021-09-01", 0.060], ["2024-12-01", 0.030]], "dividends": [],
+             "splits": [{"ex_date": "2024-07-01", "old_rate": 1, "new_rate": 2, "kind": "forward_splits"},
+                        {"ex_date": "2025-02-03", "old_rate": 1, "new_rate": 3, "kind": "stock_splits"}],
+             "missing_week_indices": [10, 11, 12, 50, 51]}
+  }
+}
