@@ -581,3 +581,76 @@ def test_cli_use_cache_end_to_end_on_synthetic_cache(fixture_inputs, tmp_path, m
     assert cov.loc["KO", "n_dates_both_legs_valid"] == 96 and cov.loc["COIN", "n_dates_both_legs_valid"] == 96
     assert cov.loc["ABBV", "n_dates_both_legs_valid"] == 0 and cov.loc["MARA", "n_dates_both_legs_valid"] == 0
     assert bool(cov.loc["MARA", "options_cache_present"]) is False and cov.loc["COIN", "group"] == "Extension"
+
+
+# ---------------------------------------------------------------- M1D-CORR-R2: chart None/NaN safety, CLI subsets, split ordering
+def _assert_pngs(out: Path) -> None:
+    for png in ("m1d_bucket_comparison.png", "m1d_leave_one_out.png"):
+        assert (out / png).is_file() and (out / png).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", png
+
+
+@pytest.mark.parametrize("tickers", ["MSTR,MARA,SPY", "AMD,TSLA,COIN,PLTR,MSTR,MARA"])
+def test_cli_offline_fixture_without_original_9_writes_both_charts(tickers, tmp_path, monkeypatch):
+    monkeypatch.setattr(m1d, "PricerBridge", lambda binary=None: InProcessBridge())
+    out = tmp_path / "out"
+    assert m1d.main(["--offline-fixture", "--tickers", tickers, "--output-dir", str(out), "--bootstrap-resamples", "50"]) == 0
+    _assert_pngs(out)
+    s = json.loads((out / "summary_metrics.json").read_text())
+    assert s["config"]["tickers"] == tickers.split(",") and not set(dd.ORIGINAL_9) & set(s["config"]["tickers"])
+
+
+def test_opt_float_handles_none_nan_na_and_numbers():
+    assert m1d._opt_float(None) is None and m1d._opt_float(float("nan")) is None
+    assert m1d._opt_float(np.nan) is None and m1d._opt_float(pd.NA) is None and m1d._opt_float(pd.NaT) is None
+    assert m1d._opt_float(np.float64(1.5)) == 1.5 and m1d._opt_float(0) == 0.0 and m1d._opt_float("2.5") == 2.5
+
+
+def test_write_charts_survives_none_and_nan_cis_in_object_columns(fixture_run, tmp_path):
+    import dataclasses
+
+    def as_none(df: pd.DataFrame, cols: Sequence[str], n: int) -> pd.DataFrame:
+        df = df.copy()
+        for c in cols:
+            df[c] = df[c].astype(object)
+        for c in cols:
+            df.loc[df.index[:n], c] = None
+        return df
+
+    assert len(fixture_run.loo_60plus) >= 2 and len(fixture_run.loo_m1c) >= 2 and len(fixture_run.step_contrast) >= 1
+    cols = ["estimate_bps", "ci95_low", "ci95_high"]
+    step = fixture_run.step_contrast.copy()
+    step["contrast_bps"] = step["contrast_bps"].astype(object)
+    step.loc[step.index[0], "contrast_bps"] = None
+    out2 = dataclasses.replace(fixture_run, loo_60plus=as_none(fixture_run.loo_60plus, cols, 2),
+                               loo_m1c=as_none(fixture_run.loo_m1c, cols, 2), step_contrast=step)
+    m1d.write_charts(out2, tmp_path)
+    _assert_pngs(tmp_path)
+    # only the CI bounds missing (estimate present) and the all-None / NaN mixes also plot
+    out3 = dataclasses.replace(fixture_run, loo_60plus=as_none(fixture_run.loo_60plus, ["ci95_low", "ci95_high"], 99),
+                               loo_m1c=as_none(fixture_run.loo_m1c, ["ci95_low", "ci95_high"], 99))
+    m1d.write_charts(out3, tmp_path)
+    nan60 = fixture_run.loo_60plus.copy()
+    nan60[cols] = np.nan
+    m1d.write_charts(dataclasses.replace(fixture_run, loo_60plus=nan60), tmp_path)
+
+
+def test_write_charts_with_minimal_resamples_on_ko_amd_pltr(tmp_path):
+    inputs = fx.load_offline_inputs(["KO", "AMD", "PLTR"])
+    out = m1d.run_study(inputs, InProcessBridge(), "offline_fixture", ["KO", "AMD", "PLTR"], resamples=1)
+    m1d.write_charts(out, tmp_path)
+    _assert_pngs(tmp_path)
+
+
+def test_run_ticker_unsorted_splits_equal_sorted_splits(fixture_inputs):
+    import dataclasses
+
+    ti = fixture_inputs.tickers["MARA"]
+    assert len(ti.splits) >= 2
+    asc = ti.splits.sort_values("ex_date", kind="mergesort").reset_index(drop=True)
+    desc = asc.iloc[::-1].reset_index(drop=True)
+    assert list(desc["ex_date"]) != list(asc["ex_date"])
+    sched = first_weeks(8)
+    a = m1d.run_ticker(dataclasses.replace(ti, splits=asc), fixture_inputs.treasury, InProcessBridge(), "x", sched)
+    b = m1d.run_ticker(dataclasses.replace(ti, splits=desc), fixture_inputs.treasury, InProcessBridge(), "x", sched)
+    pd.testing.assert_frame_equal(a.results, b.results)
+    pd.testing.assert_frame_equal(a.log, b.log)

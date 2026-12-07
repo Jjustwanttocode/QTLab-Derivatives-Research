@@ -136,8 +136,9 @@ def run_ticker(ti: TickerInputs, treasury: pd.DataFrame, bridge: Any, source: st
         calib = st.pre_study_calibration(adj_dates, adj_closes, idx)
         raw_close = {r.session_date: float(r.close) for r in ti.raw_bars.itertuples(index=False)}
     treasury = treasury.sort_values("date", kind="mergesort").reset_index(drop=True)
-    future_ratios_all = [float(r) for r in ti.splits["ratio"]] if len(ti.splits) else []
-    split_dates = list(ti.splits["ex_date"]) if len(ti.splits) else []
+    splits_sorted = ti.splits.sort_values("ex_date", kind="mergesort") if len(ti.splits) else ti.splits
+    future_ratios_all = [float(r) for r in splits_sorted["ratio"]] if len(splits_sorted) else []
+    split_dates = list(splits_sorted["ex_date"]) if len(splits_sorted) else []
 
     rows_out: List[Dict[str, Any]] = []
     log_rows: List[Dict[str, Any]] = []
@@ -803,6 +804,11 @@ def _bar_ci(ax, x: float, y: Optional[float], lo: Optional[float], hi: Optional[
         ax.errorbar(x, y, yerr=[[max(y - lo, 0.0)], [max(hi - y, 0.0)]], color="k", capsize=2.5, lw=1.0)
 
 
+def _opt_float(v: Any) -> Optional[float]:
+    """``None`` for ``None`` / NaN / NA (object-dtype safe), else ``float(v)``."""
+    return None if v is None or pd.isna(v) else float(v)
+
+
 def _legend(ax) -> None:
     handles, _ = ax.get_legend_handles_labels()
     if handles:
@@ -845,12 +851,12 @@ def write_charts(out: M1DOutput, output_dir: Path) -> None:
     step = out.step_contrast
     step = step[(step["level"] == "stock") & (step["cohort"] == "combined_15")].set_index("ticker")["contrast_bps"].to_dict() \
         if len(step) else {}
-    stocks = [t for t in stocks if t in top or (t in step and step[t] == step[t])]      # stocks with any >=60% evidence
+    stocks = [t for t in stocks if t in top or (t in step and _opt_float(step[t]) is not None)]      # stocks with any >=60% evidence
     x = np.arange(len(stocks))
     for i, t in enumerate(stocks):
         _bar_ci(ax, i - 0.2, top.get(t), None, None, 0.38, "tab:red")
         v = step.get(t)
-        _bar_ci(ax, i + 0.2, None if v is None or v != v else float(v), None, None, 0.38, "tab:green")
+        _bar_ci(ax, i + 0.2, _opt_float(v), None, None, 0.38, "tab:green")
     ax.axhline(0, color="k", lw=1.0)
     ax.set_xticks(x, stocks, rotation=45, fontsize=8)
     ax.set_ylabel("bps of spot")
@@ -868,9 +874,7 @@ def write_charts(out: M1DOutput, output_dir: Path) -> None:
     ax = axes[0]
     a = out.loo_m1c[out.loo_m1c["analysis"] == "m1c_primary_high_minus_low_contrast"].reset_index(drop=True)
     for i, r in a.iterrows():
-        est = None if r["estimate_bps"] != r["estimate_bps"] else float(r["estimate_bps"])
-        lo = None if r["ci95_low"] != r["ci95_low"] else float(r["ci95_low"])
-        hi = None if r["ci95_high"] != r["ci95_high"] else float(r["ci95_high"])
+        est, lo, hi = _opt_float(r["estimate_bps"]), _opt_float(r["ci95_low"]), _opt_float(r["ci95_high"])
         _bar_ci(ax, i, est, lo, hi, 0.6, "tab:purple" if r["omitted_ticker"] == "none" else "tab:blue")
     ax.axhline(0, color="k", lw=1.0, label="zero")
     ax.set_xticks(range(len(a)), ["all 9" if o == "none" else f"-{o}" for o in a["omitted_ticker"]], rotation=45, fontsize=8)
@@ -884,9 +888,8 @@ def write_charts(out: M1DOutput, output_dir: Path) -> None:
         g = b[b["cohort"] == c].reset_index(drop=True)
         for i, r in g.iterrows():
             pos = len(labels) + 0
-            _bar_ci(ax, pos, float(r["estimate_bps"]) if r["estimate_bps"] == r["estimate_bps"] else None,
-                    float(r["ci95_low"]) if r["ci95_low"] == r["ci95_low"] else None,
-                    float(r["ci95_high"]) if r["ci95_high"] == r["ci95_high"] else None, 0.7, colors[c])
+            _bar_ci(ax, pos, _opt_float(r["estimate_bps"]), _opt_float(r["ci95_low"]),
+                    _opt_float(r["ci95_high"]), 0.7, colors[c])
             labels.append(f"{c[:3]}:" + ("all" if r["omitted_ticker"] == "none" else f"-{r['omitted_ticker']}"))
         labels.append("")
     ax.axhline(0, color="k", lw=1.0, label="zero")

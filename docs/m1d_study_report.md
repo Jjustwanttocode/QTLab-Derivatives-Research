@@ -38,7 +38,7 @@
 
 ## 2. Data Provenance, Source Audit & 16-Ticker Coverage
 
-All M1D extension inputs were acquired at **$0 cash budget** and cached locally under git-ignored `data/raw/m1d/` (full file-level SHA-256 inventory and per-ticker basis audits in `data/raw/m1d/manifest.json`, `18` cached files; all `53` loaded input files across `data/raw/`, `data/raw/m1c/`, and `data/raw/m1d/` are SHA-256 hashed in `outputs/m1d/summary_metrics.json`). Alpaca API credentials were loaded in memory from local `.env` and never logged, printed, or persisted.
+All M1D extension inputs were acquired at **$0 cash budget** and cached locally under git-ignored `data/raw/m1d/` (full file-level SHA-256 inventory and per-ticker basis audits in `data/raw/m1d/manifest.json`, `18` cached files; all `52` loaded input files across `data/raw/`, `data/raw/m1c/`, and `data/raw/m1d/` are SHA-256 hashed in `outputs/m1d/summary_metrics.json`). Alpaca API credentials were loaded in memory from local `.env` and never logged, printed, or persisted.
 
 ### 2.1 Source Audit & Entitlement Verification
 
@@ -99,14 +99,14 @@ Schedule: **96 weekly dates** (`2024-03-06..2025-12-31`, every Wednesday; 5 holi
 
 | Ticker | Splits in `2021-09..2026-02` | Valid Parity Pairs | Chain Strike Range (`21–45` DTE) | Med. `\|K* − S_raw\| / S_raw` | Med. `\|Parity vs. adj-raw\|` (bps) | Max `\|Parity vs. adj-raw\|` (bps) | Basis Status (`BASIS_TOL = 10%`) |
 | :--- | :--- | --: | :---: | --: | --: | --: | :--- |
-| **NVDA** (M1C retained) | `2024-06-10` 10:1 (`forward_splits`) | 92 (14 pre / 78 post) | `$560–$1,600` pre; `$74–$270` post | `0.22%` (`0.13%` pre / `0.23%` post) | `5.12 bps` (`5.41` pre / `5.05` post) | `< 100 bps` | `verified_raw_basis` (`0` flagged) |
-| **AMD** | None | 92 | `$65 – $350` | `0.32%` | `6.27 bps` | `430.15 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
-| **TSLA** | `2022-08-25` 3:1 (`forward_splits`, pre-study) | 92 | `$105 – $690` | `0.39%` | `5.31 bps` | `591.58 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
-| **COIN** | None | 31 | `$150 – $600` | `0.39%` | `10.66 bps` | `259.66 bps` (`2025-11-19`) | `verified_raw_basis` (`0` flagged) |
-| **PLTR** | None | 66 | `$25 – $300` | `0.35%` | `5.39 bps` | `463.03 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
-| **MARA** | None | 79 | `$6 – $45` | `0.87%` | `17.49 bps` | `337.91 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
+| **NVDA** (M1C retained) | `2024-06-10` 10:1 (`forward_splits`) | 92 (14 pre / 78 post) | `$560–$1,600` pre; `$74–$270` post | `0.22%` (`0.13%` pre / `0.23%` post) | `5.12 bps` (`5.41` pre / `5.05` post) | `614.52 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
+| **AMD** | None | 92 | `$70 – $345` | `0.32%` | `6.27 bps` | `430.15 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
+| **TSLA** | `2022-08-25` 3:1 (`forward_splits`, pre-study) | 92 | `$110 – $630` | `0.39%` | `5.31 bps` | `591.58 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
+| **COIN** | None | 31 | `$160 – $520` | `0.39%` | `10.66 bps` | `259.66 bps` (`2025-11-19`) | `verified_raw_basis` (`0` flagged) |
+| **PLTR** | None | 66 | `$30 – $260` | `0.35%` | `5.39 bps` | `463.03 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
+| **MARA** | None | 79 | `$6.50 – $33` | `0.87%` | `17.49 bps` | `337.91 bps` (`2025-03-26`) | `verified_raw_basis` (`0` flagged) |
 
-- **Snapshot-timing diagnostic on `2025-03-26`:** Across `AMD`, `TSLA`, `PLTR`, and `MARA`, the single largest put–call parity residual (`336–592 bps`, still well below `1,000 bps` `BASIS_TOL`) occurs simultaneously on **`2025-03-26`** — an intraday auto-tariff selloff where DoltHub's EOD option snapshot (unknown exact capture time) reflects slightly higher pre-close prices than the 16:00 ET SIP close, while ATM strikes `K*` remain tightly centered on `S_raw` (e.g., `TSLA` `S=$272.06, K*=$270`; `AMD` `S=$110.19, K*=$110`). Similarly, `COIN`'s peak gap (`260 bps`) occurs on `2025-11-19` (`S=$257.29, K*=$260`). Zero split-basis mismatches occurred on any date across all 16 tickers.
+- **Snapshot-timing diagnostic on `2025-03-26`:** Across `NVDA`, `AMD`, `TSLA`, `PLTR`, and `MARA`, the single largest put–call parity residual (`337.91–614.52 bps`, still well below `1,000 bps` `BASIS_TOL`) occurs simultaneously on **`2025-03-26`** — an intraday auto-tariff selloff where DoltHub's EOD option snapshot (unknown exact capture time) reflects slightly higher pre-close prices than the 16:00 ET SIP close, while ATM strikes `K*` remain tightly centered on `S_raw` (e.g., `TSLA` `S=$272.06, K*=$270`; `AMD` `S=$110.19, K*=$110`). Similarly, `COIN`'s peak gap (`260 bps`) occurs on `2025-11-19` (`S=$257.29, K*=$260`). Zero split-basis mismatches occurred on any date across all 16 tickers.
 
 ---
 
