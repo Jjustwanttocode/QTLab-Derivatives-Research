@@ -182,3 +182,94 @@ def test_m1d_offline_pipeline_real_cli_stock_dividend_reference_bsm_and_regressi
     bad.to_csv(csv, index=False)
     with pytest.raises(m1d.RegressionError, match="model_60d"):
         m1d.run_study(inputs, bridge, "offline_fixture", ["NVDA", "KO", "SPY"], resamples=50, schedule=sched, m1c_results_csv=csv)
+
+
+# ---------------------------------------------------------------- M2A batch, American CRR & IV against the real binary
+def test_m2a_real_cli_batch_european_matches_legacy_and_american_vectors(real_pricer):
+    from qtlab_research.m2a_vrp_study import SPEC_VECTORS
+    from qtlab_research.pricer_bridge import (BatchPricerBridge, american_price_request, european_price_request)
+
+    legacy = PricerBridge(real_pricer).price("call", 100.0, 100.0, 1.0, 0.05, 0.0, 0.2)
+    batch = BatchPricerBridge(real_pricer)
+    reqs = [european_price_request("call", 100.0, 100.0, 1.0, 0.05, 0.0, 0.2)]
+    reqs += [american_price_request(typ, S, K, T, r, q, sig, 500)
+             for (_, typ, S, K, T, r, q, sig, _, _) in SPEC_VECTORS]
+    out = batch.run(reqs)
+    assert batch.n_subprocesses == 1 and len(out) == 1 + len(SPEC_VECTORS)
+    # Bitwise parity between legacy single-call CLI and batch European mode
+    for k in ("price", "delta", "gamma", "vega"):
+        assert out[0][k] == legacy[k], k
+    for idx, (vid, _typ, _S, _K, _T, _r, _q, _sig, p500, _pref) in enumerate(SPEC_VECTORS, start=1):
+        r = out[idx]
+        assert r["price"] == pytest.approx(p500, abs=1e-9), vid
+        assert r["early_exercise_premium"] >= 0.0
+        if vid in ("V2", "V7"):
+            assert r["early_exercise_premium"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_m2a_real_cli_batch_iv_roundtrip_and_rejections(real_pricer):
+    from qtlab_research.pricer_bridge import (BatchPricerBridge, american_price_request, european_price_request,
+                                              iv_outcome, iv_request)
+
+    batch = BatchPricerBridge(real_pricer)
+    cases = [
+        ("call", 100.0, 100.0, 30 / 365, 0.05, 0.0, 0.25),
+        ("put", 100.0, 105.0, 30 / 365, 0.05, 0.03, 0.35),
+        ("call", 100.0, 95.0, 45 / 365, 0.04, 0.06, 0.40),
+    ]
+    price_reqs = []
+    for args in cases:
+        price_reqs.append(european_price_request(*args))
+        price_reqs.append(american_price_request(*args, steps=500))
+    prices = batch.run(price_reqs)
+
+    iv_reqs = []
+    for i, (typ, S, K, T, r, q, _sig) in enumerate(cases):
+        p_e = prices[2 * i]["price"]
+        p_a = prices[2 * i + 1]["price"]
+        iv_reqs.append(iv_request("european", typ, S, K, T, r, q, p_e))
+        iv_reqs.append(iv_request("american", typ, S, K, T, r, q, p_a, steps=500))
+        iv_reqs.append(iv_request("european", typ, S, K, T, r, q, p_a))
+    # Plus structured non-invertible quotes and one invalid argument
+    iv_reqs.append(iv_request("american", "put", 100.0, 100.0, 1.0, 0.05, 0.0, -1.0, steps=500))
+    iv_reqs.append(iv_request("american", "call", 100.0, 100.0, 0.0, 0.05, 0.0, 1.0, steps=500))
+    iv_reqs.append(iv_request("american", "put", 100.0, 110.0, 0.5, 0.05, 0.0, 5.0, steps=500))
+    iv_reqs.append(iv_request("european", "put", 100.0, 110.0, 1.0, 0.05, 0.0, 120.0))
+    iv_reqs.append(european_price_request("call", -1.0, 100.0, 1.0, 0.05, 0.0, 0.2))
+
+    res = batch.run(iv_reqs, raise_on_error=False)
+    for i, (_typ, _S, _K, _T, _r, _q, sig) in enumerate(cases):
+        oe = iv_outcome(res[3 * i])
+        oa = iv_outcome(res[3 * i + 1])
+        oe_on_pa = iv_outcome(res[3 * i + 2])
+        assert oe["ok"] is True and oe["iv"] == pytest.approx(sig, abs=1e-8)
+        assert oa["ok"] is True and oa["iv"] == pytest.approx(sig, abs=1e-7)
+        assert oe_on_pa["ok"] is True and oe_on_pa["iv"] >= oa["iv"] - 1e-6
+    n0 = 3 * len(cases)
+    assert res[n0]["ok"] is True and res[n0]["iv"] is None and res[n0]["reason_code"] == "NONPOSITIVE_PRICE"
+    assert res[n0 + 1]["ok"] is True and res[n0 + 1]["iv"] is None and res[n0 + 1]["reason_code"] == "EXPIRED"
+    assert res[n0 + 2]["ok"] is True and res[n0 + 2]["iv"] is None and res[n0 + 2]["reason_code"] == "SUB_INTRINSIC"
+    assert res[n0 + 3]["ok"] is True and res[n0 + 3]["iv"] is None and res[n0 + 3]["reason_code"] == "ABOVE_UPPER_BOUND"
+    assert res[n0 + 4]["ok"] is False and res[n0 + 4]["error_code"] == "INVALID_ARGUMENT"
+
+
+def test_m2a_offline_subset_pipeline_against_real_cli(real_pricer, tmp_path):
+    from qtlab_research import m2a_vrp_study as m2a
+
+    rc = m2a.main([
+        "--offline-fixture", "--skip-regressions",
+        "--tickers", "KO,NVDA,AMD,MSTR,SPY",
+        "--pricer-bin", real_pricer,
+        "--bootstrap-resamples", "100",
+        "--output-dir", str(tmp_path),
+    ])
+    assert rc == 0
+    s = json.loads((tmp_path / "summary_metrics.json").read_text(encoding="utf-8"))
+    assert s["source"] == "offline_fixture"
+    assert s["provenance"]["binary"]["sha256"] and len(s["provenance"]["binary"]["sha256"]) == 64
+    assert s["american_bsm_vs_model_60d_max_abs_diff"] <= 1e-12
+    assert "MSTR" in s["counts"]["tickers_with_no_data"]
+    assert s["iv"]["iv_ordering_violations"] == 0
+    assert (tmp_path / "m2a_eep_by_dividend_class.png").is_file()
+    assert (tmp_path / "m2a_vrp_by_bucket.png").is_file()
+    assert (tmp_path / "m2a_abs_err_euro_vs_amer.png").is_file()

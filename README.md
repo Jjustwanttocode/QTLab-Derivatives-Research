@@ -15,7 +15,8 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 | `qtlab_research.nyse_calendar` | NYSE full-day closures, scheduled **13:00 ET early closes** (July 3, day after Thanksgiving, Dec 24; `2026-07-03` is a full closure), `last_expected_session_of_month`, preceding-full-session helpers. `volatility_study.compute_study(enforce_calendar=True)` now marks a forecast date ineligible when the archive misses the true month-end session or any expected session inside the 60-return trailing / 20-return forward window (`missing_month_end_session`, `missing_expected_trailing_session`, `missing_expected_forward_session`). |
 | `qtlab_research.m1b_quotes_study` (M1B) | **European BSM benchmark for American-style SPY options**: 96 weekly dates (2024-03-01..2025-12-31, Wednesdays, holiday/early-close moved to the preceding full session), deterministic 21-45 DTE contract selection nearest 30 DTE and strike nearest the unadjusted close, bid/ask quality filters, causal inputs (lagged 1M Treasury rate, TTM dividend yield, 20d/60d adjusted-close vol through the previous session), pricing by the C++ CLI with *only* `--vol` varied, spread-aware scoring, date-level paired comparison with circular block bootstrap + Newey-West. A separate Cboe 2023-08-25 15:45 ET example is never pooled. |
 | `qtlab_research.m1c_stocks_study` (M1C) | **European BSM benchmark for American-style equity/ETF options** on nine stocks (Technology NVDA/MSFT/AAPL, Consumer Staples PG/KO/PEP, Healthcare JNJ/MRK/ABBV) with SPY as an M1B-regression reference (excluded from pooled metrics): same 96 weekly dates, contract selection and quote filters as M1B (standard-root contracts only), split-safe inputs (raw spot, `adjustment=all` vols, split-normalised TTM dividends, ATM/put-call-parity basis check), a causal 120d-vol yardstick vs each stock's frozen 2022-03..2024-02 median, per-contract `D = 1e4(\|e20\|-\|e60\|)/S` bps, equal-ticker-weight high-vs-low-vol contrast with a joint calendar-week block bootstrap. |
-| `qtlab_research.pricer_bridge` | Subprocess wrapper for `bsm_pricer_cli` with binary discovery, strict JSON parsing and descriptive errors. |
+| `qtlab_research.pricer_bridge` | Subprocess wrapper for `bsm_pricer_cli` (`PricerBridge` single-call legacy mode + `BatchPricerBridge` NDJSON `--batch-stdin` mode for European/American pricing and IV) with binary discovery, strict JSON parsing, 1:1 `line`/`id` validation, and descriptive errors. |
+| `qtlab_research.m2a_vrp_study` (M2A) | **American CRR early-exercise premium, implied volatility, and IV - RV60 spread (VRP proxy)** on the cached M1B–M1D legs (15 equities + SPY reference, zero network calls): mandatory M1A/M1B/M1C/M1D/legacy-CLI regression guards (`max_abs_diff = 0.0`), CRR odd/even smoothed control-variate American pricing (`N = 500`, convergence `N in {100,200,500,1000}`), European & American Brent IV with full 12-code exclusion audit, fixed dividend-class & ex-dividend splits, joint calendar-week moving-block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), and Holm-Bonferroni (`m = 3`) H1–H3 tests. |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -24,7 +25,7 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, test_bsm)
 cpp/                      include/qtlab/bsm.hpp, src/{bsm.cpp,bsm_cli.cpp}, tests/test_bsm.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, fixtures/
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, m1d_extreme_vol_study, m1d_data, m1d_fixture, m2a_vrp_study, m2a_fixture, fixtures/
 python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, real-binary integration)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
 docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md
@@ -184,9 +185,47 @@ joint calendar-week block-bootstrap CI/SE/`p` at `L=6` plus `L in {2,4,6,8,12}` 
 Negative `D` favours the 20d window. Any post-hoc threshold/subgroup must be labelled exploratory; the benchmark remains a European
 BSM benchmark for American-style options, not a mispricing claim.
 
+### 7. Reproduce M2A (American CRR tree, implied volatility, and M1B–M1D VRP decomposition)
+
+Frozen specification: `docs/m2a_spec.md`. Reuses ONLY the already-cached `2024-03..2025-12` inputs under `data\raw\` (zero
+network calls, zero credentials; all 16 tickers stay visible, with `MSTR` reported as `no_data` if its options archive is
+empty). Every C++ evaluation goes through `BatchPricerBridge` (`bsm_pricer_cli --batch-stdin` NDJSON) while keeping legacy
+M1 European CLI output byte-for-byte unchanged. Before any M2A estimate is computed or written, `--use-cache` runs all
+mandatory §3.8 regression checks against `outputs\m1\`, `outputs\m1b\`, `outputs\m1c\`, and `outputs\m1d\` (plus bitwise
+batch-vs-legacy European checks) and aborts with `RegressionError` on any drift.
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+# Full cached M2A study (zero network calls; requires M2A-capable build\Release\bsm_pricer_cli.exe or --pricer-bin)
+.\.venv\Scripts\python.exe -m qtlab_research.m2a_vrp_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m2a
+# Committed synthetic offline fixture (labelled source=offline_fixture, writes outputs\m2a_offline\, never market data)
+.\.venv\Scripts\python.exe -m qtlab_research.m2a_vrp_study --offline-fixture --skip-regressions --output-dir .\outputs\m2a_offline
+# Offline fixture routed through the real compiled C++ binary
+.\.venv\Scripts\python.exe -m qtlab_research.m2a_vrp_study --offline-fixture --skip-regressions --pricer-bin .\build\Release\bsm_pricer_cli.exe --output-dir .\outputs\m2a_offline
+# M2A Python unit + real-binary integration tests (set QTLAB_REQUIRE_REAL_PRICER=1 to require the C++ binary)
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"; .\.venv\Scripts\python.exe -m pytest python\tests\test_m2a_batch_bridge.py python\tests\test_m2a_vrp_study.py python\tests\test_real_pricer_integration.py -v
+```
+
+Outputs (`outputs\m2a\`): `m2a_leg_results.csv` (61 per-leg columns: CRR American prices at `N in {100,200,500,1000}`,
+`eep_60_usd`/`bps`, `delta_abs_err_bps`, European & American IVs + reason codes, `vrp_amer_*`, `vrp_euro_*`,
+`euro_iv_bias_volpts`, `eep_at_iv_amer_*`, `dividend_class_mismatch`), `m2a_cell_summary.csv` (equal-stock & pooled
+estimates with joint calendar-week moving-block bootstrap 95% CIs at `L = 6` and M1D sparsity flags across cohorts,
+volatility buckets, option types, fixed dividend classes, and ex-dividend call splits; `exploratory = false`),
+`m2a_primary_tests.csv` (H1–H3 confirmatory family with Holm-Bonferroni `m = 3`), `m2a_block_sensitivity.csv`
+(`L in {2,4,6,8,12}`), `m2a_iv_exclusions.csv` (all 16 tickers + cohort/grand totals across all 13 IV reason codes),
+`m2a_ticker_summary.csv`, `m2a_convergence.csv` (V1–V7 + study-leg convergence vs `N = 1000`),
+`m2a_regression_report.json` (M1A–M1D & legacy-CLI status + SHA-256 hashes), `summary_metrics.json`, and charts
+`m2a_eep_by_dividend_class.png`, `m2a_vrp_by_bucket.png`, `m2a_abs_err_euro_vs_amer.png`.
+
+Important disclosures: the spread is an **"IV - RV60 spread (VRP proxy)"** (backward-looking, not the forward variance risk
+premium); dividends use continuous TTM yield `q` (so call EEP is under-stated when a discrete ex-date falls inside the
+option's life and over-stated otherwise — see the ex-dividend split); and quotes are EOD mids of unknown freshness.
+
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be
   reported as SPY results.
 - Demo option prices are *theoretical scenario values* from historical volatility, not market quotes or implied vols.
-- BSM assumes constant volatility/rates and lognormal dynamics; volatility smiles and early exercise are later milestones.
+- BSM assumes constant volatility/rates and lognormal dynamics; M2A adds a continuous-`q` CRR American tree and single-strike
+  Brent implied volatility, while discrete-dividend lattices, volatility smiles/surfaces, EWMA volatility (M2B), and
+  SPY post-shock reversal (M2C) remain later milestones.
