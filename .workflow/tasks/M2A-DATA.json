@@ -1,0 +1,41 @@
+{
+    "task_id":  "M2A-DATA",
+    "parent_id":  "M2A-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "93cf2f0e-ec9c-40e6-aeb1-97246958a7a0",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Run cached M2A real-data decomposition, author report and PDF, submit PROP-M2A-RESULT",
+    "inputs":  [
+                   "docs/m2a_spec.md",
+                   "python/qtlab_research/m2a_vrp_study.py",
+                   "build/Release/bsm_pricer_cli.exe"
+               ],
+    "file_ownership":  [
+                           "docs/m2a_study_report.md",
+                           "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf"
+                       ],
+    "artifact_paths":  [
+                           "docs/m2a_study_report.md",
+                           "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf",
+                           ".workflow/memory/proposals/PROP-M2A-RESULT.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "M2A real-data cached run passed all M1A-M1D regressions at max_abs_diff=0.0; docs/m2a_study_report.md, 6-page PDF, and PROP-M2A-RESULT authored"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-22T13:35:10Z",
+    "updated_at":  "2026-12-22T13:54:38Z"
+}
