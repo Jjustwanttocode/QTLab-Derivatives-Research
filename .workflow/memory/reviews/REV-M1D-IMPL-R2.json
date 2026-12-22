@@ -1,0 +1,29 @@
+{
+    "review_id":  "REV-M1D-IMPL-R2",
+    "task_id":  "M1D-001",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "62edfffd-9f83-4e02-bd3b-405e8d5e0ecb",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "Verified Round-1 defects resolved on HEAD 9e7a288: (1) _opt_float helper added in python/qtlab_research/m1d_extreme_vol_study.py (line 807) using v is None or pd.isna(v) and applied across write_charts (lines 854, 859, 877, 891-892) for step_contrast, out.loo_m1c, and out.loo_60plus object-dtype None/NaN safety; (2) run_ticker (lines 139-141) now sorts ti.splits by ex_date (mergesort) before extracting future_ratios_all and split_dates; (3) 6 new test cases in python/tests/test_m1d_extreme_vol_study.py (lines 586-656) cover CLI subsets without original_9 (MSTR,MARA,SPY and AMD,TSLA,COIN,PLTR,MSTR,MARA), _opt_float edge cases, write_charts with object-dtype None/NaN CIs, minimal resamples=1 on KO,AMD,PLTR, and unsorted vs sorted splits in run_ticker; (4) Independently verified on 9e7a288 with real bsm_pricer_cli.exe: test_bsm.exe 1749/1749 passed, pytest test_m1d_extreme_vol_study.py + test_real_pricer_integration.py 46/46 passed with QTLAB_REQUIRE_REAL_PRICER=1, and both CLI subsets MSTR,MARA,SPY and AMD,TSLA,COIN,PLTR,MSTR,MARA exited 0 and wrote both PNG charts cleanly. Zero reproducible defects remain."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/m1d_extreme_vol_study.py",
+                          "python/tests/test_m1d_extreme_vol_study.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          ".workflow/memory/reviews/REV-M1D-IMPL.json"
+                      ],
+    "commands_executed":  [
+                              "git show 9e7a288; .\\build\\Release\\test_bsm.exe; QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=.\\build\\Release\\bsm_pricer_cli.exe .\\.venv\\Scripts\\python.exe -m pytest python/tests/test_m1d_extreme_vol_study.py python/tests/test_real_pricer_integration.py -v; m1d_extreme_vol_study --offline-fixture --tickers MSTR,MARA,SPY --pricer-bin .\\build\\Release\\bsm_pricer_cli.exe --bootstrap-resamples 100; m1d_extreme_vol_study --offline-fixture --tickers AMD,TSLA,COIN,PLTR,MSTR,MARA --pricer-bin .\\build\\Release\\bsm_pricer_cli.exe --bootstrap-resamples 100"
+                          ],
+    "assumptions":  [
+                        "Cross-review verification of Round-1 implementation/test findings on HEAD 9e7a288 after Lead unlocked cross-review at seq #113."
+                    ],
+    "timestamp":  "2026-12-07T09:00:30Z",
+    "version":  1
+}

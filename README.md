@@ -152,6 +152,38 @@ Regime tests report both `n_paired_ticker_weeks_available` (all paired stock-wee
 exploratory, inference-free recomputation of the equal-weight contrast without NVDA. The `60d` window is the preferred
 baseline across all nine stocks; any `20d` advantage in extreme volatility remains exploratory (see `docs/m1c_study_report.md`).
 
+### 6. Reproduce M1D (extreme-volatility extension: 15 equities + SPY reference)
+
+Frozen specification: `docs/m1d_spec.md`. Cohorts: `original_9` (M1C stocks), `additional_6` = `AMD,TSLA,COIN,PLTR,MSTR,MARA`
+(group `Extension`), `combined_15`; `SPY` is a reference only (never in a cohort/bucket). Cache (git-ignored, `data\raw\`):
+`original_9` under `m1c\` exactly as in section 5; `additional_6` under `m1d\` (`options\<TICKER>_options_2024_2025.(parquet|csv)`,
+`<TICKER>_1Day_*_adj-{raw,all}_*.json`, `corporate_actions_m1d_2021_2026.json`, merged with the `m1c\` corporate actions);
+Treasury and SPY files are reused from `data\raw\`. Splits come from `forward_splits`/`reverse_splits`/`splits`/`unit_splits`/
+`stock_splits` **and** `stock_dividends` (`new_rate/old_rate`, else `1 + rate`: a 9-for-1 stock dividend is a 10x split, e.g. MSTR
+2024-08-08), de-duplicated. All 16 tickers stay visible in every table even without data. The run aborts with `RegressionError`
+if SPY no longer reproduces `outputs\m1b\spy_m1b_contract_results.csv` or if SPY + `original_9` no longer reproduce
+`outputs\m1c\m1c_contract_results.csv` (`0.0` max difference; `--m1b-results none` / `--m1c-results none` skip only the CSV comparisons).
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+# Full study from the cache (needs build\Release\bsm_pricer_cli.exe or --pricer-bin / QTLAB_PRICER_BIN)
+.\.venv\Scripts\python.exe -m qtlab_research.m1d_extreme_vol_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1d
+# Subset of tickers / a single options directory for all tickers
+.\.venv\Scripts\python.exe -m qtlab_research.m1d_extreme_vol_study --tickers MSTR,MARA,SPY --options-dir D:\path\to\options
+# Synthetic committed fixture (labelled source=offline_fixture, writes outputs\m1d_offline\, never mixed with real results)
+.\.venv\Scripts\python.exe -m qtlab_research.m1d_extreme_vol_study --offline-fixture --pricer-bin .\build\Release\bsm_pricer_cli.exe
+# M1D tests (real C++ CLI required in CI): offline fixture + stub BSM, plus real-binary checks
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"; .\.venv\Scripts\python.exe -m pytest python\tests\test_m1d_extreme_vol_study.py python\tests\test_real_pricer_integration.py -v
+```
+
+Outputs (`outputs\m1d\`): `summary_metrics.json`, `m1d_coverage_table.csv`, `m1d_bucket_summary.csv` (cohort x fixed trailing-120d
+volatility bucket `<20%`, `20-40%`, `40-60%`, `>=60%`: equal-stock-weight mean `D`, pooled mean, MAEs, win/loss/tie counts,
+joint calendar-week block-bootstrap CI/SE/`p` at `L=6` plus `L in {2,4,6,8,12}` sensitivity, sparsity flags),
+`m1d_step_contrast.csv` (within-stock `40-60%` to `>=60%` contrast), `m1d_leave_one_out_m1c.csv`, `m1d_leave_one_out_60plus.csv`,
+`m1d_ticker_summary.csv`, `m1d_contract_results.csv`, `m1d_schedule_log.csv`, `m1d_bucket_comparison.png`, `m1d_leave_one_out.png`.
+Negative `D` favours the 20d window. Any post-hoc threshold/subgroup must be labelled exploratory; the benchmark remains a European
+BSM benchmark for American-style options, not a mispricing claim.
+
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be

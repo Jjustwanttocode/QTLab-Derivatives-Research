@@ -1,0 +1,26 @@
+{
+    "review_id":  "REV-M1D-DOM-R2",
+    "task_id":  "M1D-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "bed1d69d-4827-4449-9b27-8f16f7b5b39e",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "All 3 Round-1 factual defects from REV-M1D-DOM are verified fixed on HEAD 9e7a288: (1) docs/m1d_study_report.md line 41 now states 52 loaded input files matching outputs/m1d/summary_metrics.json provenance.input_files (52 entries); (2) docs/m1d_study_report.md line 102 NVDA max parity residual is now 614.52 bps (2025-03-26) matching outputs/m1d/m1d_contract_results.csv and line 109 now states 337.91-614.52 bps across NVDA, AMD, TSLA, PLTR, and MARA; (3) docs/m1d_study_report.md lines 103-107 Chain Strike Range (21-45 DTE) now matches data/raw/m1d/manifest.json and cached 21-45 DTE parquets (AMD 70-345, TSLA 110-630, COIN 160-520, PLTR 30-260, MARA 6.50-33 USD). Verified git diff b1589e2..HEAD -- docs/reports/ is empty and the PDF in b1589e2 never contained the 3 defects. Verified git diff ddcb7ad HEAD -- docs/m1d_spec.md is empty and .env, data/, outputs/ remain git-ignored and absent from git diff --name-only cf50ef48b04760f43295e08285f630b74902f206..HEAD."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/m1d_study_report.md; docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf; docs/m1d_spec.md; outputs/m1d/summary_metrics.json; outputs/m1d/m1d_contract_results.csv; data/raw/m1d/manifest.json"
+                      ],
+    "commands_executed":  [
+                              "git log --oneline -n 5; git show --stat 9e7a288; git diff b1589e2..HEAD -- docs/m1d_study_report.md; git diff b1589e2..HEAD -- docs/reports/; git diff --stat cf50ef4..HEAD -- docs/reports/; git diff --name-only cf50ef48b04760f43295e08285f630b74902f206..HEAD; git diff ddcb7ad HEAD -- docs/m1d_spec.md; git status --ignored -s"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-07T08:58:19Z",
+    "version":  1
+}

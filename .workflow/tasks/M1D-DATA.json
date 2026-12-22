@@ -1,0 +1,38 @@
+{
+    "task_id":  "M1D-DATA",
+    "parent_id":  "M1D-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "48bb9668-f7f8-4ba1-a9ce-94b1109e9b62",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Source and validate DoltHub options, Alpaca bars, and MSTR split for 6 added stocks; author docs/m1d_study_report.md and research PDF",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "docs/m1d_study_report.md",
+                           "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf"
+                       ],
+    "artifact_paths":  [
+                           "docs/m1d_study_report.md",
+                           "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Phase A+B complete: DoltHub+Alpaca M1D cache/manifest verified (0 basis flags); docs/m1d_study_report.md and 6-page PDF docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf authored"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Fetch/audit AMD, TSLA, COIN, PLTR, MSTR, MARA into data/raw/m1d/ without pricing errors first, then author report and PDF once outputs/m1d/ is generated",
+    "created_at":  "2026-12-06T18:42:06Z",
+    "updated_at":  "2026-12-07T08:22:09Z"
+}

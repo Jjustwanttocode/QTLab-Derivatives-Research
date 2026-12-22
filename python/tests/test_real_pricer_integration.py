@@ -129,3 +129,56 @@ def test_m1c_offline_pipeline_real_cli_matches_reference_bsm_and_m1b_spy(real_pr
     assert reg["status"] == "match" and reg["checks"][0]["max_abs_diff"] == 0.0
 
 
+
+# ---------------------------------------------------------------- M1D pipeline against the real binary
+def test_m1d_offline_pipeline_real_cli_stock_dividend_reference_bsm_and_regressions(real_pricer, tmp_path):
+    import datetime as dt
+
+    from qtlab_research import m1b_quotes_study as ms
+    from qtlab_research import m1c_stocks_study as st
+    from qtlab_research import m1d_extreme_vol_study as m1d
+    from qtlab_research import m1d_fixture as fx
+
+    names = ["MSTR", "MARA", "NVDA", "KO", "SPY"]
+    inputs = fx.load_offline_inputs(names)
+    wanted = (dt.date(2024, 3, 6), dt.date(2024, 8, 14), dt.date(2025, 6, 4))     # MSTR: pre / post 9-for-1 stock dividend / later
+    sched = [r for r in ms.weekly_schedule() if r["scheduled_date"] in wanted]
+    assert len(sched) == 3
+    bridge = PricerBridge(real_pricer)
+    runs = {t: m1d.run_ticker(inputs.tickers[t], inputs.treasury, bridge, "offline_fixture", sched) for t in names}
+    for t, run in runs.items():
+        assert len(run.results) == 6 and (run.log["status"] == "ok").all(), t
+        for r in run.results.itertuples(index=False):
+            for w in (20, 60):                      # S, K, T, r, q held fixed; only vol varies between the two prices
+                ref = ref_price(r.option_type, r.spot, r.strike, r.T_years, r.rate_r, r.div_yield_q, getattr(r, f"vol_{w}d"))
+                assert getattr(r, f"model_{w}d") == pytest.approx(ref["price"], abs=1e-9, rel=1e-12), (t, r.date, w)
+            expect_d = 1e4 * (abs(r.model_20d - r.mid) - abs(r.model_60d - r.mid)) / r.spot
+            assert r.D_bps == pytest.approx(expect_d, rel=1e-12, abs=1e-9)
+            assert r.benchmark_label == m1d.BENCHMARK_LABEL and r.model_20d != r.model_60d
+    # MSTR 9-for-1 stock dividend (= x10): raw spot is on the x10 basis before 2024-08-08, x1 after; basis checks verified
+    mstr = inputs.tickers["MSTR"]
+    assert list(mstr.splits["ratio"]) == [10.0]
+    adj = mstr.adj_bars.set_index("session_date")["close"]
+    res = runs["MSTR"].results
+    assert res.iloc[0]["spot"] / adj[dt.date.fromisoformat(res.iloc[0]["date"])] == pytest.approx(10.0, rel=1e-12)
+    assert res.iloc[-1]["spot"] / adj[dt.date.fromisoformat(res.iloc[-1]["date"])] == pytest.approx(1.0, rel=1e-12)
+    assert set(res["split_basis_status"]) <= {"verified_raw_basis", "verified_raw_basis_strike_only"}
+    # retained M1C tickers: the M1D pipeline equals the M1C pipeline exactly, also with the real binary
+    for t in ("NVDA", "KO"):
+        old = st.run_ticker(inputs.tickers[t], inputs.treasury, bridge, "offline_fixture", sched)
+        assert list(old.results["D_bps"]) == list(runs[t].results["D_bps"])
+    # SPY reference: unmodified M1B pipeline reproduced to 0.0 max difference
+    reg = st.spy_regression_check(inputs.tickers["SPY"], inputs.treasury, bridge, runs["SPY"].results, "offline_fixture", sched)
+    assert reg["status"] == "match" and reg["checks"][0]["max_abs_diff"] == 0.0
+    # M1C regression guard (original_9 + SPY) through the real CLI: identical -> match; drift -> RegressionError
+    out = m1d.run_study(inputs, bridge, "offline_fixture", ["NVDA", "KO", "SPY"], resamples=50, schedule=sched)
+    csv = tmp_path / "m1c_contract_results.csv"
+    out.results.to_csv(csv, index=False)
+    ok = m1d.run_study(inputs, bridge, "offline_fixture", ["NVDA", "KO", "SPY"], resamples=50, schedule=sched, m1c_results_csv=csv)
+    chk = ok.summary["regression"]["m1c_original_9_and_spy"]
+    assert chk["status"] == "match" and chk["max_abs_diff"] == 0.0
+    bad = out.results.copy()
+    bad.loc[bad.index[1], "model_60d"] += 1e-6
+    bad.to_csv(csv, index=False)
+    with pytest.raises(m1d.RegressionError, match="model_60d"):
+        m1d.run_study(inputs, bridge, "offline_fixture", ["NVDA", "KO", "SPY"], resamples=50, schedule=sched, m1c_results_csv=csv)

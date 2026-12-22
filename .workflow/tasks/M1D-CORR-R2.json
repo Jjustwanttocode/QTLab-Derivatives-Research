@@ -1,0 +1,39 @@
+{
+    "task_id":  "M1D-CORR-R2",
+    "parent_id":  "M1D-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "385335a5-296c-450a-afd0-874967180093",
+    "status":  "completed",
+    "correction_round":  2,
+    "title":  "M1D R2 fixes: write_charts None safety, split sort, report table fixes",
+    "inputs":  [
+                   "REV-M1D-IMPL",
+                   "REV-M1D-DOM"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/m1d_extreme_vol_study.py",
+                           "python/tests/test_m1d_extreme_vol_study.py",
+                           "docs/m1d_study_report.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Cherry-picked c646d2a as 9e7a288 on shared/M1D-extreme-volatility-quotes"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-07T08:37:51Z",
+    "updated_at":  "2026-12-07T08:44:56Z"
+}
