@@ -1,0 +1,66 @@
+{
+    "review_id":  "REV-RC2-DOM",
+    "task_id":  "RC2-REV-DOM",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "dc5925c4-eee5-4588-83f1-1bb8dfcf4991",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Domain and Methodology Integrity (PASS): Compared trading-research/RC2-m2b-ewma-volatility@7298b3f69ed68ef48639db9e2da34e52471c6a3e against base origin/main@5db560f9f285e0b5b1f87f69b2457cb932c85cf4 and original M2B source a51d3e8bfdf1b91285cd854a2a3bb3818a6a9ecb. docs/m2b_spec.md, python/qtlab_research/m2b_ewma_study.py, python/qtlab_research/m2b_fixture.py, python/qtlab_research/fixtures/m2b_offline_fixture.json, and docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf have zero diff from a51d3e8. python/tests/test_m2b_ewma_study.py differs from a51d3e8 only by 2 lines hardening QTLAB_REQUIRE_REAL_PRICER=1 with pytest.fail when bsm_pricer_cli is absent.",
+                     "Pre-Analysis Freeze and Statistical Protocol (PASS): Original 2026-12-22 pre-analysis freeze date preserved in docs/m2b_spec.md, PROP-M2B-SPEC, PROP-M2B-RESULT, and docs/m2b_study_report.md. Frozen [21, 45] DTE window (DTE_MIN=21, DTE_MAX=45, DTE_TARGET=30) matches DoltHub archive completeness and preserves 0.0 regression parity vs M1B/M1C/M1D. Finite-sample normalized zero-mean RiskMetrics EWMA formula (lambda=0.94 primary, {0.90, 0.97} horizon-matched sensitivity grid, bias-corrected demeaned 0.94, exact O(1) recursion restarting causally at contiguous NYSE span start a, 252 trading-day annualisation, Track 1 min_n=60, Track 2 min_n=120) and analytical Table 2.3 horizon metrics verified against code and math.",
+                     "Causal Cutoffs, MSTR Visibility, Boundary Calibration, and Framing (PASS): lambda_pre calibration strictly enforces dates[k+20] \u003c= 2023-12-31 (CALIB_CUTOFF_END=2023-12-31 slicing closes before 2024-01-01; 23 month-ends 2022-01..2023-11; max_target_end_date=2023-12-29), yielding SPY=0.88 (explicitly disclosed on lower boundary of Lambda in docs/m2b_study_report.md s3.1 \u0026 s7.4 and PROP-M2B-RESULT) and equities=0.97 (345 stock-months across 15 equities incl. MSTR). MSTR participates in Track 1B (47/48 months) and remains permanently visible as no_data (0/96 Track 2 weeks). Track 2 is explicitly framed as a European BSM benchmark for American-style equity/ETF options on EOD quotes of unknown timestamp (last_quote_time=\u0027unknown\u0027, quote_age_seconds=null, DoltHub quote_size_present=False on 2,084 equity legs vs True on 185 SPY legs) with zero fair-value, VRP, arbitrage, or tradability claims; H1 null (-0.153 bps, p2=0.9809), unadjusted S1-S4 diagnostics, exploratory=true section 6 labels, and ~7-8 bps (~9% relative) MAE magnitude caveat are preserved verbatim.",
+                     "Locked Report \u0026 Archived PDF Audit (PASS WITH RESIDUAL ARCHIVAL LIMITATION): docs/m2b_study_report.md preserves all locked numbers, dates, tables, and conclusions identically to a51d3e8, scrubbing only lines 432-442 to repo-relative paths and adding line 445 archival disclosure. docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf matches a51d3e8 raw git blob 9fb3709d2b42fae25c225cdcd40674ae8f0e6599 (662,322 bytes; SHA-256 02E44426A8F36E41D0429C17E07855B5C3FAA994859A09239544F04B0FC5AD8D; git binary:set attr/-text), parses cleanly 7/7 pages under pypdf strict=True (chars/page: 5487, 4768, 5131, 5951, 5856, 3909, 5999). Residual archival limitation (not a secret or private email): archived PDF p.7 retains the original a51d3e8 local reproduction-command text verbatim, as explicitly disclosed in docs/m2b_study_report.md:445.",
+                     "RC1 Preservation, Scope Honesty, and Workflow Governance (PASS): README.md, ROADMAP.md, and docs/release_replay_plan.md preserve all merged RC1 (M1/M1B-M1D + M2A + OE-11 + OE-10, PR #8 at 5db560f) sections/headings and 0 missing relative doc links (README 23/23, ROADMAP 35/35, m2b_study_report 6/6), accurately scope RC2 as adding M2B, and explicitly state OE-20..OE-60 and M2C are NOT included in RC2. PROP-RC2-RC6-AUTH accurately documents owner-scoped autonomous publication authorization for RC2-RC6 in this run while confirming AGENTS.md, .workflow/config.json, and GitHub branch protections are unchanged, internal reviewers are not GitHub approvals, and any SHA change requires fresh checks and independent reviewer confirmation. Ported M2B-* task records and REV-M2B-* review records match a51d3e8 byte-for-byte. Minor non-blocking notes: PROP-M2B-SPEC.json resolution_note contains a dropped Unicode symbol (\u0027with restored  label.\u0027), and docs/release_replay_plan.md lines 18-23/38 retain RC1-origin \u0027Not in RC1\u0027 prose for later stages (factually true for RC2 as well).",
+                     "Outgoing History \u0026 Hygiene Audit (PASS): Outgoing commits 4595723 and 7298b3f on top of 5db560f both use GitHub no-reply author/committer identity (Johann Ng Yan Han \u003c168192744+Jjustwanttocode@users.noreply.github.com\u003e). Diff scan of 5db560f..7298b3f excluding the archived PDF found zero secrets, restricted datasets, private emails, or local Windows user/OneDrive paths across docs, code, tests, fixtures, and .workflow/ records. .workflow/scripts/verify-setup.ps1 passed all checks (exit 0).",
+                     "Completion-Evidence Audit (PASS WITH VERIFICATION BOUNDARY NOTE): Independent read-only check of approved M2B summary_metrics.json and CSVs matches docs/m2b_study_report.md and PROP-M2B-RESULT identically: H1 combined_15 D_ewma094_60 mean_eq_wt_bps = -0.153059 bps, pooled = +0.012622 bps, 95% L=6 CI [-14.211766, +11.617844], p_two_sided = 0.980902, p_directional_lt_zero = 0.467553, W/L/T = 409/501/45, 14 stocks, 955 paired ticker-weeks, 92 calendar weeks; MSTR track2_status = no_data (47 Track 1 months); lambda_pre = {SPY: 0.88, equities: 0.97}; S3 D_ewma_097_60 = -7.246965 bps (p=0.035896); S1 contrast = -24.799141 bps (p=0.044596); all 4 regressions (track1a_spy, m1b_spy, m1c_original_9_and_spy, m1d_combined_15_and_spy) = match with max_abs_diff = 0.0. Independent local execution passed 61/61 in python/tests/test_m2b_ewma_study.py (QTLAB_REQUIRE_REAL_PRICER=1, 0 skips, 241.27s) and python -m qtlab_research.m2b_ewma_study --offline-fixture (exit 0, source=offline_fixture, T1A_SPY=match, M1B_SPY=match) against a sibling M2A-era bsm_pricer_cli.exe binary (without mutating repo-oe build/). Lead-recorded 5/5 CTest (5 CMake test targets verified in CMakeLists.txt) and full 342/342 pytest (342 tests collected in python/tests) including OE-10/OE-11 binary checks were not rebuilt/re-executed locally due to the read-only no-build constraint on repo-oe."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/release_replay_plan.md",
+                          "docs/m2b_spec.md",
+                          "docs/m2b_study_report.md",
+                          "docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                          "python/qtlab_research/m2b_ewma_study.py",
+                          "python/qtlab_research/m2b_fixture.py",
+                          "python/qtlab_research/fixtures/m2b_offline_fixture.json",
+                          "python/tests/test_m2b_ewma_study.py",
+                          "CMakeLists.txt",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".workflow/memory/proposals/PROP-RC2-RC6-AUTH.json",
+                          ".workflow/memory/proposals/PROP-M2B-SPEC.json",
+                          ".workflow/memory/proposals/PROP-M2B-RESULT.json",
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/memory/canonical/trading-research.json",
+                          ".workflow/tasks/RC2-001.json",
+                          ".workflow/tasks/RC2-RES.json",
+                          ".workflow/tasks/RC2-BLD.json",
+                          ".workflow/tasks/M2B-001.json",
+                          ".workflow/memory/reviews/REV-M2B-DOM.json",
+                          ".workflow/memory/reviews/REV-M2B-DOM-R2.json"
+                      ],
+    "commands_executed":  [
+                              "git log --format=%H|%an|%ae|%cn|%ce|%s 5db560f..7298b3f",
+                              "git diff --stat 5db560f..7298b3f",
+                              "git diff 5db560f..7298b3f -- README.md ROADMAP.md docs/release_replay_plan.md AGENTS.md .workflow/config.json .github/ .gitattributes CMakeLists.txt cpp/",
+                              "git diff a51d3e8..7298b3f -- docs/m2b_spec.md docs/m2b_study_report.md docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf python/qtlab_research/m2b_ewma_study.py python/qtlab_research/m2b_fixture.py python/qtlab_research/fixtures/m2b_offline_fixture.json python/tests/test_m2b_ewma_study.py .workflow/memory/reviews/REV-M2B-*.json .workflow/tasks/M2B-*.json",
+                              "git diff 5db560f..7298b3f excluding PDF regex scan for local user paths, OneDrive, emails, and secrets",
+                              "git ls-tree 7298b3f/a51d3e8, git check-attr, Get-FileHash SHA256, and pypdf.PdfReader(..., strict=True) 7/7 page parse on docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1",
+                              "python -c read-only cross-check of approved M2B summary_metrics.json and CSVs, markdown link check, and Table 2.3 EWMA analytical check",
+                              "pytest python/tests --collect-only -q -p no:cacheprovider (342 collected)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 pytest python/tests/test_m2b_ewma_study.py -v -p no:cacheprovider (61 passed, 0 skipped, 241.27s, using sibling bsm_pricer_cli.exe)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 python -m qtlab_research.m2b_ewma_study --offline-fixture --output-dir \u003ctemp_dir\u003e (exit 0, T1A_SPY=match, M1B_SPY=match)"
+                          ],
+    "assumptions":  [
+                        "Independent initial review REV-RC2-DOM written strictly before reading any sibling RC2 review (REV-RC2-IMPL.json or RC2-REV-IMPL.json)",
+                        "Verification of test_m2b_ewma_study.py (61/61) and --offline-fixture used a sibling M2A-era bsm_pricer_cli.exe binary to keep repo-oe/build/ unwritten; 5/5 CTest and full 342/342 pytest (including OE-10/OE-11) rely on Lead RC2-BLD evidence plus CMakeLists.txt and pytest --collect-only audit",
+                        "Approved cached M2B summary_metrics.json and CSVs were inspected read-only without re-running the 6-minute DoltHub/Alpaca cached pipeline"
+                    ],
+    "timestamp":  "2026-12-27T18:28:59Z",
+    "version":  1
+}

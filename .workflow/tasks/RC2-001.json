@@ -6,7 +6,7 @@
     "is_dynamic":  false,
     "helper_class":  "lead",
     "run_id":  "",
-    "status":  "running",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "RC2: M2B causal EWMA volatility study release",
     "inputs":  [
@@ -43,5 +43,5 @@
                  ],
     "next_action":  "",
     "created_at":  "2026-12-27T17:49:36Z",
-    "updated_at":  "2026-12-27T17:49:38Z"
+    "updated_at":  "2026-12-27T18:32:27Z"
 }

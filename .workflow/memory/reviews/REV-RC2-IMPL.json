@@ -1,0 +1,54 @@
+{
+    "review_id":  "REV-RC2-IMPL",
+    "task_id":  "RC2-REV-IMPL",
+    "workstream":  "trading-research",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "921f6d87-d0b5-4b0b-a6d3-ebc7c3cfdeb5",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Scope and M2B delta verified: git diff 5db560f..7298b3f -- \u0027:!.workflow\u0027 modifies/adds only the 10 RC2-BLD-owned files (zero edits to cpp/, CMakeLists.txt, .gitattributes, pyproject.toml, or M1/M2A/OE-10/OE-11 code). Diff vs a51d3e8 on the 7 M2B files touches only docs/m2b_study_report.md (path scrub + frozen-PDF note) and python/tests/test_m2b_ewma_study.py (+2 lines pytest.fail guard); README.md, ROADMAP.md, and docs/release_replay_plan.md reconcile merged RC1 (5db560f) and active RC2 cleanly.",
+                     "Math, causality, and memoization verified: independent 60-digit Decimal checks match ewma_variance_zero_mean and ewma_variance_demeaned across N=1..1200 and +10.0 shift stress; contiguous_span_start restarts causally after missing NYSE sessions without reading multi-day returns; calibrate_lambda_pre enforces dates[k+20]\u003c=2023-12-31 (23 months 2022-01..2023-11, max_target_end_date=2023-12-29) and slices \u003c=2023-12-31 before validate_series; MemoizingPricerBridge keys on all 7 inputs and st.spy_regression_check uses the uncached inner bridge.",
+                     "Clean build and full test suite verified: Ninja Multi-Config Release build compiled 17/17 targets with 0 warnings (MSVC 19.52.37029.0); 4/4 fast CTest suites passed (test_bsm, test_american, test_iv, test_cli_m2a); 342/342 pytest tests passed with 0 skipped and 0 failed under QTLAB_REQUIRE_REAL_PRICER=1 (61/61 test_m2b_ewma_study.py, 96/96 bridge/batch/OE-11, 17/17 real integration, 168/168 M1/M2A unit suites).",
+                     "Fail-on-missing-pricer and offline CLI verified: test_real_cpp_pricer_memoization_bit_identical failed (exit 1 via PricerError, not skipped) under QTLAB_REQUIRE_REAL_PRICER=1 with both unset QTLAB_PRICER_BIN and missing path; offline CLI produced exit 0, 18 files, T1A_SPY=match, M1B_SPY=match, finite JSON (allow_nan=False).",
+                     "History, PDF, and hygiene verified: commits 4595723 and 7298b3f use GitHub no-reply author/committer identity; PDF blob SHA 9fb3709d2b42fae25c225cdcd40674ae8f0e6599 matches a51d3e8 and checks out under core.autocrlf=true at 662322 bytes (SHA-256 02E44426A8F36E41D0429C17E07855B5C3FAA994859A09239544F04B0FC5AD8D, 7 pypdf pages); zero C:/Users, OneDrive, or private email strings in any non-PDF modified/added or committed .workflow files; verify-setup.ps1 passed all checks; git diff --check exited 0.",
+                     "Non-blocking notes: (1) ewma_vol_bundle(..., min_n=1) raises ValueError when n==1 because ewma_variance_demeaned requires n\u003e=2 (unreachable in Track 1 min_n=60 and Track 2 min_n=120); (2) docs/release_replay_plan.md lines 18-23 and 36 retain \u0027Not in RC1\u0027 carryover phrasing in Stage 3-8 rows while lines 4-6 and 17 clearly record RC1 merged at 5db560f and RC2 active; (3) cached data/raw empirical run and CTest test_oe10_diagnostics stress sweep were not re-executed in this review pass."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/release_replay_plan.md",
+                          "docs/m2b_spec.md",
+                          "docs/m2b_study_report.md",
+                          "docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                          "python/qtlab_research/fixtures/m2b_offline_fixture.json",
+                          "python/qtlab_research/m2b_ewma_study.py",
+                          "python/qtlab_research/m2b_fixture.py",
+                          "python/tests/test_m2b_ewma_study.py",
+                          ".workflow/tasks/RC2-BLD.json",
+                          ".workflow/scripts/verify-setup.ps1",
+                          ".gitattributes"
+                      ],
+    "commands_executed":  [
+                              "git diff --name-only 5db560f..7298b3f -- \u0027:!.workflow\u0027 and git diff --stat a51d3e8..7298b3f on M2B files",
+                              "git log --format=fuller 5db560f..7298b3f and git diff --check 5db560f..7298b3f -- \u0027:!.workflow\u0027 \u0027:!*.pdf\u0027",
+                              "git clone -c core.autocrlf=true --branch trading-research/RC2-m2b-ewma-volatility --single-branch . \u003ctemp\u003e/rc2_rev_clone (verified PDF 662322 B, SHA-256, 7 pypdf pages)",
+                              "Select-String path/email scan across all 9 non-PDF modified/added files and committed .workflow files in 5db560f..7298b3f",
+                              "VsDevCmd.bat -arch=x64 -host_arch=x64 + cmake -S . -B \u003ctemp\u003e/rc2_rev_impl -G \u0027Ninja Multi-Config\u0027 + cmake --build \u003ctemp\u003e/rc2_rev_impl --config Release",
+                              "ctest --test-dir \u003ctemp\u003e/rc2_rev_impl -C Release -E test_oe10_diagnostics --output-on-failure",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 pytest python/tests/test_m2b_ewma_study.py -k test_real_cpp_pricer_memoization_bit_identical -v (unset QTLAB_PRICER_BIN and missing path)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003ctemp\u003e/rc2_rev_impl/Release/bsm_pricer_cli.exe pytest python/tests/test_m2b_ewma_study.py -ra -v",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003ctemp\u003e/rc2_rev_impl/Release/bsm_pricer_cli.exe pytest remaining 10 modules in python/tests/ (342/342 total)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003ctemp\u003e/rc2_rev_impl/Release/bsm_pricer_cli.exe python -m qtlab_research.m2b_ewma_study --offline-fixture --output-dir \u003ctemp\u003e/rc2_rev_offline",
+                              "Independent 60-digit Decimal reference and adversarial boundary checks against python/qtlab_research/m2b_ewma_study.py",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1"
+                          ],
+    "assumptions":  [
+                        "Full cached data/raw empirical run and CTest test_oe10_diagnostics (unchanged cpp/ vs 5db560f) were not re-executed in this pass; functional correctness and real-binary parity were independently verified via clean Release build, 4/4 functional CTest suites, all 342/342 pytest tests under QTLAB_REQUIRE_REAL_PRICER=1, and full --offline-fixture CLI execution."
+                    ],
+    "timestamp":  "2026-12-27T18:31:33Z",
+    "version":  1
+}
