@@ -231,6 +231,8 @@ def request_kind(req: Dict[str, Any]) -> str:
         if mode != "iv":
             raise ValueError("diagnostics is only allowed for IV requests")
     if mode == "iv":
+        if exercise not in ("european", "american"):
+            raise PricerError(f"unknown request exercise {exercise!r}")
         return "iv"
     if mode != "price":
         raise PricerError(f"unknown request mode {mode!r}")
@@ -324,9 +326,9 @@ def validate_batch_success(kind: str, req: Dict[str, Any], obj: Dict[str, Any]) 
         if abs((price - bsm) - eep) > tol:
             raise PricerError(f"batch line {line}: inconsistent premium: price {price!r} - bsm_european_price {bsm!r} "
                               f"!= early_exercise_premium {eep!r} (tol {tol:.3g})")
-        if price < bsm - tol:
+        if price < bsm:        # strict (zero tolerance, m2a_spec 1.9 I2): a tolerance here would mask arbitrage
             raise PricerError(f"batch line {line}: American price {price!r} < bsm_european_price {bsm!r}")
-        if price < intr - tol:
+        if price < intr:       # strict: the CLI floors the price at the intrinsic value bitwise
             raise PricerError(f"batch line {line}: American price {price!r} < intrinsic {intr!r}")
         s_in, k_in = inputs.get("spot"), inputs.get("strike")
         if _is_number(s_in) and _is_number(k_in) and inputs.get("type") in ("call", "put"):

@@ -692,3 +692,37 @@ def test_not_applicable_requires_a_non_ok_legacy_reason_and_vice_versa(diag_repl
     ok_reply["diagnostics"] = sub["diagnostics"]                      # not_applicable on an OK legacy reply
     with pytest.raises(pb.PricerError, match="inconsistent with the legacy reason_code"):
         pb.parse_batch_line(3, ok_req, json.dumps(ok_reply))
+
+def test_zero_tolerance_below_bsm_and_below_intrinsic_rejected():
+    """OE-11-CORR-R1: a ``-tol`` slack used to mask violations in [bound - tol, bound); the bounds are now strict."""
+    amer = pb.american_price_request("put", 100, 100, 1, 0.05, 0, 0.2, steps=500)
+    good = _resp(amer)
+    tol = pb.premium_tolerance(good["price"], good["bsm_european_price"], good["early_exercise_premium"],
+                               good["intrinsic"])
+    # price below the European value by 0.5*tol; premium forced to 0 so only the bsm bound can fire
+    below_bsm = dict(good, price=good["bsm_european_price"] - 0.5 * tol, early_exercise_premium=0.0)
+    with pytest.raises(pb.PricerError, match="< bsm_european_price"):
+        _parse(amer, below_bsm)
+    # exactly at the European value (zero premium) is still fine
+    at_bsm = dict(good, price=good["bsm_european_price"], early_exercise_premium=0.0, intrinsic=0.0)
+    assert _parse(amer, at_bsm)[0]["early_exercise_premium"] == 0.0
+
+    deep = pb.american_price_request("put", 80, 100, 1, 0.05, 0, 0.2, steps=500)
+    g2 = _resp(deep)
+    tol2 = pb.premium_tolerance(g2["price"], g2["bsm_european_price"], g2["early_exercise_premium"], g2["intrinsic"])
+    price = g2["intrinsic"] - 0.5 * tol2                          # premium kept self-consistent: price - bsm
+    below_intr = dict(g2, price=price, early_exercise_premium=price - g2["bsm_european_price"])
+    assert below_intr["early_exercise_premium"] > 0 and price >= g2["bsm_european_price"]
+    with pytest.raises(pb.PricerError, match="< intrinsic"):
+        _parse(deep, below_intr)
+    at_intr = dict(g2, price=g2["intrinsic"], early_exercise_premium=g2["intrinsic"] - g2["bsm_european_price"])
+    assert _parse(deep, at_intr)[0]["price"] == g2["intrinsic"]
+
+
+def test_request_kind_validates_exercise_for_iv_requests_too():
+    for exercise in ("european", "american"):
+        assert pb.request_kind({"mode": "iv", "exercise": exercise}) == "iv"
+    assert pb.request_kind({"mode": "iv"}) == "iv"                  # default exercise is european
+    for bad in ("asian", "", None, 1):
+        with pytest.raises(pb.PricerError, match="unknown request exercise"):
+            pb.request_kind({"mode": "iv", "exercise": bad})
