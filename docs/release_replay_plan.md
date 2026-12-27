@@ -1,8 +1,9 @@
 # QTLab Release Replay Plan (`RC1` & Subsequent Releases)
 
 - **Date:** 2026-12-28
-- **Target first release candidate (`RC1`):** `shared/RC1-001-m2a-oe11-oe10` (`M1/M1B-M1D + M2A + OE-11 + OE-10` on `main` @ `7c39619`); clean publication branch `shared/RC1-PUB-m2a-oe11-oe10` (replayed from reviewed `d39849a` with GitHub no-reply author & committer identity and root `.gitattributes` marking `*.pdf binary`).
-- **Publication state:** Local release-candidate preparation only. No branch is pushed, no PR is opened, and no merge to `main` occurs without explicit user approval per PR revision.
+- **Merged `RC1`:** `shared/RC1-PUB-m2a-oe11-oe10` (`M1/M1B-M1D + M2A + OE-11 + OE-10` + root `.gitattributes` `*.pdf binary`) **MERGED** via squash into `main` at **`5db560f`** (PR #8).
+- **Active release candidate (`RC2`):** `trading-research/RC2-m2b-ewma-volatility` (`M2B` causal EWMA volatility study replayed from `7c39619..a51d3e8` onto `main` @ `5db560f`).
+- **Publication state:** `RC1` merged on `main` (`5db560f`, PR #8); `RC2` in release-candidate verification prior to PR/CI/merge. Subsequent stages (`OE-20..OE-60`) remain local-only until their candidate branches are prepared and reviewed.
 
 ---
 
@@ -12,8 +13,8 @@ The local rehearsal branch `shared/OE-00-local-integration` (final rehearsal hea
 
 | Release Stage | Scope | Source Commits / Replay Order | Dependency & Publication Notes |
 | :-- | :-- | :-- | :-- |
-| **1. First Candidate (`RC1`)** | `M2A + OE-11 + OE-10` | `c08d53c` (full M2A from `main@7c39619`) → `e70e68f` → `3f8b467` → `cbea38a` → `ea65f1e` (+ focused RC1 docs commit & root `.gitattributes`) | Included in `RC1`. Replays `OE-11` open-pipe / bridge hardening + `OE-10` opt-in `oe10.v1` IV diagnostics cleanly onto `c08d53c` without `M2B` or `OE-20..OE-60`. Clean publication branch `shared/RC1-PUB-m2a-oe11-oe10` replays reviewed `d39849a` with GitHub no-reply author & committer identity and root `.gitattributes` (`*.pdf binary`). |
-| **2. `M2B`** | Causal EWMA volatility study | `a51d3e8` (full M2B from `main`) | **Not in RC1.** Reconcile onto post-RC1 `main` and update `README.md` / `ROADMAP.md` cleanly. |
+| **1. First Candidate (`RC1`)** | `M2A + OE-11 + OE-10` | `c08d53c` (full M2A from `main@7c39619`) → `e70e68f` → `3f8b467` → `cbea38a` → `ea65f1e` (+ focused RC1 docs commit & root `.gitattributes`) | **MERGED on `main` (`5db560f`, PR #8).** Clean publication branch `shared/RC1-PUB-m2a-oe11-oe10` replayed reviewed `d39849a` with GitHub no-reply author & committer identity and root `.gitattributes` (`*.pdf binary`). |
+| **2. `M2B` (`RC2`)** | Causal EWMA volatility study | `a51d3e8` (full M2B from `main@7c39619`, ported onto `main@5db560f`) | **Active release candidate (`trading-research/RC2-m2b-ewma-volatility`).** Reconciles `README.md`, `ROADMAP.md`, and `docs/release_replay_plan.md` cleanly on top of merged `RC1` (`5db560f`), scrubs local paths in `docs/m2b_study_report.md`, and enforces `pytest.fail` under `QTLAB_REQUIRE_REAL_PRICER=1`. |
 | **3. FD, Dividends & MC (`OE-20` + `OE-50` + `OE-51`)** | Independent FD reference, discrete cash-dividend FD solver, European/Asian MC engine | `ef5d813` → `93de077` → `51f652c` → `088c54d` → `40cee45` | **Not in RC1. Ordering warning:** `088c54d` (`OE-20-CORR-R1`) edits a `CMakeLists.txt` target list that already includes `OE-50` (`93de077`) and `OE-51` (`51f652c`). Direct application immediately after `ef5d813` failed; either group these dependent changes in the exact order shown above or deliberately port `088c54d` to the earlier `CMakeLists.txt` base and retest. **`.gitattributes` note:** Stage 3 (`OE-20`) **appends** `tests/fixtures/oe20/** -text` to the existing root `.gitattributes` introduced in `RC1-PUB` (preserving `*.pdf binary`). |
 | **4. Exercise Study (`OE-21`)** | Matched 2×2 `{Euro, Amer} × {RV60, EWMA(0.97)}` exploratory reanalysis | `9029b6b` → `3d24f20` | **Not in RC1. Pre-publication hygiene:** scrub developer-local cache fallback paths in `python/tests/test_oe21_matched_study.py` before publication. |
 | **5. Chain Eligibility (`OE-30`)** | 11-stage option-chain eligibility census & held-out strike feasibility | `3f9f715` | **Not in RC1. Pre-publication hygiene:** scrub developer-local cache fallback path in `python/tests/test_oe30_chain_report.py` before publication. |

@@ -4,15 +4,17 @@ Derivatives pricing & trading research: a C++17 Black-Scholes-Merton / American 
 identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatility & pricing-gap study suite
 (`trading-research`), joined by subprocess/NDJSON bridges. See [ROADMAP.md](ROADMAP.md), the
 [M1 spec](docs/m1_spec.md) / [math reference](docs/m1_math_reference.md), the [M2A study report](docs/m2a_study_report.md)
-([PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)), and the
+([PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)), the [M2B study report](docs/m2b_study_report.md)
+([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)), and the
 [release replay plan](docs/release_replay_plan.md).
 
-> **Release Candidate 1 (`RC1`) scope:** This branch packages **`M1/M1B–M1D + M2A + OE-11 + OE-10`** cleanly on top of
-> `main` (`7c39619`). **`M2B` (EWMA volatility) and `OE-20..OE-60` (FD benchmark, exercise 2×2, chain eligibility, smile
-> fitting, portfolio risk, discrete dividends, Monte Carlo, offline demo) are NOT included in RC1** and remain subsequent
-> releases (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+> **Release Candidate 2 (`RC2`) scope:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`) is **merged on `main`**
+> (`5db560f`, PR #8). `RC2` adds **`M2B`** (causal EWMA historical volatility forecasting & option-benchmark study,
+> Track 1 + Track 2). **`OE-20..OE-60` (FD benchmark, exercise 2×2, chain eligibility, smile fitting, portfolio risk,
+> discrete dividends, Monte Carlo, offline demo) are NOT included in RC2** and remain subsequent releases (see
+> [docs/release_replay_plan.md](docs/release_replay_plan.md)).
 
-## Milestone 1 & RC1 (`M2A + OE-11 + OE-10`) features
+## Milestone 1, RC1 (`M2A + OE-11 + OE-10`) & RC2 (`M2B`) features
 
 | Area | What it does |
 | :-- | :-- |
@@ -25,6 +27,7 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `qtlab_research.pricer_bridge` | Subprocess wrappers for `bsm_pricer_cli`: `PricerBridge` (legacy single-call), `BatchPricerBridge` (whole-batch NDJSON `--batch-stdin`), and opt-in `PersistentPricerBridge` (`OE-11`: long-lived open-pipe `--batch-stdin`, ~63× faster than process-per-call). Enforces strict JSON parsing, 1:1 `line`/`id` ordering, true-integer `steps`, style-mismatch rejection, zero-tolerance American lower bounds (`price >= bsm`, `price >= intrinsic`), and opt-in `oe10.v1` `diagnostics` passthrough ([docs/oe11_batch_benchmark.md](docs/oe11_batch_benchmark.md)). |
 | `implied_vol_diagnostics` (`OE-10`) | Opt-in `oe10.v1` IV identifiability diagnostics in C++ (`cpp/src/iv_diagnostics.cpp`), CLI (`--iv-diagnostics` with `--mode iv`), NDJSON (`"diagnostics": true`), and Python bridges. Flags flat exercise-region / multi-root American IV artifacts (e.g., named `K=108` put) as `unidentified` (`0 / 1,416` stress false accepts vs `23` for naive vega gate B0) while keeping legacy M1/M2A default output byte-identical ([docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md)). |
 | `qtlab_research.m2a_vrp_study` (M2A) | **American CRR early-exercise premium, implied volatility, and IV - RV60 spread (VRP proxy)** on the cached M1B–M1D legs (15 equities + SPY reference, zero network calls): mandatory M1A/M1B/M1C/M1D/legacy-CLI regression guards (`max_abs_diff = 0.0`), CRR odd/even smoothed control-variate American pricing (`N = 500`, convergence `N in {100,200,500,1000}`), European & American Brent IV with full 12-code exclusion audit, fixed dividend-class & ex-dividend splits, joint calendar-week moving-block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), and Holm-Bonferroni (`m = 3`) H1–H3 tests ([docs/m2a_study_report.md](docs/m2a_study_report.md), [PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)). |
+| `qtlab_research.m2b_ewma_study` (M2B) | **Causal EWMA historical volatility vs. rolling `20d`/`60d` baselines** (Track 1 `2022–2025` realised-vol forecasting on `SPY` + `combined_15`, incl. `MSTR`; Track 2 `96`-week `[21, 45]` DTE European BSM benchmark for American-style equity/ETF options via unchanged `bsm_pricer_cli.exe`): finite-sample normalized zero-mean RiskMetrics `lambda=0.94` primary, `{0.90, 0.97}` sensitivity grid, demeaned `0.94`, strictly pre-2024 `lambda_pre`, `S1–S4` diagnostics, and mandatory Track 1A/M1B/M1C/M1D regression guards (`max_abs_diff = 0.0`; [docs/m2b_spec.md](docs/m2b_spec.md), [docs/m2b_study_report.md](docs/m2b_study_report.md), [PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -33,10 +36,10 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, 5 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics)
 cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, m1d_extreme_vol_study, m1d_data, m1d_fixture, m2a_vrp_study, m2a_fixture, fixtures/
-python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, M1B–M1D, M2A batch/study, OE-11 persistent open-pipe & OE-10 diagnostics, real-binary integration)
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, m1d_extreme_vol_study, m1d_data, m1d_fixture, m2a_vrp_study, m2a_fixture, m2b_ewma_study, m2b_fixture, fixtures/
+python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, M1B–M1D, M2A batch/study, M2B EWMA study, OE-11 persistent open-pipe & OE-10 diagnostics, real-binary integration)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
-docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md, m1b/m1c/m1d specs & reports, m2a_spec.md, m2a_study_report.md, oe11_batch_benchmark.md, oe10_spec.md, oe10_iv_quality_note.md, release_replay_plan.md, reports/*.pdf
+docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md, m1b/m1c/m1d specs & reports, m2a_spec.md, m2a_study_report.md, m2b_spec.md, m2b_study_report.md, oe11_batch_benchmark.md, oe10_spec.md, oe10_iv_quality_note.md, release_replay_plan.md, reports/*.pdf
 data/raw/                 cached Alpaca bars & option archives (git-ignored)
 outputs/                  generated tables/charts (never commit)
 .workflow/, .agents/      multi-agent workflow state and rules (see AGENTS.md)
@@ -257,14 +260,58 @@ $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
 .\.venv\Scripts\python.exe -m pytest python\tests\test_oe11_persistent_batch.py python\tests\test_m2a_batch_bridge.py python\tests\test_real_pricer_integration.py -v
 ```
 
+### 9. Reproduce M2B (causal EWMA volatility vs. 20d/60d baselines; Track 1 + Track 2, `RC2`)
+
+Frozen pre-analysis specification: [docs/m2b_spec.md](docs/m2b_spec.md). Reuses cached M1A/M1B/M1C/M1D inputs under
+`data\raw\` and the unchanged C++17 `bsm_pricer_cli.exe` engine (`$0` incremental data budget):
+
+- **Track 1 (realised-volatility forecasting, `2022-01..2025-12`):** Panel 1A (`SPY`, `48` month-ends) and Panel 1B
+  (`combined_15` single-name equities including `MSTR`, excluding `SPY`; `2025-12` deterministically excluded by cache end,
+  yielding `47` eligible month-ends `2022-01..2025-11` on full cache). Finite-sample normalized zero-mean RiskMetrics EWMA
+  (`lambda = 0.94` primary; `0.90`/`0.97` horizon-matched sensitivity grid; demeaned `0.94`; causally calibrated `lambda_pre`
+  over strictly pre-2024 target windows `dates[k+20] <= 2023-12-31`, i.e. `2022-01..2023-11`). Circular month-block bootstrap
+  (`L_month = 3`, sensitivity `{1,2,3,6}`, `B = 10,000`, `seed = 20260301`).
+- **Track 2 (EOD option-quote European BSM benchmark, `96` weekly dates, `[21, 45]` DTE):** Exact M1D contract selection,
+  quote filters, Treasury lag, and split/stock-dividend basis verification across all `7` `VOL_KEYS` with exact price
+  memoization (`MSTR` remains visible as `no_data`). Primary `H1`: equal-stock-weighted `D_ewma094_60 < 0` on `combined_15`
+  (`L = 6`, sensitivity `{2,4,6,8,12}`). Secondary diagnostics `S1` (`cooldown` `vol_20d < vol_60d` vs. `rising_or_flat`),
+  `S2` (four fixed `vol_120d` buckets), `S3` (`lambda` horizon-vs-shape and demeaned checks), and `S4` (leave-one-stock-out).
+- **Regression guards:** Aborts with `RegressionError` on drift vs. Track 1A `SPY` (`volatility_study.compute_study` `0.0`,
+  `--m1a-results` `<= 1e-12`), M1B `SPY` (`0.0` in-process, `--m1b-results` `<= 1e-12`), M1C `original_9 + SPY`
+  (`--m1c-results` `<= 1e-12`), or M1D `combined_15 + SPY` (`--m1d-results` `0.0` round-trip).
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+$env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"
+# Synthetic offline fixture (labelled source=offline_fixture, writes outputs\m2b_offline\)
+.\.venv\Scripts\python.exe -m qtlab_research.m2b_ewma_study --offline-fixture --output-dir .\outputs\m2b_offline
+# Full cached study (Stage 2B empirical run; writes outputs\m2b\)
+.\.venv\Scripts\python.exe -m qtlab_research.m2b_ewma_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m2b
+# M2B tests (real C++ CLI enforced)
+.\.venv\Scripts\python.exe -m pytest python\tests\test_m2b_ewma_study.py -v
+```
+
+Outputs (`outputs\m2b\` / `outputs\m2b_offline\`): 13 CSV tables (`m2b_track1_spy_forecasts.csv`,
+`m2b_track1_equities_forecasts.csv`, `m2b_track1_summary.csv`, `m2b_track1_lambda_calibration.csv`,
+`m2b_contract_results.csv`, `m2b_schedule_log.csv`, `m2b_coverage_table.csv`, `m2b_ticker_summary.csv`,
+`m2b_cohort_summary.csv`, `m2b_regime_cooldown_summary.csv`, `m2b_bucket_summary.csv`,
+`m2b_lambda_grid_summary.csv`, `m2b_leave_one_out.csv`), `summary_metrics.json` (strictly finite JSON), and 4 PNG charts
+(`m2b_track1_vol_comparison.png`, `m2b_track2_primary_and_cooldown.png`, `m2b_track2_buckets_and_lambda.png`,
+`m2b_leave_one_out.png`). Negative scores favor the first estimator. Empirical findings are documented in
+[docs/m2b_study_report.md](docs/m2b_study_report.md)
+([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)): primary `H1` `EWMA(0.94)` vs. `60d` on
+`combined_15` = `-0.15 bps` (95% CI `[-14.21, +11.62]`, `p = 0.981` null); unadjusted secondary `S3` `EWMA(0.97)` vs.
+`60d` = `-7.25 bps` (95% CI `[-14.57, -0.96]`, `p = 0.036`); all 4 regression guards (`Track 1A SPY`, `M1B SPY`,
+`M1C original_9 + SPY`, `M1D combined_15 + SPY`) match with `0.0` max abs diff.
+
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be
   reported as SPY results.
 - Demo option prices are *theoretical scenario values* from historical volatility, not market quotes or implied vols.
-- BSM assumes constant volatility/rates and lognormal dynamics; `RC1` includes `M1/M1B–M1D + M2A + OE-11 + OE-10`
-  (continuous-`q` CRR American tree, single-strike Brent IV, persistent open-pipe batch bridge, and opt-in `oe10.v1` IV
-  identifiability diagnostics). **`M2B` (EWMA volatility), `OE-20..OE-60` (independent FD reference, exercise 2×2, chain
-  eligibility, single-expiry smiles, portfolio risk, discrete cash dividends, European/Asian Monte Carlo, offline demo),
-  and `M2C` (SPY post-shock reversal) are NOT included in RC1** and remain subsequent releases (see
+- BSM assumes constant volatility/rates and lognormal dynamics; `main` + `RC2` covers `M1/M1B–M1D + M2A + OE-11 + OE-10`
+  (merged on `main` via PR #8) plus `M2B` (causal EWMA volatility study). **`OE-20..OE-60` (independent FD reference,
+  exercise 2×2, chain eligibility, single-expiry smiles, portfolio risk, discrete cash dividends, European/Asian Monte
+  Carlo, offline demo) and `M2C` (SPY post-shock reversal) are NOT included in RC2** and remain subsequent releases (see
   [docs/release_replay_plan.md](docs/release_replay_plan.md)).
