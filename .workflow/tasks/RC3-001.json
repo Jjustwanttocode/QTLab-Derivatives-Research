@@ -1,0 +1,49 @@
+{
+    "task_id":  "RC3-001",
+    "parent_id":  "",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC3: OE-20, OE-50, and OE-51 pricing solvers release",
+    "inputs":  [
+                   "origin/main:06dbcd4",
+                   "ef5d813",
+                   "93de077",
+                   "51f652c",
+                   "088c54d",
+                   "40cee45"
+               ],
+    "file_ownership":  [
+                           ".gitattributes",
+                           "CMakeLists.txt",
+                           "README.md",
+                           "ROADMAP.md",
+                           "cpp/",
+                           "docs/",
+                           "python/",
+                           "tests/fixtures/oe20/",
+                           ".workflow/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-27T18:42:27Z",
+    "updated_at":  "2026-12-27T19:26:04Z"
+}

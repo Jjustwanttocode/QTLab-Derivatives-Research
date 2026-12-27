@@ -1,1 +1,3 @@
 *.pdf binary
+# Preserve exact LF bytes on pinned upstream fixtures verified by SHA-256
+tests/fixtures/oe20/** -text

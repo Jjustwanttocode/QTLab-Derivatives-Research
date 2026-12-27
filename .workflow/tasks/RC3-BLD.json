@@ -1,0 +1,68 @@
+{
+    "task_id":  "RC3-BLD",
+    "parent_id":  "RC3-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC3 Builder: port OE-20/50/51 solvers, fix OE-51 CLI/uniform01, reconcile docs",
+    "inputs":  [
+                   "origin/main:06dbcd4",
+                   "ef5d813",
+                   "93de077",
+                   "51f652c",
+                   "088c54d",
+                   "40cee45"
+               ],
+    "file_ownership":  [
+                           ".gitattributes",
+                           "CMakeLists.txt",
+                           "README.md",
+                           "ROADMAP.md",
+                           "cpp/include/qtlab/fd_reference.hpp",
+                           "cpp/src/fd_reference.cpp",
+                           "cpp/tests/test_oe20_benchmark.cpp",
+                           "cpp/include/qtlab/discrete_div_fd.hpp",
+                           "cpp/src/discrete_div_fd.cpp",
+                           "cpp/tests/test_oe50_discrete_div.cpp",
+                           "cpp/include/qtlab/mc.hpp",
+                           "cpp/src/mc.cpp",
+                           "cpp/src/oe51_mc_cli.cpp",
+                           "cpp/tests/test_oe51_mc.cpp",
+                           "docs/oe20_spec.md",
+                           "docs/oe20_benchmark_report.md",
+                           "docs/oe50_spec.md",
+                           "docs/oe50_note.md",
+                           "docs/oe51_spec.md",
+                           "docs/oe51_note.md",
+                           "docs/release_replay_plan.md",
+                           "python/qtlab_research/oe20_benchmark.py",
+                           "python/tests/test_oe20_benchmark.py",
+                           "python/qtlab_research/oe50_discrete_div.py",
+                           "python/tests/test_oe50_discrete_div.py",
+                           "python/qtlab_research/oe51_mc_study.py",
+                           "python/tests/test_oe51_mc.py",
+                           "tests/fixtures/oe20/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-27T18:42:28Z",
+    "updated_at":  "2026-12-27T18:50:59Z"
+}

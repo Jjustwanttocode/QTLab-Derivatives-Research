@@ -1,0 +1,40 @@
+{
+    "task_id":  "RC3-RES",
+    "parent_id":  "RC3-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC3 Researcher: propose clean OE-20/OE-50/OE-51 canonical memory",
+    "inputs":  [
+                   "ef5d813",
+                   "93de077",
+                   "51f652c",
+                   "088c54d",
+                   "40cee45"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/proposals/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-27T18:42:29Z",
+    "updated_at":  "2026-12-27T18:44:57Z"
+}

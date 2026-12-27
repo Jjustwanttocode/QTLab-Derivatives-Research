@@ -1,0 +1,55 @@
+{
+    "review_id":  "REV-RC3-IMPL",
+    "task_id":  "RC3-REV-IMPL",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "fa4fb534-ceec-43bf-b394-7dfeacedfe5e",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Exact commit audit (06dbcd4..ed93778, 45 files): zero edits to M1/M2A/M2B/OE-10/OE-11 or docs/reports/*.pdf (M1D/M2A/M2B PDFs unchanged %PDF-1.4 6/6/7 pp.). Replay d886908..d7c18b5 matches byte-for-byte on CMakeLists.txt, cpp/, OE-20/50/51 python modules/tests, and tests/fixtures/oe20/ prior to intentional RC3 hardening commit ed93778.",
+                     "ed93778 OE-51 uniform01_from_u64 \u0026 as241_inv_normal verified in cpp/include/qtlab/mc.hpp, cpp/src/mc.cpp, and standalone C++ /O2 /MD /W4 /fp:precise boundary tests (0, 1, 0x7FF, 0x800, 0xFFFFFFFFFFFFF7FF -\u003e 1-2^-52, 0xFFFFFFFFFFFFF800..0xFFFFFFFFFFFFFFFF -\u003e nextafter(1.0,0.0), bottom/top 65536 uint64_t values): strictly in (0,1), monotone non-decreasing, finite AS241 outputs.",
+                     "ed93778 oe51_mc_cli.cpp verified via code inspection and 31 adversarial single-shot probes + CRLF/live-pipe --batch-stdin tests: unknown/duplicate/missing-value/mixed --batch-stdin flags exit 2 with INVALID_ARGUMENT; parse_u64_strict/parse_int_strict/parse_double_strict reject negative, overflow, underflow (1e-325, 1e-400), trailing junk, whitespace, NaN/Inf; 17-token batch checks isolate per-line errors and recover on live pipes; T10 rejects exercise=american with no American simulation.",
+                     "Sibling discovery in find_mc_cli() (python/qtlab_research/oe51_mc_study.py) and QTLAB_REQUIRE_REAL_PRICER=1 fail-not-skip enforcement in test_oe20_benchmark.py, test_oe50_discrete_div.py, and test_oe51_mc.py verified directly: targeted pytest passes 17/17 (0 skips) with QTLAB_PRICER_BIN pointing to out-of-tree Release bsm_pricer_cli.exe, and fails (exit 1) in all 3 test files when sibling OE-20/50/51 binaries are absent.",
+                     "Clean out-of-tree Release build (Ninja Multi-Config, MSVC 19.52.37029.0, 31/31 targets, 0 warnings) passed 8/8 CTests (765.77s) and full pytest 359/359 (715.97s, 0 skips) with QTLAB_REQUIRE_REAL_PRICER=1; T1 SHA-256 verified identical across 2 runs (t=1) and t=8 (Euro CV 195e35ffa592f077647ac57717d5b8a7c95aca01a6aad5253e4e5dc9bf08e752, Asian CV ef6a92991827ae20b9331ed85d8c43e3370a46787d9a5c4913a8c94730b0f821).",
+                     "Outgoing history 06dbcd4..ed93778 uses GitHub no-reply identity, .gitattributes preserves *.pdf binary + tests/fixtures/oe20/** -text, fresh -c core.autocrlf=true clone verified all 6 QuantLib fixtures LF-only matching PROVENANCE.json SHA-256s, and diff scan (excl. LICENSE.TXT) found 0 personal paths/emails.",
+                     "Non-blocking note 1 (minor doc drift): docs/release_replay_plan.md lines 7 \u0026 20 cite branch options-pricing/RC3-fd-dividends-mc whereas actual branch is options-pricing/RC3-oe20-oe50-oe51-solvers.",
+                     "Non-blocking note 2 (strtod hex floats): parse_double_strict in cpp/src/oe51_mc_cli.cpp uses std::strtod which accepts C99/C++11 hex floats (e.g. 0x1p6=64, 0x10=16) as finite doubles while parse_u64_strict/parse_int_strict reject 0x prefixes; safe and finite, noted for completeness.",
+                     "Non-blocking note 3: cpp/tests/test_oe51_mc.cpp line 88 asserts us[2] \u003c= us[3] (strict \u003c holds); internal --ref-batch/--batch test drivers in test_oe20_benchmark.cpp and test_oe50_discrete_div.cpp use stream token extraction unchanged from d886908."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".gitattributes",
+                          "CMakeLists.txt",
+                          "cpp/include/qtlab/mc.hpp",
+                          "cpp/src/mc.cpp",
+                          "cpp/src/oe51_mc_cli.cpp",
+                          "cpp/tests/test_oe51_mc.cpp",
+                          "python/qtlab_research/oe51_mc_study.py",
+                          "python/tests/test_oe20_benchmark.py",
+                          "python/tests/test_oe50_discrete_div.py",
+                          "python/tests/test_oe51_mc.py",
+                          "tests/fixtures/oe20/quantlib_d3c77695/PROVENANCE.json",
+                          "docs/release_replay_plan.md",
+                          "docs/oe51_note.md"
+                      ],
+    "commands_executed":  [
+                              "git log / git diff --stat 06dbcd4..ed93778 and d886908..d7c18b5",
+                              "git clone -c core.autocrlf=true at ed93778 (fixture LF/SHA-256 and PDF check)",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1",
+                              "VsDevCmd.bat \u0026\u0026 cmake -S . -B \u003ctemp\u003e/rc3_rev_impl -G Ninja Multi-Config \u0026\u0026 cmake --build \u003ctemp\u003e/rc3_rev_impl --config Release",
+                              "VsDevCmd.bat \u0026\u0026 ctest --test-dir \u003ctemp\u003e/rc3_rev_impl -C Release --output-on-failure",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003ctemp\u003e/rc3_rev_impl/Release/bsm_pricer_cli.exe pytest python/tests/test_oe20_benchmark.py python/tests/test_oe50_discrete_div.py python/tests/test_oe51_mc.py -v",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003ctemp\u003e/rc3_rev_impl/Release/bsm_pricer_cli.exe pytest python/tests -q",
+                              "Missing-sibling pytest failure check under QTLAB_REQUIRE_REAL_PRICER=1 across test_oe20_benchmark.py, test_oe50_discrete_div.py, test_oe51_mc.py",
+                              "Adversarial single-shot, CRLF/live-pipe --batch-stdin, and T1 SHA-256 probes against Release oe51_mc_cli.exe",
+                              "Standalone MSVC /O2 /MD /W4 /fp:precise C++ uniform01_from_u64 + as241_inv_normal boundary test"
+                          ],
+    "assumptions":  [
+                        "Pytest ran using a local Python 3.12 virtualenv interpreter with PYTHONPATH=python against the out-of-tree Release binaries built from commit ed93778a88cd708b89dfaf0d79fdc4c95e6f8a3b."
+                    ],
+    "timestamp":  "2026-12-27T19:24:27Z",
+    "version":  1
+}
