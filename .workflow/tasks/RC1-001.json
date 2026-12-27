@@ -6,7 +6,7 @@
     "is_dynamic":  false,
     "helper_class":  "lead",
     "run_id":  "",
-    "status":  "running",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "Prepare first QTLab local release candidate (M2A + OE-11 + OE-10)",
     "inputs":  [
@@ -21,13 +21,18 @@
 
                        ],
     "artifact_paths":  [
-
+                           "docs/oe10_spec.md",
+                           "docs/oe10_iv_quality_note.md",
+                           "docs/oe11_batch_benchmark.md",
+                           "docs/release_replay_plan.md",
+                           ".workflow/memory/reviews/REV-RC1-IMPL.json",
+                           ".workflow/memory/reviews/REV-RC1-DOM.json"
                        ],
     "commands_executed":  [
 
                           ],
     "observed_results":  [
-
+                             "RC1 verified locally on shared/RC1-001-m2a-oe11-oe10 (reviewed head 87f3f9a): 5/5 CTest, 281/281 pytest, 2269/2269 M2A parity, 5/5 offline fixtures, REV-RC1-IMPL \u0026 REV-RC1-DOM both pass_with_notes (0 defects)"
                          ],
     "findings":  [
 
@@ -35,7 +40,7 @@
     "blockers":  [
 
                  ],
-    "next_action":  "Build, verify, and run fresh independent reviews on shared/RC1-001-m2a-oe11-oe10",
+    "next_action":  "Await user publication decision (local only; no push/PR/merge)",
     "created_at":  "2026-12-27T16:10:06Z",
-    "updated_at":  "2026-12-27T16:10:06Z"
+    "updated_at":  "2026-12-27T16:50:05Z"
 }

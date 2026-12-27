@@ -1,0 +1,47 @@
+{
+    "review_id":  "REV-RC1-IMPL",
+    "task_id":  "RC1-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "8554abee-a53c-402d-b8a7-63c4cc393f06",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Scope \u0026 byte-identity verified at HEAD 87f3f9a70a04d5a44351f1cbb8269032b8db43e0: git diff --name-status c08d53c..85e682d contains strictly the 19 RC1 files; 13/13 core RC1 product/test files match ea65f1e byte-for-byte, 12/13 match d886908 byte-for-byte with CMakeLists.txt cleanly dropping OE-20..OE-60 targets; zero M2B/OE-20..OE-60 code or targets, zero .env/restricted data, zero private local paths in c08d53c..HEAD.",
+                     "Clean Release build (VsDevCmd.bat x64, MSVC 19.52.37029.0, CMake + Ninja, /W4 /fp:precise) in isolated build/rc1-rev-impl produced 0 compiler warnings; bsm_pricer_cli.exe (163840 bytes, SHA-256 78903D55AB53EA6BF59E186D8A254CD7F63A9C79918C60DB7828F4AAAB49C85C) passed ctest 5/5 (100%, 295.83s: test_bsm 1.05s, test_american 10.99s, test_iv 12.89s, test_cli_m2a 12.06s, test_oe10_diagnostics 256.72s); build/rc1-rev-impl cleanly deleted afterwards.",
+                     "Live open-pipe framing verified before EOF and before next request on European call (100,100,1,0.05,0,0.2): exact price=10.450583572185565, raw cold reply 19.101 ms (first probe 12.193 ms), PersistentPricerBridge cold 44.859 ms and warm median 0.183 ms (min 0.158 ms, max 9.409 ms over 25 requests). Malformed JSON recovery, timeout kill/refusal, closed-batch parity, and legacy CLI parity all passed.",
+                     "Adversarial contract checks passed: 1-ulp violations below bsm_european_price and below intrinsic strictly rejected with zero tolerance; invalid exercise rejected in request_kind (iv \u0026 price) and CLI; swapped American replies rejected; --iv-diagnostics wrong mode rejected (exit 2); non-integer steps (500.9, True, False, 500.0, 1e2) rejected; K=108 American put (P=8.000676238435329) returns default legacy OK (iv=0.011281143445097307) and opt-in oe10.v1 unidentified (exercise_region_at_iv=true, 6 flags) with byte-identical prefix.",
+                     "Python import \u0026 test verification with PYTHONPATH=python, QTLAB_REQUIRE_REAL_PRICER=1, QTLAB_PRICER_BIN=build/rc1-rev-impl/bsm_pricer_cli.exe: qtlab_research.__file__ resolved inside repo-oe/python/qtlab_research/__init__.py; targeted real-binary pytest 101/101 passed (159.15s); remaining 8 pytest modules 180/180 passed (322.30s) -\u003e 281/281 total pytest pass.",
+                     "Non-blocking notes: (1) Sharing ../repo/.venv requires PYTHONPATH=repo-oe/python because editable install points to ../repo/python; (2) pricer_bridge.py lines 628/645 retain benign historical doc comments mentioning M2B MemoizingPricerBridge (byte-identical to ea65f1e, zero M2B code dependency); (3) Extreme steps=20000 with diagnostics=true exceeded PersistentPricerBridge default 60s timeout and triggered intended timeout kill/refusal (override timeout for kMaxSteps diagnostics); (4) Untracked local workspace items (OPTIONS_ENGINE_ROADMAP.md, .agents/skills/qtlab-engine/, .pytest_cache/, outputs/, __pycache__/) sit outside HEAD."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "CMakeLists.txt",
+                          "cpp/src/bsm_cli.cpp",
+                          "cpp/src/american.cpp",
+                          "cpp/src/iv_diagnostics.cpp",
+                          "python/qtlab_research/pricer_bridge.py",
+                          "python/qtlab_research/m2a_fixture.py",
+                          "python/tests/test_oe11_persistent_batch.py",
+                          "python/tests/test_m2a_batch_bridge.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          "cpp/tests/test_oe10_diagnostics.cpp",
+                          "cpp/tests/test_cli_m2a.cpp"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD \u0026\u0026 git diff --name-status c08d53c..85e682d \u0026\u0026 git diff --stat ea65f1e HEAD \u0026\u0026 git diff --stat d886908 HEAD",
+                              "VsDevCmd.bat -arch=x64 -host_arch=x64 -no_logo \u0026\u0026 cmake -S . -B build/rc1-rev-impl -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/rc1-rev-impl",
+                              "ctest --test-dir build/rc1-rev-impl --output-on-failure",
+                              "PYTHONPATH=python ..\\repo\\.venv\\Scripts\\python.exe -B \u003cscratch\u003e/verify_rc1.py build/rc1-rev-impl/bsm_pricer_cli.exe",
+                              "PYTHONPATH=python QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=build/rc1-rev-impl/bsm_pricer_cli.exe ..\\repo\\.venv\\Scripts\\python.exe -m pytest python/tests/test_oe11_persistent_batch.py python/tests/test_m2a_batch_bridge.py python/tests/test_real_pricer_integration.py -v -ra",
+                              "PYTHONPATH=python QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=build/rc1-rev-impl/bsm_pricer_cli.exe ..\\repo\\.venv\\Scripts\\python.exe -m pytest \u003cremaining 8 modules in python/tests\u003e -q -ra"
+                          ],
+    "assumptions":  [
+                        "Independent verification ran against local Release binary built in isolated build/rc1-rev-impl (SHA-256 78903D55AB53EA6BF59E186D8A254CD7F63A9C79918C60DB7828F4AAAB49C85C) using ../repo/.venv/Scripts/python.exe with PYTHONPATH=python.",
+                        "Did not read REV-RC1-DOM.json or any sibling RC1 review prior to submitting REV-RC1-IMPL."
+                    ],
+    "timestamp":  "2026-12-27T16:48:53Z",
+    "version":  1
+}
