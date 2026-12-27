@@ -55,4 +55,22 @@ double american_crr_price(OptionType type, double spot, double strike, double ex
                           double rate, double dividend, double sigma, int steps = kDefaultSteps,
                           int* steps_effective = nullptr);
 
+// Raw (un-smoothed) CRR root values of the interior domain (T > 0, sigma > 0), for the OE-10
+// implied-volatility diagnostics (docs/oe10_spec.md section 4.1, D1/D3). Purely additive: it uses
+// the same N_eff rule and the same lattice builder as the pricer but changes no existing output.
+//   a_n / a_n1 : raw American roots of the N_eff and N_eff + 1 lattices
+//   e_n / e_n1 : raw European roots of the same two lattices
+// Smoothed estimator: crr_american_price = 0.5*(a_n + a_n1), crr_european_price = 0.5*(e_n + e_n1).
+// Same validation / exception contract as american_crr_price; additionally throws
+// std::invalid_argument when expiry == 0 or sigma == 0 (no lattice is used there).
+struct AmericanRaw {
+    double a_n = 0.0, a_n1 = 0.0;
+    double e_n = 0.0, e_n1 = 0.0;
+    double intrinsic = 0.0;
+    int steps_effective = 0;
+};
+AmericanRaw american_crr_raw(OptionType type, double spot, double strike, double expiry,
+                             double rate, double dividend, double sigma,
+                             int steps = kDefaultSteps);
+
 }  // namespace qtlab

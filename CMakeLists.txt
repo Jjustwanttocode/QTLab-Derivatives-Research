@@ -14,7 +14,8 @@ endif()
 add_library(qtlab_options STATIC
   cpp/src/bsm.cpp
   cpp/src/american.cpp
-  cpp/src/implied_vol.cpp)
+  cpp/src/implied_vol.cpp
+  cpp/src/iv_diagnostics.cpp)
 target_include_directories(qtlab_options PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_compile_features(qtlab_options PUBLIC cxx_std_17)
 
@@ -24,7 +25,8 @@ target_link_libraries(bsm_pricer_cli PRIVATE qtlab_options)
 
 # Unit + CLI subprocess tests.
 enable_testing()
-set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a)
+find_package(Threads REQUIRED)
+set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics)
 foreach(tgt ${QTLAB_TEST_TARGETS})
   add_executable(${tgt} cpp/tests/${tgt}.cpp)
   target_link_libraries(${tgt} PRIVATE qtlab_options)
@@ -32,6 +34,9 @@ foreach(tgt ${QTLAB_TEST_TARGETS})
   add_dependencies(${tgt} bsm_pricer_cli)
   add_test(NAME ${tgt} COMMAND ${tgt})
 endforeach()
+# OE-10 stress grid evaluates thousands of points; the test fans out over std::thread.
+target_link_libraries(test_oe10_diagnostics PRIVATE Threads::Threads)
+set_tests_properties(test_oe10_diagnostics PROPERTIES TIMEOUT 3600)
 
 if(MSVC)
   foreach(tgt qtlab_options bsm_pricer_cli ${QTLAB_TEST_TARGETS})

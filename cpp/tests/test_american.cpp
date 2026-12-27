@@ -516,6 +516,33 @@ void test_determinism_and_validation() {
     CHECK(failed);
 }
 
+// OE-10: american_crr_raw is purely additive and must agree bitwise with the frozen pricer.
+void test_raw_accessor() {
+    struct Case { OptionType t; double S, K, T, r, q, sig; int n; };
+    const Case cases[] = {
+        {OptionType::Put, 100, 100, 1.0, 0.05, 0.0, 0.2, 500},
+        {OptionType::Put, 100, 108, 1.0, 0.05, 0.0, 0.10, 500},   // exercise region (A == I)
+        {OptionType::Call, 100, 80, 1.0, 0.02, 0.08, 0.10, 500},
+        {OptionType::Put, 100, 95, 30.0 / 365.0, 0.0, 0.03, 0.25, 200},
+        {OptionType::Call, 100, 100, 0.5, 0.20, 0.0, 0.05, 100},   // stability rule raises N_eff
+    };
+    for (const Case& c : cases) {
+        const qtlab::AmericanRaw raw =
+            qtlab::american_crr_raw(c.t, c.S, c.K, c.T, c.r, c.q, c.sig, c.n);
+        const AmericanResult ev = american_crr_evaluate(c.t, c.S, c.K, c.T, c.r, c.q, c.sig, c.n);
+        CHECK(raw.steps_effective == ev.steps_effective);
+        CHECK(0.5 * (raw.a_n + raw.a_n1) == ev.crr_american_price);
+        CHECK(0.5 * (raw.e_n + raw.e_n1) == ev.crr_european_price);
+        CHECK(raw.intrinsic == ev.intrinsic);
+        int n_eff = 0;
+        (void)american_crr_price(c.t, c.S, c.K, c.T, c.r, c.q, c.sig, c.n, &n_eff);
+        CHECK(raw.steps_effective == n_eff);
+    }
+    CHECK_THROWS_INVALID(qtlab::american_crr_raw(OptionType::Put, 100, 100, 0.0, 0.05, 0.0, 0.2, 500));
+    CHECK_THROWS_INVALID(qtlab::american_crr_raw(OptionType::Put, 100, 100, 1.0, 0.05, 0.0, 0.0, 500));
+    CHECK_THROWS_INVALID(qtlab::american_crr_raw(OptionType::Put, 100, 100, 1.0, 0.05, 0.0, 0.2, 1));
+}
+
 }  // namespace
 
 int main() {
@@ -529,6 +556,7 @@ int main() {
         test_stability_rule();
         test_boundaries();
         test_determinism_and_validation();
+        test_raw_accessor();
     } catch (const std::exception& e) {
         std::cerr << "unexpected exception: " << e.what() << std::endl;
         ++g_failures;

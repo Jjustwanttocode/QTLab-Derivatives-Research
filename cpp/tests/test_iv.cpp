@@ -391,6 +391,21 @@ void test_round_trip_grid() {
             }
         }
         CHECK(g.points == 640);
+        // OE-10 (docs/oe10_spec.md section 7) pin of the observed section 2.6 reference counts, so any
+        // drift in the non-identifiable reason mix is visible. The legacy assertions above are unchanged.
+        if (st == ExerciseStyle::European) {
+            CHECK(g.identifiable == 552);
+            CHECK(g.non_identifiable == 88);
+            CHECK(g.nonident_ok == 44);
+            CHECK(g.nonident_at_lb == 44);
+        } else {
+            CHECK(g.identifiable == 541);
+            CHECK(g.non_identifiable == 99);
+            CHECK(g.nonident_ok == 57);
+            CHECK(g.nonident_at_lb == 42);
+        }
+        CHECK(g.nonident_floor == 0);
+        CHECK(g.nonident_other == 0);
         std::cout << "round-trip grid [" << style_name(st) << "]: points=" << g.points
                   << " identifiable=" << g.identifiable << " non-identifiable=" << g.non_identifiable
                   << " (ok=" << g.nonident_ok << ", below_sigma_floor=" << g.nonident_floor
@@ -436,6 +451,11 @@ void test_round_trip_grid() {
               << " plateau-diffs=" << nonident_violations << "]" << std::endl;
     CHECK(ident_compared > 500);
     CHECK(ident_violations == 0);
+    // OE-10 pin (docs/oe10_spec.md section 7): 540 identifiable pairs / 0 violations; 58 non-identifiable
+    // pairs of which 6 differ on a flat price plateau (reported, deliberately not asserted to be 0).
+    CHECK(ident_compared == 540);
+    CHECK(nonident_compared == 58);
+    CHECK(nonident_violations == 6);
 }
 
 }  // namespace

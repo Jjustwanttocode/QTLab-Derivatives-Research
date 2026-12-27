@@ -334,6 +334,41 @@ double american_crr_price(OptionType type, double spot, double strike, double ex
     return e.price;
 }
 
+AmericanRaw american_crr_raw(OptionType type, double spot, double strike, double expiry,
+                             double rate, double dividend, double sigma, int steps) {
+    validate_inputs(spot, strike, expiry, rate, dividend, sigma, steps);
+    if (expiry == 0.0 || sigma == 0.0) {
+        throw std::invalid_argument("american_crr_raw requires expiry > 0 and vol > 0");
+    }
+    // Same N_eff rule as estimate_interior (duplicated on purpose so the frozen pricer path is
+    // untouched; test_american checks the two agree bitwise).
+    int n_eff = steps;
+    if (rate != dividend) {
+        const double ratio = (rate - dividend) / sigma;
+        const double n_stab = std::ceil(4.0 * ratio * ratio * expiry);
+        if (!std::isfinite(n_stab) || n_stab > static_cast<double>(kMaxSteps)) {
+            throw NumericalFailure(
+                "lattice unstable: |r-q|*sqrt(dt) <= sigma/2 would require more than " +
+                std::to_string(kMaxSteps) + " steps");
+        }
+        if (n_stab > static_cast<double>(n_eff)) n_eff = static_cast<int>(n_stab);
+    }
+    if (n_eff > kMaxSteps) {
+        throw NumericalFailure("lattice unstable: effective steps exceed " + std::to_string(kMaxSteps));
+    }
+    const bool is_call = (type == OptionType::Call);
+    const RawLattice l0 = crr_lattice(is_call, spot, strike, expiry, rate, dividend, sigma, n_eff, false);
+    const RawLattice l1 = crr_lattice(is_call, spot, strike, expiry, rate, dividend, sigma, n_eff + 1, false);
+    AmericanRaw out;
+    out.a_n = l0.A;
+    out.a_n1 = l1.A;
+    out.e_n = l0.E;
+    out.e_n1 = l1.E;
+    out.intrinsic = payoff(is_call, spot, strike);
+    out.steps_effective = n_eff;
+    return out;
+}
+
 AmericanResult american_crr_evaluate(OptionType type, double spot, double strike, double expiry,
                                      double rate, double dividend, double sigma, int steps) {
     validate_inputs(spot, strike, expiry, rate, dividend, sigma, steps);
