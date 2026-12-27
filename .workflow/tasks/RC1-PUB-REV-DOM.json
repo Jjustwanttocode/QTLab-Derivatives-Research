@@ -5,8 +5,8 @@
     "assigned_agent":  "domain-evidence-reviewer",
     "is_dynamic":  false,
     "helper_class":  "reviewer",
-    "run_id":  "",
-    "status":  "queued",
+    "run_id":  "bc22303b-3290-496c-af8b-9ade7a0b4c53",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "Independent domain/evidence review of clean RC1-PUB branch head",
     "inputs":  [
@@ -18,14 +18,12 @@
     "file_ownership":  [
 
                        ],
-    "artifact_paths":  [
-
-                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-RC1-PUB-DOM.json",
     "commands_executed":  [
 
                           ],
     "observed_results":  [
-
+                             "pass_with_notes (0 defects): docs/release_replay_plan.md \u0026 preserved refs verified, 6/6 M2A PDF pages match study report, 0 emails in code/PDFs, PR counts verified"
                          ],
     "findings":  [
 
@@ -33,7 +31,7 @@
     "blockers":  [
 
                  ],
-    "next_action":  "Verify PDF content/pages, privacy audit, PR counts, and submit REV-RC1-PUB-DOM (-IndependentInitial)",
+    "next_action":  "Confirm exact final PR head SHA",
     "created_at":  "2026-12-27T17:12:09Z",
-    "updated_at":  "2026-12-27T17:12:09Z"
+    "updated_at":  "2026-12-27T17:17:13Z"
 }
