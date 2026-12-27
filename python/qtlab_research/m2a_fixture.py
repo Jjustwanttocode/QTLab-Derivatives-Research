@@ -273,8 +273,9 @@ def implied_vol(style: str, typ: str, s: float, k: float, t: float, r: float, q:
     out: Dict[str, Any] = {"iv": None, "reason_code": "", "iterations": 0, "residual": None, "sigma_lo": None,
                            "sigma_hi": None, "lower_bound": None, "upper_bound": None,
                            "intrinsic": _intrinsic(typ, s, k), "steps_effective": None, "warnings": []}
-    if style == "american":
-        out["steps_effective"] = 0
+    # OE-11: like the real CLI, ``steps_effective`` stays ``None`` (JSON null) for every pre-bracket rejection
+    # (NONFINITE/NONPOSITIVE/EXPIRED/SUB_INTRINSIC and the bound-based codes) and is only populated once the
+    # lattice has actually been evaluated at sigma_lo.
 
     def reject(code: str) -> Dict[str, Any]:
         out["reason_code"] = code
@@ -311,6 +312,8 @@ def implied_vol(style: str, typ: str, s: float, k: float, t: float, r: float, q:
         cap = min(20.0, 600.0 / math.sqrt(t * (steps + 1)))
     try:
         f_lo = model(sig_lo) - price
+        if style == "american":
+            out["steps_effective"] = _n_effective(r, q, t, sig_lo, steps)
         if f_lo >= 0:
             out["sigma_lo"] = sig_lo
             return reject("BELOW_SIGMA_FLOOR")
@@ -328,8 +331,6 @@ def implied_vol(style: str, typ: str, s: float, k: float, t: float, r: float, q:
     out["iterations"] = iters
     if code == "OK":
         out.update(iv=root, residual=froot, reason_code="OK")
-        if style == "american":
-            out["steps_effective"] = _n_effective(r, q, t, sig_lo, steps)
         return out
     return reject(code)
 

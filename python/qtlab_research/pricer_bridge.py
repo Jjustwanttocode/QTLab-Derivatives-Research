@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import math
+import numbers
 import os
+import queue
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 VEGA_UNIT = "per_0.01_vol"
 REQUIRED_NUMERIC = ("price", "delta", "gamma", "vega")
@@ -155,6 +159,17 @@ def _is_int(v: Any) -> bool:
     return not isinstance(v, bool) and isinstance(v, int)
 
 
+def _checked_steps(steps: Any) -> int:
+    """OE-11: ``steps`` must be a true integer (``numbers.Integral``, never ``bool``).
+
+    ``int(500.9)`` used to silently become ``500``; fractional floats, booleans, strings and ``None`` now raise
+    :class:`ValueError` before anything is sent to the pricer (range checks stay in the C++ binary).
+    """
+    if isinstance(steps, bool) or not isinstance(steps, numbers.Integral):
+        raise ValueError(f"steps must be an integer, got {type(steps).__name__} {steps!r}")
+    return int(steps)
+
+
 def _finite_or_none(obj: Dict[str, Any], key: str, line: int, allow_none: bool = True) -> Optional[float]:
     if key not in obj:
         raise PricerError(f"batch line {line}: response missing key {key!r}")
@@ -179,7 +194,7 @@ def american_price_request(option_type: str, spot: float, strike: float, expiry:
                            vol: float, steps: int = 500) -> Dict[str, Any]:
     return {"mode": "price", "exercise": "american", "type": option_type, "spot": float(spot), "strike": float(strike),
             "expiry": float(expiry), "rate": float(rate), "dividend": float(dividend), "vol": float(vol),
-            "steps": int(steps)}
+            "steps": _checked_steps(steps)}
 
 
 def iv_request(exercise: str, option_type: str, spot: float, strike: float, expiry: float, rate: float, dividend: float,
@@ -193,13 +208,15 @@ def iv_request(exercise: str, option_type: str, spot: float, strike: float, expi
     if steps is not None:
         if exercise != "american":
             raise ValueError("steps is only allowed for American IV requests")
-        req["steps"] = int(steps)
+        req["steps"] = _checked_steps(steps)
     return req
 
 
 def request_kind(req: Dict[str, Any]) -> str:
     """``european_price`` | ``american_price`` | ``iv`` from the request's (defaulted) ``mode`` / ``exercise``."""
     mode, exercise = req.get("mode", "price"), req.get("exercise", "european")
+    if "steps" in req:
+        _checked_steps(req["steps"])
     if mode == "iv":
         return "iv"
     if mode != "price":
@@ -209,6 +226,34 @@ def request_kind(req: Dict[str, Any]) -> str:
     if exercise != "european":
         raise PricerError(f"unknown request exercise {exercise!r}")
     return "european_price"
+
+
+# Keys that can only appear in American-price / IV responses.  A European price response carrying any of them (or a
+# non-european ``mode`` / ``exercise``) is the answer to a different request, e.g. a deliberately swapped reply.
+_EUROPEAN_FORBIDDEN_KEYS = ("early_exercise_premium", "crr_american_price", "crr_european_price", "bsm_european_price",
+                            "intrinsic", "intrinsic_floor_applied", "exercise_time", "steps_effective", "model",
+                            "smoothing", "estimator", "iv", "reason_code", "iterations", "residual", "sigma_lo",
+                            "sigma_hi", "lower_bound", "upper_bound", "market_price")
+
+
+def premium_tolerance(*values: float) -> float:
+    """Documented tight tolerance for American premium identities: ``1e-10 * max(1, |values|...)``.
+
+    The C++ CLI emits shortest round-trip doubles and computes ``early_exercise_premium = price - bsm_european_price``
+    in double precision, so the identity holds to a few ulps (~1e-15 relative); ``1e-10`` leaves five orders of
+    magnitude headroom while staying far below any economically meaningful premium.
+    """
+    return 1e-10 * max(1.0, *(abs(v) for v in values))
+
+
+def _validate_european_response(obj: Dict[str, Any], inputs: Dict[str, Any], line: int) -> None:
+    if obj.get("mode", "price") != "price" or obj.get("exercise", "european") != "european":
+        raise PricerError(f"batch line {line}: response mode/exercise {obj.get('mode')!r}/{obj.get('exercise')!r} is not "
+                          "a European price response (swapped reply?)")
+    extra = [k for k in _EUROPEAN_FORBIDDEN_KEYS if k in obj]
+    if extra or "steps" in inputs:
+        raise PricerError(f"batch line {line}: European price response carries American/IV-only fields "
+                          f"{extra or ['inputs.steps']} (swapped reply?)")
 
 
 def _validate_price_fields(obj: Dict[str, Any], line: int) -> None:
@@ -235,6 +280,7 @@ def validate_batch_success(kind: str, req: Dict[str, Any], obj: Dict[str, Any]) 
             raise PricerError(f"batch line {line}: echoed input {ik!r}={ev!r} != request {rv!r} "
                               "(response is not the answer to this request)")
     if kind == "european_price":
+        _validate_european_response(obj, inputs, line)
         if "vol" in req and (isinstance(inputs.get("vol"), bool) or inputs.get("vol") != req.get("vol")):
             raise PricerError(f"batch line {line}: echoed vol {inputs.get('vol')!r} != request {req.get('vol')!r}")
         _validate_price_fields(obj, line)
@@ -256,7 +302,22 @@ def validate_batch_success(kind: str, req: Dict[str, Any], obj: Dict[str, Any]) 
         assert bsm is not None and eep is not None
         if eep < 0.0:
             raise PricerError(f"batch line {line}: early_exercise_premium {eep!r} < 0 violates P_Amer >= BSM")
-        _finite_or_none(obj, "intrinsic", line, allow_none=False)
+        intr = _finite_or_none(obj, "intrinsic", line, allow_none=False)
+        assert intr is not None
+        price = float(obj["price"])
+        tol = premium_tolerance(price, bsm, eep, intr)
+        if abs((price - bsm) - eep) > tol:
+            raise PricerError(f"batch line {line}: inconsistent premium: price {price!r} - bsm_european_price {bsm!r} "
+                              f"!= early_exercise_premium {eep!r} (tol {tol:.3g})")
+        if price < bsm - tol:
+            raise PricerError(f"batch line {line}: American price {price!r} < bsm_european_price {bsm!r}")
+        if price < intr - tol:
+            raise PricerError(f"batch line {line}: American price {price!r} < intrinsic {intr!r}")
+        s_in, k_in = inputs.get("spot"), inputs.get("strike")
+        if _is_number(s_in) and _is_number(k_in) and inputs.get("type") in ("call", "put"):
+            want = max(s_in - k_in, 0.0) if inputs["type"] == "call" else max(k_in - s_in, 0.0)
+            if abs(intr - want) > premium_tolerance(want, s_in, k_in):
+                raise PricerError(f"batch line {line}: intrinsic {intr!r} != max(payoff, 0) = {want!r} for the echoed inputs")
         for key in ("crr_american_price", "crr_european_price", "exercise_time"):
             _finite_or_none(obj, key, line)
         if not isinstance(obj.get("intrinsic_floor_applied"), bool):
@@ -288,6 +349,18 @@ def validate_batch_success(kind: str, req: Dict[str, Any], obj: Dict[str, Any]) 
         raise PricerError(f"batch line {line}: 'iterations' must be a non-negative integer")
     for key in ("sigma_lo", "sigma_hi", "lower_bound", "upper_bound", "intrinsic", "residual"):
         _finite_or_none(obj, key, line)
+    s_lo, s_hi = obj.get("sigma_lo"), obj.get("sigma_hi")
+    if s_lo is not None and s_hi is not None and s_lo > s_hi:
+        raise PricerError(f"batch line {line}: incoherent volatility bracket sigma_lo {s_lo!r} > sigma_hi {s_hi!r}")
+    l_b, u_b = obj.get("lower_bound"), obj.get("upper_bound")
+    if l_b is not None and u_b is not None and l_b > u_b:
+        raise PricerError(f"batch line {line}: incoherent price bounds lower_bound {l_b!r} > upper_bound {u_b!r}")
+    if code == "OK":
+        if s_lo is None or s_hi is None:
+            raise PricerError(f"batch line {line}: reason_code OK requires a finite [sigma_lo, sigma_hi] bracket")
+        slack = 1e-12 * max(1.0, abs(s_hi))
+        if not (s_lo - slack <= iv <= s_hi + slack):
+            raise PricerError(f"batch line {line}: OK iv {iv!r} lies outside its bracket [{s_lo!r}, {s_hi!r}]")
     if "steps_effective" not in obj:
         raise PricerError(f"batch line {line}: response missing key 'steps_effective'")
     se = obj.get("steps_effective")
@@ -316,29 +389,37 @@ def parse_batch_output(requests: Sequence[Dict[str, Any]], stdout: str, raise_on
         raise PricerError(f"batch protocol violation: {len(requests)} request lines produced {len(lines)} response lines")
     out: List[Dict[str, Any]] = []
     for i, (req, raw) in enumerate(zip(requests, lines)):
-        try:
-            obj = json.loads(raw, parse_constant=_reject_constant)
-        except ValueError as exc:
-            raise PricerError(f"batch line {i + 1}: invalid JSON ({exc}): {raw[:200]!r}") from None
-        if not isinstance(obj, dict):
-            raise PricerError(f"batch line {i + 1}: response must be a JSON object, got {type(obj).__name__}")
-        if not _is_int(obj.get("line")) or obj["line"] != i + 1:
-            raise PricerError(f"batch line {i + 1}: response 'line' is {obj.get('line')!r}, expected {i + 1}")
-        expected_id = req.get("id", str(i))
-        if obj.get("id") != expected_id:
-            raise PricerError(f"batch line {i + 1}: response 'id' is {obj.get('id')!r}, expected {expected_id!r}")
-        ok = obj.get("ok")
-        if not isinstance(ok, bool):
-            raise PricerError(f"batch line {i + 1}: response 'ok' must be a boolean")
-        if not ok:
-            if obj.get("error_code") not in BATCH_ERROR_CODES or not isinstance(obj.get("error"), str):
-                raise PricerError(f"batch line {i + 1}: malformed error response {raw[:200]!r}")
-            if raise_on_error:
-                raise PricerError(f"batch line {i + 1} (id {obj['id']}) failed: {obj['error_code']}: {obj['error']}")
-        else:
-            validate_batch_success(request_kind(req), req, obj)
-        out.append(obj)
+        out.append(parse_batch_line(i, req, raw, raise_on_error))
     return out
+
+
+def parse_batch_line(i: int, req: Dict[str, Any], raw: str, raise_on_error: bool = True) -> Dict[str, Any]:
+    """Validate ONE response line for the request at zero-based position ``i`` (``line == i + 1``, ``id == str(i)``).
+
+    Shared by :func:`parse_batch_output` (whole stdout) and :class:`PersistentPricerBridge` (one reply at a time).
+    """
+    try:
+        obj = json.loads(raw, parse_constant=_reject_constant)
+    except ValueError as exc:
+        raise PricerError(f"batch line {i + 1}: invalid JSON ({exc}): {raw[:200]!r}") from None
+    if not isinstance(obj, dict):
+        raise PricerError(f"batch line {i + 1}: response must be a JSON object, got {type(obj).__name__}")
+    if not _is_int(obj.get("line")) or obj["line"] != i + 1:
+        raise PricerError(f"batch line {i + 1}: response 'line' is {obj.get('line')!r}, expected {i + 1}")
+    expected_id = req.get("id", str(i))
+    if obj.get("id") != expected_id:
+        raise PricerError(f"batch line {i + 1}: response 'id' is {obj.get('id')!r}, expected {expected_id!r}")
+    ok = obj.get("ok")
+    if not isinstance(ok, bool):
+        raise PricerError(f"batch line {i + 1}: response 'ok' must be a boolean")
+    if not ok:
+        if obj.get("error_code") not in BATCH_ERROR_CODES or not isinstance(obj.get("error"), str):
+            raise PricerError(f"batch line {i + 1}: malformed error response {raw[:200]!r}")
+        if raise_on_error:
+            raise PricerError(f"batch line {i + 1} (id {obj['id']}) failed: {obj['error_code']}: {obj['error']}")
+    else:
+        validate_batch_success(request_kind(req), req, obj)
+    return obj
 
 
 class BatchPricerBridge:
@@ -402,6 +483,216 @@ class BatchPricerBridge:
 
     def provenance(self) -> Dict[str, Any]:
         return {"binary": str(self.binary), "n_subprocesses": self.n_subprocesses}
+
+
+# ======================================================================================
+# OE-11: persistent interactive bridge (one long-lived ``--batch-stdin`` subprocess, open pipes).
+# Opt-in: nothing above changes behaviour, and the historical M1/M2A/M2B code paths do not use this class.
+# ======================================================================================
+class PersistentPricerBridge:
+    """One long-lived ``bsm_pricer_cli --batch-stdin`` process answering one request at a time over open pipes.
+
+    Each request is sent as a compact NDJSON line, flushed, and its single reply line is read back before the next
+    request is sent (the binary answers every ``\\n``-terminated line immediately; it does not wait for EOF).  Ids are
+    sequential (``"0", "1", ...``) and every reply is validated by :func:`parse_batch_line` (``line == id + 1``,
+    echoed inputs, style / premium / bracket coherence), so an out-of-order, swapped or truncated reply is an error.
+
+    Use as a context manager (``with PersistentPricerBridge(bin) as pb: ...``); :meth:`close` is idempotent.  If the
+    process crashes, closes its pipe, or does not answer within ``timeout`` seconds, the pending call raises
+    :class:`PricerError` (the process is killed on timeout), the bridge becomes unusable until :meth:`start` is called
+    again (which restarts the id/line counters), and nothing ever hangs.
+
+    :meth:`price` has the exact signature of :meth:`PricerBridge.price`, so an instance is a drop-in *opt-in replay
+    adapter* for study code that calls ``bridge.price(type, spot, strike, expiry, rate, dividend, vol)`` serially
+    (e.g. M2B's ``MemoizingPricerBridge``); the historical per-call path is left untouched.
+    """
+
+    def __init__(self, binary: Optional[str | os.PathLike] = None, timeout: float = 60.0):
+        self.binary = find_pricer_binary(binary)
+        self.timeout = timeout
+        self.n_subprocesses = 0
+        self.n_requests = 0
+        self._proc: Optional[subprocess.Popen] = None
+        self._replies: "queue.Queue[Optional[bytes]]" = queue.Queue()
+        self._reader: Optional[threading.Thread] = None
+        self._stderr: Any = None
+        self._seq = 0
+        self._failed: Optional[str] = None
+
+    # -- lifecycle ---------------------------------------------------------------------------------------------
+    def _command(self) -> List[str]:
+        assert self.binary is not None
+        base = [sys.executable, str(self.binary)] if self.binary.suffix.lower() == ".py" else [str(self.binary)]
+        return base + ["--batch-stdin"]
+
+    @property
+    def pid(self) -> Optional[int]:
+        return self._proc.pid if self._proc is not None else None
+
+    @property
+    def is_open(self) -> bool:
+        return self._proc is not None and self._failed is None and self._proc.poll() is None
+
+    def start(self) -> "PersistentPricerBridge":
+        """Spawn the subprocess (restarting it, with fresh id/line counters, if one is already attached)."""
+        self.close()
+        cmd = self._command()
+        self._stderr = tempfile.TemporaryFile()
+        try:
+            self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr)
+        except OSError as exc:
+            self._stderr.close()
+            self._stderr = None
+            raise PricerError(f"failed to start pricer {cmd[0]!r}: {type(exc).__name__}: {exc}") from None
+        self.n_subprocesses += 1
+        self._seq = 0
+        self._failed = None
+        self._replies = queue.Queue()
+        proc, replies = self._proc, self._replies
+        stdout = proc.stdout
+        assert stdout is not None
+
+        def pump() -> None:                      # one reader thread per process: never blocks the caller
+            try:
+                while True:
+                    raw = stdout.readline()
+                    if not raw:
+                        break
+                    replies.put(raw)
+            except (OSError, ValueError):
+                pass
+            finally:
+                replies.put(None)                 # EOF sentinel
+
+        self._reader = threading.Thread(target=pump, name="qtlab-pricer-reader", daemon=True)
+        self._reader.start()
+        return self
+
+    def close(self, timeout: float = 10.0) -> Optional[int]:
+        """Close stdin (clean EOF), wait for the process to exit (kill after ``timeout``); idempotent."""
+        proc, self._proc = self._proc, None
+        code: Optional[int] = None
+        if proc is not None:
+            try:
+                if proc.stdin is not None:
+                    proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                code = proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                code = proc.wait()
+            for stream in (proc.stdout,):
+                try:
+                    if stream is not None:
+                        stream.close()
+                except OSError:
+                    pass
+            if self._reader is not None:
+                self._reader.join(timeout=5.0)
+        self._reader = None
+        if self._stderr is not None:
+            self._stderr.close()
+            self._stderr = None
+        self._failed = self._failed or ("closed" if proc is not None else None)
+        return code
+
+    def __enter__(self) -> "PersistentPricerBridge":
+        return self.start()
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:               # best effort: never leave an orphan process behind
+        try:
+            self.close(timeout=2.0)
+        except Exception:
+            pass
+
+    # -- request / reply ---------------------------------------------------------------------------------------
+    def _stderr_tail(self) -> str:
+        if self._stderr is None:
+            return ""
+        try:
+            self._stderr.seek(0)
+            return self._stderr.read()[-300:].decode("utf-8", errors="replace").strip()
+        except (OSError, ValueError):
+            return ""
+
+    def _fail(self, message: str, kill: bool = False) -> PricerError:
+        self._failed = message
+        proc = self._proc
+        code: Optional[int] = None
+        if proc is not None:
+            if kill and proc.poll() is None:
+                proc.kill()
+            try:
+                code = proc.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                code = None
+        err = self._stderr_tail()
+        return PricerError(f"persistent pricer {message} (exit code {code})" + (f" | stderr: {err}" if err else ""))
+
+    def request(self, req: Dict[str, Any], raise_on_error: bool = True) -> Dict[str, Any]:
+        """Send one request, wait for its reply (``timeout``) and return the validated response object."""
+        if self._proc is None or self._failed is not None:
+            raise PricerError("persistent pricer is not running" + (f" ({self._failed})" if self._failed else "")
+                              + "; call start() first")
+        request_kind(req)                                  # unknown mode / exercise / bad steps fail before sending
+        if "id" in req:
+            raise PricerError("requests must not carry an 'id'; the bridge assigns sequential ids")
+        i = self._seq
+        try:
+            line = json.dumps({"id": str(i), **req}, separators=(",", ":"), allow_nan=False)
+        except ValueError as exc:
+            raise PricerError(f"request {i} contains a non-finite number: {exc}") from None
+        data = line.encode("utf-8")
+        if len(data) > BATCH_MAX_LINE_BYTES:
+            raise PricerError(f"request {i} exceeds the {BATCH_MAX_LINE_BYTES}-byte batch line limit")
+        proc = self._proc
+        if proc.poll() is not None:
+            raise self._fail("exited before the request was sent")
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(data + b"\n")
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            raise self._fail("closed its stdin pipe (crashed?)") from None
+        self._seq += 1
+        try:
+            raw = self._replies.get(timeout=self.timeout)
+        except queue.Empty:
+            raise self._fail(f"did not answer request {i} within {self.timeout:g}s", kill=True) from None
+        if raw is None:
+            raise self._fail(f"closed its stdout before answering request {i} (crashed?)")
+        self.n_requests += 1
+        text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        try:
+            return parse_batch_line(i, req, text, raise_on_error)
+        except PricerError as exc:
+            if not str(exc).startswith(f"batch line {i + 1} (id"):   # per-request ok:false errors keep the bridge usable
+                self._failed = f"protocol error: {exc}"
+            raise
+
+    def run(self, requests: Sequence[Dict[str, Any]], raise_on_error: bool = True) -> List[Dict[str, Any]]:
+        """Sequential round trips (send, flush, read one reply) for every request; same result as BatchPricerBridge."""
+        return [self.request(req, raise_on_error) for req in requests]
+
+    def price(self, option_type: str, spot: float, strike: float, expiry: float, rate: float, dividend: float,
+              vol: float) -> Dict[str, Any]:
+        """Drop-in for :meth:`PricerBridge.price` (European BSM, legacy-shaped response) over the open pipe."""
+        resp = self.request(european_price_request(option_type, spot, strike, expiry, rate, dividend, vol))
+        parse_pricer_json(json.dumps(resp))                  # same strict M1 schema gate as the legacy bridge
+        return resp
+
+    def price_many(self, keys: Sequence[Tuple[str, float, float, float, float, float, float]]) -> List[Dict[str, Any]]:
+        """Opt-in replay helper: ``keys`` are ``(type, spot, strike, expiry, rate, dividend, vol)`` tuples."""
+        return [self.price(*key) for key in keys]
+
+    def provenance(self) -> Dict[str, Any]:
+        return {"binary": str(self.binary), "n_subprocesses": self.n_subprocesses, "n_requests": self.n_requests,
+                "persistent": True}
 
 
 def iv_outcome(resp: Dict[str, Any]) -> Dict[str, Any]:

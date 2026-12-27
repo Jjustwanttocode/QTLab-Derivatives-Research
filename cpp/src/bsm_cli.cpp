@@ -25,6 +25,8 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 #include "qtlab/american.hpp"
@@ -579,10 +581,28 @@ private:
     std::size_t len_ = 0, pos_ = 0;
     bool eof_ = false;
 
+    // OE-11: stdio fread() blocks until the whole buffer is full or EOF, so on an open pipe a
+    // short flushed request line got no reply until the client closed stdin. A raw read()
+    // returns as soon as ANY bytes are available, so each '\n'-terminated line is answered
+    // immediately while the byte-exact framing (65,536-byte limit, CRLF, overflow recovery) is
+    // unchanged. Returns the byte count, 0 at EOF/error.
+    static std::size_t read_available(char* dst, std::size_t cap) {
+#ifdef _WIN32
+        const int n = _read(_fileno(stdin), dst, static_cast<unsigned int>(cap));
+        return n > 0 ? static_cast<std::size_t>(n) : 0;
+#else
+        for (;;) {
+            const ssize_t n = ::read(STDIN_FILENO, dst, cap);
+            if (n >= 0) return static_cast<std::size_t>(n);
+            if (errno != EINTR) return 0;
+        }
+#endif
+    }
+
     int next() {
         if (pos_ >= len_) {
             if (eof_) return -1;
-            len_ = std::fread(buf_, 1, sizeof(buf_), stdin);
+            len_ = read_available(buf_, sizeof(buf_));
             pos_ = 0;
             if (len_ == 0) {
                 eof_ = true;
