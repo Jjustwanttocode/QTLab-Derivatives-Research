@@ -31,14 +31,22 @@ target_include_directories(qtlab_discrete_div PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(qtlab_discrete_div PUBLIC qtlab_fd_reference)
 target_compile_features(qtlab_discrete_div PUBLIC cxx_std_17)
 
+find_package(Threads REQUIRED)
+
+# OE-51 opt-in deterministic Monte Carlo engine (European vanilla + discrete Asian; NO American MC).
+add_library(qtlab_mc STATIC cpp/src/mc.cpp)
+target_include_directories(qtlab_mc PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
+target_compile_features(qtlab_mc PUBLIC cxx_std_17)
+add_executable(oe51_mc_cli cpp/src/oe51_mc_cli.cpp)
+target_link_libraries(oe51_mc_cli PRIVATE qtlab_mc Threads::Threads)
+
 # Standalone JSON CLI (M1 legacy flags + M2A --mode/--exercise/--steps/--market-price/--batch-stdin).
 add_executable(bsm_pricer_cli cpp/src/bsm_cli.cpp)
 target_link_libraries(bsm_pricer_cli PRIVATE qtlab_options)
 
 # Unit + CLI subprocess tests.
 enable_testing()
-find_package(Threads REQUIRED)
-set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics test_oe20_benchmark test_oe50_discrete_div)
+set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics test_oe20_benchmark test_oe50_discrete_div test_oe51_mc)
 foreach(tgt ${QTLAB_TEST_TARGETS})
   add_executable(${tgt} cpp/tests/${tgt}.cpp)
   target_link_libraries(${tgt} PRIVATE qtlab_options)
@@ -54,13 +62,15 @@ target_link_libraries(test_oe20_benchmark PRIVATE qtlab_fd_reference Threads::Th
 set_tests_properties(test_oe20_benchmark PROPERTIES TIMEOUT 3600)
 target_link_libraries(test_oe50_discrete_div PRIVATE qtlab_discrete_div Threads::Threads)
 set_tests_properties(test_oe50_discrete_div PROPERTIES TIMEOUT 3600)
+target_link_libraries(test_oe51_mc PRIVATE qtlab_mc Threads::Threads)
+set_tests_properties(test_oe51_mc PROPERTIES TIMEOUT 3600)
 
 if(MSVC)
-  foreach(tgt qtlab_options qtlab_fd_reference qtlab_discrete_div bsm_pricer_cli ${QTLAB_TEST_TARGETS})
+  foreach(tgt qtlab_options qtlab_fd_reference qtlab_discrete_div qtlab_mc bsm_pricer_cli oe51_mc_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE /W4 /fp:precise)
   endforeach()
 else()
-  foreach(tgt qtlab_options qtlab_fd_reference qtlab_discrete_div bsm_pricer_cli ${QTLAB_TEST_TARGETS})
+  foreach(tgt qtlab_options qtlab_fd_reference qtlab_discrete_div qtlab_mc bsm_pricer_cli oe51_mc_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE -Wall -Wextra)
   endforeach()
 endif()
