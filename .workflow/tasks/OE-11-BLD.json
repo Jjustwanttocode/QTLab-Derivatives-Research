@@ -1,0 +1,49 @@
+{
+    "task_id":  "OE-11-BLD",
+    "parent_id":  "OE-11",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "ac7f2fdb-51aa-4160-b7d3-652af166199d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-11: Fix open-pipe LineReader, harden BatchPricerBridge, add PersistentPricerBridge, benchmark",
+    "inputs":  [
+                   "cpp/src/bsm_cli.cpp",
+                   "python/qtlab_research/pricer_bridge.py",
+                   "python/qtlab_research/m2a_fixture.py",
+                   "cpp/tests/test_cli_m2a.cpp"
+               ],
+    "file_ownership":  [
+                           "cpp/src/bsm_cli.cpp",
+                           "cpp/tests/test_cli_m2a.cpp",
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/qtlab_research/m2a_fixture.py",
+                           "python/tests/test_m2a_batch_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py",
+                           "docs/oe11_batch_benchmark.md"
+                       ],
+    "artifact_paths":  [
+                           "cpp/src/bsm_cli.cpp",
+                           "docs/oe11_batch_benchmark.md",
+                           "python/qtlab_research/m2a_fixture.py",
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py"
+                       ],
+    "commands_executed":  [
+                              "MSVC Release /W4 build (build/oe11-verify); ctest 4/4; pytest python/tests (QTLAB_REQUIRE_REAL_PRICER=1); check_baseline.py --repo .; 5-repeat benchmark"
+                          ],
+    "observed_results":  [
+                             "Commit b1db4fe verified ownership ok=true. 310 pytest passed (266+44 new); CTest 4/4; open_pipe=True, swap=False, steps_500_9=rejected; 500-req benchmark median legacy 7.603s vs whole batch 0.072s (6951 req/s) vs persistent 0.120s (4172 req/s, ~63x legacy), 0 failures."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Fix LineReader open-pipe blocking, harden bridge validation, align m2a_fixture null, add PersistentPricerBridge, benchmark \u003e=5 warm repeats, commit locally",
+    "created_at":  "2026-12-27T10:57:09Z",
+    "updated_at":  "2026-12-27T11:18:03Z"
+}

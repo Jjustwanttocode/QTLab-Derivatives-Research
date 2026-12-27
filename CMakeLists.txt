@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(qtlab_options VERSION 1.0.0 LANGUAGES CXX)
+project(qtlab_options VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,29 +9,41 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# Reusable Black-Scholes-Merton library (continuous dividend yield).
-add_library(qtlab_options STATIC cpp/src/bsm.cpp)
+# Reusable option-pricing library: European BSM (M1), American CRR lattice and
+# Brent implied-volatility solver (M2A), continuous dividend yield.
+add_library(qtlab_options STATIC
+  cpp/src/bsm.cpp
+  cpp/src/american.cpp
+  cpp/src/implied_vol.cpp
+  cpp/src/iv_diagnostics.cpp)
 target_include_directories(qtlab_options PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_compile_features(qtlab_options PUBLIC cxx_std_17)
 
-# Standalone JSON CLI.
+# Standalone JSON CLI (M1 legacy flags + M2A --mode/--exercise/--steps/--market-price/--batch-stdin).
 add_executable(bsm_pricer_cli cpp/src/bsm_cli.cpp)
 target_link_libraries(bsm_pricer_cli PRIVATE qtlab_options)
 
 # Unit + CLI subprocess tests.
 enable_testing()
-add_executable(test_bsm cpp/tests/test_bsm.cpp)
-target_link_libraries(test_bsm PRIVATE qtlab_options)
-target_compile_definitions(test_bsm PRIVATE BSM_CLI_PATH="$<TARGET_FILE:bsm_pricer_cli>")
-add_dependencies(test_bsm bsm_pricer_cli)
-add_test(NAME test_bsm COMMAND test_bsm)
+find_package(Threads REQUIRED)
+set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics)
+foreach(tgt ${QTLAB_TEST_TARGETS})
+  add_executable(${tgt} cpp/tests/${tgt}.cpp)
+  target_link_libraries(${tgt} PRIVATE qtlab_options)
+  target_compile_definitions(${tgt} PRIVATE BSM_CLI_PATH="$<TARGET_FILE:bsm_pricer_cli>")
+  add_dependencies(${tgt} bsm_pricer_cli)
+  add_test(NAME ${tgt} COMMAND ${tgt})
+endforeach()
+# OE-10 stress grid evaluates thousands of points; the test fans out over std::thread.
+target_link_libraries(test_oe10_diagnostics PRIVATE Threads::Threads)
+set_tests_properties(test_oe10_diagnostics PROPERTIES TIMEOUT 3600)
 
 if(MSVC)
-  foreach(tgt qtlab_options bsm_pricer_cli test_bsm)
+  foreach(tgt qtlab_options bsm_pricer_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE /W4 /fp:precise)
   endforeach()
 else()
-  foreach(tgt qtlab_options bsm_pricer_cli test_bsm)
+  foreach(tgt qtlab_options bsm_pricer_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE -Wall -Wextra)
   endforeach()
 endif()

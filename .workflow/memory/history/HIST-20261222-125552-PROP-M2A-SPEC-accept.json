@@ -1,0 +1,26 @@
+{
+    "history_id":  "HIST-20261222-125552-PROP-M2A-SPEC-accept",
+    "timestamp":  "2026-12-22T12:55:52Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-M2A-SPEC",
+                            "origin":  "researcher-10",
+                            "workstream":  "shared",
+                            "record_type":  "interface_dependency",
+                            "status":  "proposed",
+                            "title":  "M2A frozen specification: C++17 CRR American tree, IV solver, and M1B-M1D VRP decomposition",
+                            "content":  "CRR: dt=T/N, u=exp(sigma*sqrt(dt)), d=exp(-sigma*sqrt(dt)), p=(exp((r-q)dt)-d)/(u-d), disc=exp(-r dt); default N=500; price = max(BSM + 0.5*((A_N-E_N)+(A_N1-E_N1)), intrinsic) so P_Amer \u003e= BSM and \u003e= intrinsic bitwise; Greeks delta/gamma from tree levels 1-2 with same control variate, vega central FD h=min(0.01,sigma/2) per 0.01 vol; stability rule N_eff=max(N, ceil(4(r-q)^2 T/sigma^2)), error above 20000; exact T=0 and sigma=0 deterministic exercise boundaries incl interior t*=ln(rK/(qS))/(r-q); vega null at sigma=0 American. IV: Brent zbrent, sigma_lo 1e-4 (Amer max(1e-4, 2|r-q|sqrt(T/N))), sigma_hi 5 doubling to cap 20, tol_sigma=1e-10, tol_price=1e-10, max_iter=100; reason codes NONFINITE_PRICE NONPOSITIVE_PRICE EXPIRED SUB_INTRINSIC BELOW/AT_LOWER_BOUND ABOVE/AT_UPPER_BOUND BELOW_SIGMA_FLOOR ABOVE_SIGMA_CAP NUMERICAL_FAILURE NO_CONVERGENCE OK; quote rejections are ok:true iv:null exit 0, malformed args ok:false exit 2; legacy European JSON byte-for-byte. Study: cache-only M1D legs, EEP and delta-abs-error at sigma60, American/European IV minus sigma60, 4 vol buckets, fixed ticker dividend classes, equal-stock weights, week-block bootstrap 10000 seed 20260301 L=6 (2,4,6,8,12), Holm over H1 dAE\u003c0, H2 VRP_amer\u003e0, H3 within-stock 40-60 vs 60plus relative VRP two-sided; abort on any M1A/M1B 185/M1C 1559/M1D regression drift; outputs/m2a schema; continuous-q limitation; exploratory flag.",
+                            "evidence_refs":  [
+                                                  "docs/m2a_spec.md"
+                                              ],
+                            "assumptions":  [
+
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-22T12:55:07Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Lead scrutinized docs/m2a_spec.md: CRR average (N,N+1) + BSM control variate preserves exact bitwise invariants and I3 (including r\u003e=0/q\u003c=0 call \u0026 r\u003c=0/q\u003e=0 put); Case B deterministic tau* formula and B1-B7 vectors verified analytically; stability margin-2 rule, Brent zbrent tolerances, 12 reason codes, backward-compatible CLI + NDJSON batch contract, Holm m=3 confirmatory family (H1-H3), and M1A-M1D regression checks approved as frozen pre-analysis spec."
+}

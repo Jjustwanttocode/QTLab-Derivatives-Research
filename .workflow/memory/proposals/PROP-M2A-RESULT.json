@@ -1,0 +1,26 @@
+{
+    "id":  "PROP-M2A-RESULT",
+    "origin":  "researcher-10",
+    "workstream":  "shared",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "M2A empirical decomposition: American CRR EEP vs backward-looking IV-RV60 spread (2024-2025)",
+    "content":  "Regressions (max_abs_diff=0.0): M1A 48/48, M1B 185/185, M1C 1559/1559, M1D 2269/2269, CLI_legacy bitwise match. IV solver: 2269/2269 Euro OK and 2269/2269 Amer OK (0 rejections across all 12 non-OK codes, 3-7 Euro / 3-6 Amer Brent iterations, 0 ordering violations). Convergence at N=500 vs N=1000: median 0.00054 bps, p95 0.01785 bps, max 0.02855 bps, 0/2269 warnings. EEP at sigma_60 (equal-stock): combined_15 0.831 bps (USD 0.0173/sh; calls 0.003 bps, puts 1.698 bps) vs 84.29 bps European MAE; SPY 1.067 bps (puts 2.114 bps) vs 44.51 bps MAE; dividend_staples_healthcare put EEP 0.942 bps vs modest_dividend_tech 2.334 bps and zero_dividend_extension 2.224 bps (0/2269 dividend_class_mismatch legs). Naive Euro IV bias: +0.150 vol pts on combined_15 puts (+0.185 on SPY puts). IV-RV60 (backward-looking VRP proxy) monotone bucket staircase in combined_15: below_20pct +2.38 vol pts (+15.20 pct, dAE -0.348 bps), 20_to_40pct -0.60 pts (-1.83 pct, dAE +0.004 bps), 40_to_60pct -4.13 pts (-5.45 pct, dAE +0.204 bps), at_least_60pct -11.66 pts (-15.33 pct, dAE +0.614 bps). H3 survives L in {2,4,6,8,12} (p \u003c= 0.0075) and exploratory LOO (-14.16 to -24.49 pct; 3 well-covered stocks NVDA/TSLA/PLTR mean -22.38 pct, exploratory=true). Limitations disclosed: continuous-q under-states discrete ex-div call EEP (227 equity / 36 SPY ex-div calls), backward-looking IV-RV60 is not forward VRP, unknown EOD quote freshness, no borrow cost, MSTR no_data; M2B/M2C out of scope.",
+    "evidence_refs":  [
+                          "docs/m2a_study_report.md",
+                          "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf",
+                          "outputs/m2a/summary_metrics.json",
+                          "outputs/m2a/m2a_regression_report.json"
+                      ],
+    "assumptions":  [
+
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-22T13:53:43Z",
+    "version":  1,
+    "resolved_at":  "2026-12-22T14:04:44Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M2A-RESULT",
+    "resolution_note":  "Verified against outputs/m2a/*, M1A-M1D + CLI_legacy 0.0 regressions, 4/4 CTest (19,622 checks), 205/205 real-pricer pytest, bitwise offline rerun, and sealed-first Hydrogen reviews REV-M2A-IMPL and REV-M2A-DOM (both pass_with_notes, 0 reproducible defects)."
+}

@@ -1,0 +1,49 @@
+{
+    "review_id":  "REV-M2A-IMPL",
+    "task_id":  "M2A-001",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "570c6c6a-44a3-463d-8e74-a01f1d4042bc",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Untouched M1 files verified: git diff main..HEAD is empty for cpp/include/qtlab/bsm.hpp, cpp/src/bsm.cpp, and cpp/tests/test_bsm.cpp, and PricerBridge/parse_pricer_json/find_pricer_binary in python/qtlab_research/pricer_bridge.py remain unchanged via append-only extension. C++ American CRR pricer (american.hpp/.cpp) implements exact CRR lattice constants, pw table, simultaneous VA/VE backward induction, (N_eff, N_eff+1) averaging with BSM control variate max(BSM+EEP_lat, intrinsic), margin-2 stability N_stab=ceil(4*((r-q)/sigma)^2*T) capped at kMaxSteps=20000 with NumericalFailure, Case A (T==0) preceding Case B (sigma==0, T\u003e0), and exact Case B candidate {0,T}U{tau*} handling including fabs(q) in interior gamma and null kink/tie semantics. Brent IV solver (implied_vol.hpp/.cpp) implements 13 IvReason codes with deterministic precedence, zero silent clamping, exact bounds, bracket expansion, and zbrent (tol_sigma=1e-10, tol_price=1e-10, max_iter=100); 640-point round-trip grids pass with 0 violations on identifiable domain (Euro 552 ident max |sigma err|=4.82514e-11, max |resid|=8.56517e-10; Amer 541 ident max |sigma err|=2.18553e-10, max |resid|=7.8829e-10; max_iter=20). CLI and --batch-stdin NDJSON (bsm_cli.cpp) preserve M1 legacy JSON byte-for-byte, enforce mode matrix, _O_BINARY framing, 65536-byte line cap, and 1:1 line/id responses matching BatchPricerBridge strict validation. Study math (m2a_vrp_study.py) matches spec 3.3-3.8 (EEP, delta_abs_err_bps, VRP volpts/rel_pct, euro_iv_bias_volpts, Holm-Bonferroni m=3, _CountsCache(96,10000,20260301), abort-before-write regressions); outputs/m2a checks verify M1A 48/48, M1B 185/185, M1C 1559/1559, M1D 2269/2269, CLI_legacy 2269 legs + 25 spot checks all max_abs_diff=0.0, 2269 legs x 61 cols and 3040 cells with zero formula or IV-ordering violations (min iv_euro-iv_amer=-2.3989e-11, steps_effective=500, floor_binding=0, div_mismatch=0). Minor non-blocking notes: (1) ROADMAP.md line 58 still marks M2A In progress after commit 45c61d4 added the report/PDF; (2) test-only m2a_fixture.py sets steps_effective=0 instead of null on pre-bracket American IV rejections (real C++ CLI outputs null as specified)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "CMakeLists.txt",
+                          "cpp/include/qtlab/american.hpp",
+                          "cpp/src/american.cpp",
+                          "cpp/include/qtlab/implied_vol.hpp",
+                          "cpp/src/implied_vol.cpp",
+                          "cpp/src/bsm_cli.cpp",
+                          "cpp/tests/test_american.cpp",
+                          "cpp/tests/test_iv.cpp",
+                          "cpp/tests/test_cli_m2a.cpp",
+                          "python/qtlab_research/pricer_bridge.py",
+                          "python/qtlab_research/m2a_vrp_study.py",
+                          "python/qtlab_research/m2a_fixture.py",
+                          "python/tests/test_m2a_batch_bridge.py",
+                          "python/tests/test_m2a_vrp_study.py",
+                          "python/tests/test_pricer_bridge.py",
+                          "python/tests/test_real_pricer_integration.py",
+                          "outputs/m2a/m2a_regression_report.json",
+                          "outputs/m2a/summary_metrics.json",
+                          "outputs/m2a/m2a_leg_results.csv",
+                          "outputs/m2a/m2a_cell_summary.csv",
+                          "outputs/m2a/m2a_primary_tests.csv",
+                          "outputs/m2a/m2a_convergence.csv",
+                          "outputs/m2a/m2a_iv_exclusions.csv",
+                          "outputs/m2a/m2a_ticker_summary.csv"
+                      ],
+    "commands_executed":  [
+                              "git diff main..HEAD -- cpp/include/qtlab/bsm.hpp cpp/src/bsm.cpp cpp/tests/test_bsm.cpp; ctest --test-dir build --output-on-failure (4/4 passed); ctest --test-dir build -V (19622 C++ checks, 0 failures); Get-FileHash build\\Release\\bsm_pricer_cli.exe -Algorithm SHA256 (897819058CC3E8E052ADD504DB057CB7CFB60FD7DF976081AB4E4A385B5A0723); pytest python/tests/test_m2a_batch_bridge.py python/tests/test_m2a_vrp_study.py python/tests/test_pricer_bridge.py python/tests/test_real_pricer_integration.py -v with QTLAB_REQUIRE_REAL_PRICER=1 (47 passed); pytest python/tests -v with QTLAB_REQUIRE_REAL_PRICER=1 (205 passed); python spot-check of outputs/m2a/m2a_leg_results.csv and m2a_cell_summary.csv; verify-setup.ps1 (ALL WORKFLOW SETUP CHECKS PASSED)"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-22T14:03:53Z",
+    "version":  1
+}

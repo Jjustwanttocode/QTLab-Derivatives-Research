@@ -1,0 +1,52 @@
+{
+    "review_id":  "REV-OE-11-DOM",
+    "task_id":  "OE-11-REV-DOM",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "eef18926-d1a6-4663-a1d6-94b6dd79e6e6",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "Contract preservation verified: cpp/src/bsm_cli.cpp changes only LineReader::next via _read/::read (EINTR-safe) with 65536-byte limit, CRLF stripping, overflow recovery, M1 legacy JSON, M2A American/IV JSON, and reason codes preserved. Clean Release build (MSVC 19.52.37029.0 /W4 /fp:precise, Ninja, 0 warnings) passed ctest 4/4 and pytest 310/310 (QTLAB_REQUIRE_REAL_PRICER=1); check_baseline.py matches M2A binary (89781905...) bit-for-bit on all synthetic prices/IVs while open_pipe.response_before_eof_in_2s flips false-\u003etrue.",
+                     "m2a_fixture.py alignment verified: pre-bracket American IV rejections retain steps_effective=None (matching C++ implied_vol.cpp:84,166 and bsm_cli.cpp:229-230 null), populating steps_effective only once sigma_lo is evaluated. Minor pre-existing gap: m2a_fixture.implied_vol lacks C++ line 139 sigma_lo \u003c sigma_cap guard for extreme |r-q|, though pricer_bridge.validate_batch_success catches any resulting sigma_lo \u003e sigma_hi.",
+                     "premium_tolerance() and IV bracket coherence: premium_tolerance=1e-10*max(1,|values|) is mathematically appropriate for the equality checks abs((price-bsm)-eep)\u003c=tol and abs(intr-want)\u003c=tol; IV bracket checks (sigma_lo\u003c=sigma_hi, lower_bound\u003c=upper_bound, slack=1e-12*max(1,|sigma_hi|) on OK) are sound without false residual caps. However, pricer_bridge.py:312-315 subtracts tol on price\u003cbsm-tol (dead code) and price\u003cintr-tol, masking real arbitrage violations up to tol.",
+                     "Benchmark methodology \u0026 fairness audited (docs/oe11_batch_benchmark.md): payload SHA-256 e442c593bef282d83e8c816a68efb52e21758ef50c6f987e3ec438423507400a reproduced bit-for-bit; 0 price mismatches vs BatchPricerBridge across all variants/repeats; matched hardware/OS/Python/flags documented; clean independent run gave legacy 7.371s (67.8 req/s), bounded batch 0.127s (3928 req/s), whole batch 0.071s (7080 req/s), persistent.run 0.122s (4106 req/s, 60.5x vs legacy, 1.72x vs whole), consistent with reported ~63x/~1.7x. Notes: (a) ref BatchPricerBridge pre-warms binary OS page cache before legacy cold run; (b) parent PeakWorkingSetSize is cumulative across process; (c) PersistentPricerBridge.price_many (M2B drop-in path doing extra parse_pricer_json(json.dumps(resp))) measured 0.1336s median (3741 req/s, ~55.2x vs legacy).",
+                     "m2b_ewma_study.py historical default preserved: untouched since 0f26afa (still uses PricerBridge at line 3090). Opt-in parity test of m2b_ewma_study.run_study (AMD,KO,SPY, 4 wks) under PersistentPricerBridge vs PricerBridge completed 184 requests in 1 subprocess with 0.0 max_abs_diff and m1b_spy regression match."
+                 ],
+    "reproducible_defects":  [
+                                 "python/qtlab_research/pricer_bridge.py:312-315 (validate_batch_success): line 312 (if price \u003c bsm - tol:) is provably unreachable dead code because line 303 (eep \u003c 0.0) and line 309 (abs((price - bsm) - eep) \u003e tol) already imply price \u003e= bsm - tol; moreover subtracting tol = 1e-10 * max(1, |price|, |bsm|, |eep|, |intr|) on lines 312 \u0026 314 masks small arbitrage/monotonicity violations in [bound - tol, bound). Reproduced via parse_batch_output accepting (1) deep-ITM put S=100,K=200 with price = intrinsic - 0.5*tol (99.999999995 \u003c 100.0, tol=1.000001e-8) and consistent eep, and (2) ATM put S=K=100 with price = bsm_european_price - 0.5*tol (tol=6.091294e-10) and eep=0.0. Per docs/m2a_spec.md s1.9 I2, cpp/src/american.cpp:185, and shortest round-trip JSON, price \u003e= bsm and price \u003e= intrinsic hold bitwise (0 tolerance, like line 303).",
+                                 "docs/oe11_batch_benchmark.md:10,72: claims \u0027the 7 open-pipe tests fail on the M2A binary\u0027, whereas Section 1 of python/tests/test_oe11_persistent_batch.py (lines 104-198) actually contains 9 open-pipe interactive tests and all 9 fail with _queue.Empty when run against ..\\repo\\build\\Release\\bsm_pricer_cli.exe (9 failed, 2 closed-pipe/single-shot passed)."
+                             ],
+    "evidence_refs":  [
+                          "git:e70e68f",
+                          "git:b1db4fe",
+                          "cpp/src/bsm_cli.cpp:581-614",
+                          "python/qtlab_research/pricer_bridge.py:162-170",
+                          "239-374",
+                          "492-696",
+                          "python/qtlab_research/m2a_fixture.py:273-336",
+                          "python/qtlab_research/m2b_ewma_study.py:1391-1427",
+                          "2585-2605",
+                          "3090",
+                          "python/tests/test_oe11_persistent_batch.py:104-540",
+                          "docs/oe11_batch_benchmark.md:1-262",
+                          "docs/m2a_spec.md:129-142",
+                          "251-287"
+                      ],
+    "commands_executed":  [
+                              "git diff b1db4fe e70e68f -- cpp/ python/ docs/oe11_batch_benchmark.md (exit 0, empty)",
+                              "cmake -S . -B \u003cscratch\u003e\\build-oe11-dom -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build ... --parallel 4 \u0026\u0026 ctest --test-dir ... --output-on-failure (0 warnings, 4/4 passed, 56.78s; binary SHA-256 5e5f1d3c83c9096734de20bd08467ba158adbbed855e39a84ed60f6532f45722)",
+                              "pytest python/tests -q -ra with QTLAB_REQUIRE_REAL_PRICER=1 (310 passed in 558.33s)",
+                              "check_baseline.py --repo . --binary \u003cscratch\u003e\\build-oe11-dom\\bsm_pricer_cli.exe vs ..\\repo\\build\\Release\\bsm_pricer_cli.exe",
+                              "pytest python/tests/test_oe11_persistent_batch.py -k \u003csection1_11_tests\u003e with QTLAB_PRICER_BIN=..\\repo\\build\\Release\\bsm_pricer_cli.exe (9 failed _queue.Empty, 2 passed)",
+                              "python -B oe11_bench_verify.py --binary \u003cscratch\u003e\\build-oe11-dom\\bsm_pricer_cli.exe --n 500 --chunk 100 --repeats 5 (payload SHA-256 e442c593..., 0 failures)",
+                              "python -B probe testing parse_batch_output with price = intrinsic - 0.5*tol and price = bsm - 0.5*tol (both masked/accepted)",
+                              "python -B probe testing PersistentPricerBridge.price_many(500 keys) and m2b_ewma_study.run_study parity (184 reqs, 1 subprocess, 0.0 max_abs_diff)"
+                          ],
+    "assumptions":  [
+                        "Windows 11 10.0.26300, i7-13700KF (24 logical CPUs), 31.8 GB RAM, CPython 3.12.10, MSVC 19.52.37029.0; clean build binary SHA-256 differs from builder\u0027s build/oe11-verify binary due to MSVC PE build metadata.",
+                        "OE-10-BLD worker running concurrently on the host may introduce minor wall-clock variance in benchmark timings."
+                    ],
+    "timestamp":  "2026-12-27T11:34:52Z",
+    "version":  1
+}

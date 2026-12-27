@@ -1,0 +1,26 @@
+{
+    "review_id":  "REV-M2A-DOM",
+    "task_id":  "M2A-001",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "8ea2377e-4fd4-4aff-8126-54864ccaca51",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Sealed-first audit passed with zero reproducible defects and 5 non-blocking notes. 1) Freeze integrity: docs/m2a_spec.md committed in a2c166e (2026-12-22 20:56:17 +0800; PROP-M2A-SPEC accepted 12:55:52Z) strictly predates 78d6b51 (21:24:46), 0be45f8 (21:30:04), outputs/m2a/* (21:37:45-48), and 45c61d4 (21:55:15), with 0 diff to HEAD. 2) Empirical cross-check: all headline and table numbers in docs/m2a_study_report.md, docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf (6 pages), and PROP-M2A-RESULT.json match outputs/m2a/*.csv, summary_metrics.json, and m2a_regression_report.json across H1-H3 + Holm m=3 (H3 -18.08 pct CI [-30.67,-12.05] p=0.0029 Holm p=0.0087 reject; H1 +0.065 bps Holm p=1.0000; H2 -1.61 pts Holm p=1.0000), cohort x type decomposition (1,047 Call+Put paired + 175 single-leg = 1,222 TW / 2,269 legs; 0 intrinsic-floor bindings), dividend classes (0/2,269 mismatches; 5 PEP q\u003er legs), ex-div call split (227 eq / 36 SPY), VRP + Euro put IV bias (+0.150 pts combined_15, +0.185 SPY, max +0.409), 4-bucket staircase + sparsity flags, 16-ticker table (MSTR no_data), IV exclusions (1,222 rows, 2,269/2,269 OK, 0 rejections, 0 ordering violations), L in {2,4,6,8,12} sensitivity (H3 p\u003c=0.0075), convergence (N=500 vs 1000 max 0.02855 bps, 0/2,269 warnings), worked contracts (PG/MRK/TSLA/PLTR), and M1A-M1D + CLI_legacy regressions (max_abs_diff=0.0; baseline and bsm_pricer_cli.exe SHA-256 verified). 3) Scientific honesty \u0026 offline budget: backward-looking IV - RV60 spread (VRP proxy) framing, continuous-q discrete-dividend limitation, unknown EOD freshness, no borrow cost, flat 1M rate, single ATM strike, deep-ITM identifiability, and shared calendar disclosed; post-hoc H3 LOO (-14.16 to -24.49 pct; 3 well-covered -22.38 pct; abs -12.33 pts) verified and tagged exploratory=true; sandboxed offline --use-cache rerun reproduced all 7 CSVs and m2a_regression_report.json byte-for-byte (summary_metrics identical excl git_sha 0be45f8 vs 45c61d4); M2B/M2C out of scope and untouched. 4) Git exclusions: .env, data/, outputs/, build/, .venv/ git-ignored and absent from git ls-files and git diff main..HEAD. Non-blocking notes: (a) report sec 7.1 prints PG put Amer abs err as USD 1.415 vs exact USD 1.414485 (USD 1.414 at 3 dec; 83.48 bps and PDF USD 1.41 exact); (b) ROADMAP.md lines 14,32,58 still state M2A in progress / report next from 0be45f8, and README.md Repo map omits M2A C++/docs entries despite sec 7; (c) summary_metrics.json has pre-45c61d4 git_sha 0be45f8 and names total 1,222 TW counts.n_paired_ticker_weeks (clarified in report lines 12,155); (d) h3_step checks sparsity on combined regimes rather than per-bucket (AMD 3 wks, COIN 1 wk disclosed in prose/LOO); (e) PROP-M2A-RESULT.json cites summary_metrics.json without inline H1-H3 estimates/Holm p-values."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/m2a_spec.md; docs/m2a_study_report.md; docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf; outputs/m2a/summary_metrics.json; outputs/m2a/m2a_regression_report.json; outputs/m2a/m2a_primary_tests.csv; outputs/m2a/m2a_cell_summary.csv; outputs/m2a/m2a_block_sensitivity.csv; outputs/m2a/m2a_iv_exclusions.csv; outputs/m2a/m2a_ticker_summary.csv; outputs/m2a/m2a_convergence.csv; outputs/m2a/m2a_leg_results.csv; README.md; ROADMAP.md; .workflow/memory/proposals/PROP-M2A-RESULT.json"
+                      ],
+    "commands_executed":  [
+                              "git diff a2c166e..HEAD -- docs/m2a_spec.md; git diff --name-only main..HEAD; git check-ignore -v .env data/ outputs/ build/ .venv/; Get-FileHash build\\Release\\bsm_pricer_cli.exe and M1A-M1D baselines; build\\Release\\test_bsm/test_american/test_iv/test_cli_m2a.exe (19,622 checks, 0 failures); pytest test_m2a_batch_bridge.py test_m2a_vrp_study.py test_real_pricer_integration.py (35/35 passed); python -m qtlab_research.m2a_vrp_study --use-cache into scratch (bitwise match on 7 CSVs + regression JSON); Python cross-check of all report/PDF tables vs outputs/m2a"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-22T14:02:10Z",
+    "version":  1
+}

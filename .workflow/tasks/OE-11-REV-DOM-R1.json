@@ -1,0 +1,37 @@
+{
+    "task_id":  "OE-11-REV-DOM-R1",
+    "parent_id":  "OE-11",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "3af8df2d-672b-48d8-8c83-48740561692b",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-11 R1 follow-up domain review at ea65f1e",
+    "inputs":  [
+                   "python/qtlab_research/pricer_bridge.py",
+                   "python/tests/test_oe11_persistent_batch.py",
+                   "docs/oe11_batch_benchmark.md",
+                   ".workflow/memory/reviews/REV-OE-11-DOM.json"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-11-DOM-R1.json",
+    "commands_executed":  [
+                              "cmake/ninja (build/oe11-r1-rev); pytest targeted 3 files (QTLAB_REQUIRE_REAL_PRICER=1); real-CLI -0.5*tol \u0026 1-ulp probes"
+                          ],
+    "observed_results":  [
+                             "REV-OE-11-DOM-R1 submitted (model=gemini-4-hydrogen-xhigh): pass_with_notes, 0 code/test blockers. Both REV-OE-11-DOM defects verified fixed on ea65f1e; 101/101 targeted pytest passed (158.60s). Non-blocking doc note: docs/oe11_batch_benchmark.md:13 Table 1 row 4 still cites \u0027- tol\u0027 wording."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Verify both REV-OE-11-DOM defects resolved on ea65f1e and submit REV-OE-11-DOM-R1",
+    "created_at":  "2026-12-27T11:57:55Z",
+    "updated_at":  "2026-12-27T12:04:29Z"
+}

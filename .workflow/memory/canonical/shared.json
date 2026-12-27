@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-07T09:01:28Z",
+    "updated_at":  "2026-12-27T16:24:03Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -303,6 +303,78 @@
                         "supersedes":  "",
                         "resolution_note":  "Verified against outputs/m1d/*, M1B/M1C 0.0 regressions, and passing Hydrogen R2 reviews REV-M1D-IMPL-R2 and REV-M1D-DOM-R2.",
                         "timestamp":  "2026-12-07T09:01:28Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-M2A-SPEC",
+                        "proposal_id":  "PROP-M2A-SPEC",
+                        "origin":  "researcher-10",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "interface_dependency",
+                        "status":  "accepted",
+                        "title":  "M2A frozen specification: C++17 CRR American tree, IV solver, and M1B-M1D VRP decomposition",
+                        "content":  "CRR: dt=T/N, u=exp(sigma*sqrt(dt)), d=exp(-sigma*sqrt(dt)), p=(exp((r-q)dt)-d)/(u-d), disc=exp(-r dt); default N=500; price = max(BSM + 0.5*((A_N-E_N)+(A_N1-E_N1)), intrinsic) so P_Amer \u003e= BSM and \u003e= intrinsic bitwise; Greeks delta/gamma from tree levels 1-2 with same control variate, vega central FD h=min(0.01,sigma/2) per 0.01 vol; stability rule N_eff=max(N, ceil(4(r-q)^2 T/sigma^2)), error above 20000; exact T=0 and sigma=0 deterministic exercise boundaries incl interior t*=ln(rK/(qS))/(r-q); vega null at sigma=0 American. IV: Brent zbrent, sigma_lo 1e-4 (Amer max(1e-4, 2|r-q|sqrt(T/N))), sigma_hi 5 doubling to cap 20, tol_sigma=1e-10, tol_price=1e-10, max_iter=100; reason codes NONFINITE_PRICE NONPOSITIVE_PRICE EXPIRED SUB_INTRINSIC BELOW/AT_LOWER_BOUND ABOVE/AT_UPPER_BOUND BELOW_SIGMA_FLOOR ABOVE_SIGMA_CAP NUMERICAL_FAILURE NO_CONVERGENCE OK; quote rejections are ok:true iv:null exit 0, malformed args ok:false exit 2; legacy European JSON byte-for-byte. Study: cache-only M1D legs, EEP and delta-abs-error at sigma60, American/European IV minus sigma60, 4 vol buckets, fixed ticker dividend classes, equal-stock weights, week-block bootstrap 10000 seed 20260301 L=6 (2,4,6,8,12), Holm over H1 dAE\u003c0, H2 VRP_amer\u003e0, H3 within-stock 40-60 vs 60plus relative VRP two-sided; abort on any M1A/M1B 185/M1C 1559/M1D regression drift; outputs/m2a schema; continuous-q limitation; exploratory flag.",
+                        "evidence_refs":  [
+                                              "docs/m2a_spec.md"
+                                          ],
+                        "assumptions":  [
+
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Lead scrutinized docs/m2a_spec.md: CRR average (N,N+1) + BSM control variate preserves exact bitwise invariants and I3 (including r\u003e=0/q\u003c=0 call \u0026 r\u003c=0/q\u003e=0 put); Case B deterministic tau* formula and B1-B7 vectors verified analytically; stability margin-2 rule, Brent zbrent tolerances, 12 reason codes, backward-compatible CLI + NDJSON batch contract, Holm m=3 confirmatory family (H1-H3), and M1A-M1D regression checks approved as frozen pre-analysis spec.",
+                        "timestamp":  "2026-12-22T12:55:52Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-M2A-RESULT",
+                        "proposal_id":  "PROP-M2A-RESULT",
+                        "origin":  "researcher-10",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "M2A empirical decomposition: American CRR EEP vs backward-looking IV-RV60 spread (2024-2025)",
+                        "content":  "Regressions (max_abs_diff=0.0): M1A 48/48, M1B 185/185, M1C 1559/1559, M1D 2269/2269, CLI_legacy bitwise match. IV solver: 2269/2269 Euro OK and 2269/2269 Amer OK (0 rejections across all 12 non-OK codes, 3-7 Euro / 3-6 Amer Brent iterations, 0 ordering violations). Convergence at N=500 vs N=1000: median 0.00054 bps, p95 0.01785 bps, max 0.02855 bps, 0/2269 warnings. EEP at sigma_60 (equal-stock): combined_15 0.831 bps (USD 0.0173/sh; calls 0.003 bps, puts 1.698 bps) vs 84.29 bps European MAE; SPY 1.067 bps (puts 2.114 bps) vs 44.51 bps MAE; dividend_staples_healthcare put EEP 0.942 bps vs modest_dividend_tech 2.334 bps and zero_dividend_extension 2.224 bps (0/2269 dividend_class_mismatch legs). Naive Euro IV bias: +0.150 vol pts on combined_15 puts (+0.185 on SPY puts). IV-RV60 (backward-looking VRP proxy) monotone bucket staircase in combined_15: below_20pct +2.38 vol pts (+15.20 pct, dAE -0.348 bps), 20_to_40pct -0.60 pts (-1.83 pct, dAE +0.004 bps), 40_to_60pct -4.13 pts (-5.45 pct, dAE +0.204 bps), at_least_60pct -11.66 pts (-15.33 pct, dAE +0.614 bps). H3 survives L in {2,4,6,8,12} (p \u003c= 0.0075) and exploratory LOO (-14.16 to -24.49 pct; 3 well-covered stocks NVDA/TSLA/PLTR mean -22.38 pct, exploratory=true). Limitations disclosed: continuous-q under-states discrete ex-div call EEP (227 equity / 36 SPY ex-div calls), backward-looking IV-RV60 is not forward VRP, unknown EOD quote freshness, no borrow cost, MSTR no_data; M2B/M2C out of scope.",
+                        "evidence_refs":  [
+                                              "docs/m2a_study_report.md",
+                                              "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf",
+                                              "outputs/m2a/summary_metrics.json",
+                                              "outputs/m2a/m2a_regression_report.json"
+                                          ],
+                        "assumptions":  [
+
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Verified against outputs/m2a/*, M1A-M1D + CLI_legacy 0.0 regressions, 4/4 CTest (19,622 checks), 205/205 real-pricer pytest, bitwise offline rerun, and sealed-first Hydrogen reviews REV-M2A-IMPL and REV-M2A-DOM (both pass_with_notes, 0 reproducible defects).",
+                        "timestamp":  "2026-12-22T14:04:44Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-RC1-CANDIDATE",
+                        "proposal_id":  "PROP-RC1-CANDIDATE",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC1-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "decision",
+                        "status":  "accepted",
+                        "title":  "RC1 local release candidate (M2A + OE-11 + OE-10 @ 85e682d) and subsequent-release replay plan",
+                        "content":  "RC1 candidate branch shared/RC1-001-m2a-oe11-oe10 (HEAD 85e682d, local-only: no push, no PR, no merge) composes M1/M1B-M1D + M2A + OE-11 + OE-10 cleanly onto main@7c39619: 7c39619 -\u003e c08d53c (full 5-commit M2A history) -\u003e 9740162 (cherry-pick e70e68f: OE-11 open-pipe repair \u0026 PersistentPricerBridge) -\u003e 8231f00 (cherry-pick 3f8b467: OE-10 oe10.v1 core \u0026 stress tests) -\u003e 1477307 (cherry-pick cbea38a: OE-10 CLI/NDJSON/bridge wiring) -\u003e c96b8fa (cherry-pick ea65f1e: OE-11-CORR-R1 strict zero-tolerance bounds \u0026 IV exercise validation) -\u003e 85e682d (focused RC1 docs commit across docs/oe10_spec.md, docs/oe10_iv_quality_note.md, docs/oe11_batch_benchmark.md, docs/release_replay_plan.md, README.md, ROADMAP.md; 19 files changed above c08d53c; M2B and OE-20..OE-60 explicitly excluded as subsequent releases). OE-11 fixes included in RC1 (docs/oe11_batch_benchmark.md): raw _read/read open-pipe LineReader in cpp/src/bsm_cli.cpp (9 open-pipe framing tests fail on unfixed M2A binary and pass on RC1), opt-in PersistentPricerBridge (~63x faster than process-per-call and within ~1.7x of whole-batch on 500 synthetic European requests, payload SHA-256 e442c593...400a), strict zero-tolerance American lower bounds (price \u003c bsm, price \u003c intrinsic), IV request \u0027exercise\u0027 validation in request_kind, true-integer \u0027steps\u0027 enforcement (numbers.Integral, not bool), swapped-style rejection, and m2a_fixture steps_effective: None parity. RC1-BLD local sanity at 85e682d: MSVC Release /W4 /fp:precise 17/17 targets 0 warnings (bsm_pricer_cli.exe SHA-256 6AD8C0A6CDDB0D37449591B3DC1C3114295C578BD5051616163144561487F230), ctest 5/5 passed, targeted pytest 101 passed (0 failed, 0 skipped); awaiting fresh exact-head REV-RC1-IMPL and REV-RC1-DOM. Corrected subsequent-release replay order (docs/release_replay_plan.md; scratch replay from 7c39619 matched all 92 code/build files at d886908 byte for byte): (2) M2B a51d3e8 (full M2B, reconcile base/docs); (3) FD/Dividends/MC ef5d813 -\u003e 93de077 -\u003e 51f652c -\u003e 088c54d -\u003e 40cee45 (088c54d edits a CMakeLists.txt target list already containing OE-50 \u0026 OE-51; direct patch immediately after ef5d813 failed); (4) Exercise Study OE-21 9029b6b -\u003e 3d24f20 (scrub developer-local cache fallback paths in python/tests/test_oe21_matched_study.py before publication); (5) Chain Eligibility OE-30 3f9f715 (scrub developer-local cache fallback path in python/tests/test_oe30_chain_report.py before publication); (6) Portfolio Risk OE-40 708a3cc (must land before fcfb5a7); (7) Smile \u0026 Risk Hook OE-31 fcfb5a7 (edits oe40_risk.py and test_oe40_risk.py first created in 708a3cc); (8) Offline Demo OE-60 d7ad4bc + bd3ba23 + REV-OE-60-DOM-R1 (correct stale OE-60 pending-review text). Carried-forward non-blocking later-stage reviewer notes (outside RC1): OE-51 (cpp/src/oe51_mc_cli.cpp negative std::stoull wrap on --paths/--steps/--seed \u0026 silently ignored unknown CLI flags; cpp/src/mc.cpp 2^-53 tie-to-even U=1.0 clamped in inv_norm_cdf) and OE-31 (python/qtlab_research/oe31_smile.py _nelder_mead_2d max_evals+2 overshoot \u0026 _zeliade_inner_solve low-variance/steep-skew |rho|-\u003e1 or tiny-m boundary faces).",
+                        "evidence_refs":  [
+                                              "docs/release_replay_plan.md",
+                                              "docs/oe11_batch_benchmark.md",
+                                              "docs/oe10_spec.md",
+                                              "docs/oe10_iv_quality_note.md",
+                                              "README.md",
+                                              "ROADMAP.md"
+                                          ],
+                        "assumptions":  [
+                                            "Local-only release candidate; no push, PR, or merge is performed without pre-push notification and explicit user approval on the exact PR revision",
+                                            "Zero private local paths or secrets appear in RC1 candidate documentation or proposals; exact-head review is tracked under REV-RC1-IMPL and REV-RC1-DOM"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted RC1 composition (7c39619 -\u003e c08d53c -\u003e 9740162 -\u003e 8231f00 -\u003e 1477307 -\u003e c96b8fa -\u003e 85e682d), OE-11 fixes, and corrected subsequent-release replay order.",
+                        "timestamp":  "2026-12-27T16:24:03Z",
                         "version":  1
                     }
                 ]

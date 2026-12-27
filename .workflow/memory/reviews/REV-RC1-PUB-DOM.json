@@ -1,0 +1,54 @@
+{
+    "review_id":  "REV-RC1-PUB-DOM",
+    "task_id":  "RC1-PUB-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "bc22303b-3290-496c-af8b-9ade7a0b4c53",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS (Exact HEAD, zero pricing/test/report diff, and untouched local refs): HEAD == 63207821e7a973e55d44c081b8d281a3fbc75b02 on shared/RC1-PUB-m2a-oe11-oe10. git diff d39849a HEAD -- . \u0027:!.gitattributes\u0027 \u0027:!docs/release_replay_plan.md\u0027 \u0027:!.workflow\u0027 is empty (exit 0); diff vs 85e682d and 87f3f9a (REV-RC1-IMPL/DOM reviewed tree) excluding .gitattributes, docs/release_replay_plan.md, and .workflow is also empty. Root .gitattributes adds only \u0027*.pdf binary\u0027 (binary: set verified via git check-attr on both PDFs). Original local refs remain untouched: shared/RC1-001-m2a-oe11-oe10=d39849a, shared/OE-00-local-integration=d886908, shared/M2A-american-tree-iv-vrp=c08d53c, trading-research/M2B-ewma-volatility-study=a51d3e8, rc1-build=85e682d, main=7c39619, origin/main=7c39619.",
+                     "PASS (docs/release_replay_plan.md accuracy \u0026 preserved Sprint notes): Lines 4, 15, and 17 accurately document clean publication branch shared/RC1-PUB-m2a-oe11-oe10 (replayed from d39849a with GitHub no-reply identity), root .gitattributes (\u0027*.pdf binary\u0027), and Stage 3 (OE-20) appending \u0027tests/fixtures/oe20/** -text\u0027 to existing .gitattributes (verified against git show 088c54d -- .gitattributes). All prior dependency/hygiene/reviewer notes remain preserved and verified against 7c39619..d886908: 088c54d CMakeLists.txt dependency on 93de077+51f652c, 708a3cc before fcfb5a7, OE-60 (d7ad4bc + bd3ba23 + REV-OE-60-DOM-R1), OE-21/OE-30 path scrubs, and section 3 carried-forward OE-51 (stoull/unknown CLI flags; U=1.0 tie-to-even rounding) and OE-31 (_nelder_mead_2d max_evals+2; _zeliade_inner_solve boundary faces) notes.",
+                     "PASS (Fresh Windows core.autocrlf=true clone \u0026 strict 6-page PDF integrity): Fresh clone of shared/RC1-PUB-m2a-oe11-oe10 with -c core.autocrlf=true had clean git status (HEAD=6320782). M2A PDF (docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf) is 245,732 bytes, SHA-256 168FE3C5F799B2C59044FA77009E4A8E2B306BC15D7007B63529D525B67D4983, 6 pages parsing cleanly with pypdf 7.2.0 PdfReader(..., strict=True), matching docs/m2a_study_report.md headings and statistics (H1-H3, -18.08% / p_adj=0.0087, 0.831 bps EEP, -1.61 vol pts VRP, 2,269 legs / 2,084 combined_15, MSTR no_data). M1D PDF (docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf) is 366,136 bytes, SHA-256 EBD4BCBB5E3A8C8A3524CC99EFFA2434BFF183B09B2D38A056F233274854FC0E, 6 pages parsing cleanly with strict=True. Temp clone deleted cleanly.",
+                     "PASS (Outgoing history privacy \u0026 identity): All 15/15 commits in origin/main..HEAD use \u0027Johann Ng Yan Han \u003c168192744+Jjustwanttocode@users.noreply.github.com\u003e\u0027 for both Author and Committer (0 mismatches). 0/13 commits in 7c39619..d39849a are ancestors of HEAD. Zero emails appear in origin/main..HEAD commit bodies, across all 268 non-PDF tracked files in HEAD, or in pypdf-extracted text/metadata of both PDFs. Zero C:\\\\Users\\\\... or developer-name strings appear in any of the 79 outgoing files changed in origin/main..HEAD.",
+                     "PASS (Recomputed PR counts, preserved RC1 evidence \u0026 setup gates): origin/main..HEAD comprises 15 commits, 79 total files changed (30 non-.workflow/: +10,280/-75 across 29 text files plus 1 binary M2A PDF; 49 .workflow/: +1,972/-13), total +12,252/-88 text lines plus 1 binary PDF. Prior REV-RC1-IMPL and REV-RC1-DOM evidence (CTest 5/5, pytest 281/281 with QTLAB_REQUIRE_REAL_PRICER=1, 2,269-leg M2A CSV audit) remains valid because pricing/test/report code has 0 diff vs 87f3f9a and d39849a. verify-setup.ps1 passed all checks on HEAD 6320782.",
+                     "NOTE-1 (Preserved RC1 domain/model disclosures): All prior oe10.v1 and M2A disclosures remain intact and non-blocking: untuned T5 overall miss (545/1,961 = 27.79%, 434 weak all QUOTE_SENSITIVE + 111 unidentified, 0/445 near-ATM), T8 near-intrinsic quote-noise blind spot (36/2,882 = 1.25% American false accepts, worst K=115 put |err|=0.1212 reliable), continuous-q dividend assumption (under-states call EEP inside discrete ex-dividend windows, over-states outside), backward-looking IV - RV60 VRP-proxy interpretation, and MSTR permanent no_data (0 legs).",
+                     "NOTE-2 (Pre-existing origin/main reference \u0026 local state): Untouched origin/main file docs/m1_math_reference.md:7 (and pre-existing setup workflow files outside origin/main..HEAD) retain an inherited local Python path from 7c39619; zero outgoing files introduce local paths. Working tree untracked items (.agents/skills/qtlab-engine/, OPTIONS_ENGINE_ROADMAP.md) remain outside HEAD. Branch shared/RC1-PUB-m2a-oe11-oe10 is local-only (not pushed, no PR opened, no merge); CI (.github/workflows/workflow-setup-checks.yml) must pass on exact PR head after Lead pushes, and explicit user approval is required before merge."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          ".gitattributes",
+                          "docs/release_replay_plan.md",
+                          "docs/m2a_study_report.md",
+                          "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf",
+                          "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf",
+                          "docs/oe10_spec.md",
+                          "docs/oe10_iv_quality_note.md",
+                          "docs/oe11_batch_benchmark.md",
+                          "docs/m2a_spec.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          ".workflow/memory/reviews/REV-RC1-DOM.json",
+                          ".workflow/memory/reviews/REV-RC1-IMPL.json",
+                          ".workflow/tasks/RC1-PUB-REV-DOM.json",
+                          ".workflow/tasks/RC1-PUB-BLD.json",
+                          ".github/workflows/workflow-setup-checks.yml",
+                          ".github/PULL_REQUEST_TEMPLATE.md"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD shared/RC1-001-m2a-oe11-oe10; git show-ref; git diff d39849a HEAD -- . \u0027:!.gitattributes\u0027 \u0027:!docs/release_replay_plan.md\u0027 \u0027:!.workflow\u0027 (empty, exit 0); git diff 85e682d 59bf9a2 --stat (empty); git diff 59bf9a2 HEAD -- . \u0027:!.gitattributes\u0027 \u0027:!docs/release_replay_plan.md\u0027 \u0027:!.workflow\u0027 (empty); git diff d39849a HEAD -- .gitattributes docs/release_replay_plan.md",
+                              "git show 088c54d -- .gitattributes; git check-attr --all -- docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf (both binary: set)",
+                              "git clone -c core.autocrlf=true --branch shared/RC1-PUB-m2a-oe11-oe10 --single-branch . $env:TEMP\\rc1-pub-rev-dom-* -\u003e clean status, M2A PDF 245,732 bytes SHA256 168FE3C5... 6 pages strict=True, M1D PDF 366,136 bytes SHA256 EBD4BCBB... 6 pages strict=True, 0 emails in PDF text/metadata; temp clone deleted cleanly",
+                              "Python audit of origin/main..HEAD: 15 commits (all Author/Committer no-reply), 0/13 commits from 7c39619..d39849a are ancestors of HEAD, 79 files (30 non-.workflow +10,280/-75 + 1 binary PDF; 49 .workflow +1,972/-13; total +12,252/-88), 0 emails in commit bodies or 268 non-PDF tracked files in HEAD, 0 local paths in 79 outgoing files",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1 (ALL WORKFLOW SETUP CHECKS PASSED)"
+                          ],
+    "assumptions":  [
+                        "Independent initial review (-IndependentInitial) submitted before reading REV-RC1-PUB-IMPL.json, .workflow/DASHBOARD.md, or any sibling RC1-PUB review.",
+                        "Read-only review on repository, git history, branches, docs, and global git config; temporary clone under $env:TEMP was deleted cleanly prior to review submission.",
+                        "C++/Python test evidence relies on REV-RC1-IMPL and REV-RC1-DOM (verified on 87f3f9a) combined with verified 0-byte diff across all pricing/test/report files between 87f3f9a, d39849a, and HEAD 6320782; CI on PR head remains required after push."
+                    ],
+    "timestamp":  "2026-12-27T17:16:44Z",
+    "version":  1
+}

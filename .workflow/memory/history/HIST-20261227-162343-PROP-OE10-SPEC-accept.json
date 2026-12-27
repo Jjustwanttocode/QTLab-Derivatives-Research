@@ -1,0 +1,31 @@
+{
+    "history_id":  "HIST-20261227-162343-PROP-OE10-SPEC-accept",
+    "timestamp":  "2026-12-27T16:23:42Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE10-SPEC",
+                            "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC1-RES",
+                            "workstream":  "options-pricing",
+                            "record_type":  "decision",
+                            "status":  "proposed",
+                            "title":  "OE-10 frozen pre-analysis specification (oe10.v1, 2026-12-27) replayed on RC1 (85e682d)",
+                            "content":  "Frozen pre-analysis specification oe10.v1 (original freeze date 2026-12-27, docs/oe10_spec.md; replayed on release candidate branch shared/RC1-001-m2a-oe11-oe10 @ 85e682d directly onto M2A c08d53c via commits 8231f00 [3f8b467] and 1477307 [cbea38a], without M2B or OE-20..OE-60). Root cause \u0026 analytic derivation: in the American immediate-exercise region where raw CRR root values satisfy A_N = A_{N+1} = I bitwise, the M2A control-variate estimator reduces to P_N(sigma) = I + (BSM(sigma) - E_bar(sigma)); by Diener \u0026 Diener (2004), the European CRR error oscillates in sigma with O(1/N) amplitude as the strike phase sweeps [0,1), creating multiple spurious roots (9 sign changes at N=500, 21 at N=1000, 7 at N=2000 for put S=100,K=108,T=1,r=0.05,q=0,sigma=0.10, P=8.000676238435329 -\u003e iv=1.1281% at N=500 while passing the legacy 1e-5*S=0.001 vega gate). Frozen opt-in multi-signal diagnostic rule oe10.v1 evaluates D1..D9 only when legacy reason == OK: D1 tests raw A_{N_eff} == I and A_{N_eff+1} == I individually via header-private american_crr_raw; classifies unidentified on U1 EXERCISE_REGION, U2 MULTIPLE_ROOTS (sign changes \u003e= 3 and spread \u003e 1e-2), U3 GRID_UNSTABLE (2N refined reason != OK or gap \u003e 1e-2), or U4 SIGNAL_BELOW_NOISE (lower_bound_gap \u003c= 4 * model_gap_refined); else weak on W1 GRID_SENSITIVE (gap \u003e 1e-3), W2 NEARBY_ROOTS, W3 SLOPE_INCONSISTENT, W4 QUOTE_SENSITIVE (delta=0.005 interval not OK or std::fabs(iv_plus - iv_minus) \u003e 2e-2 per OE10-2 in cpp/src/iv_diagnostics.cpp), W5 LOW_VEGA (\u003c 1e-5*S), or W6 REFINED_COARSER; else reliable (not_applicable when legacy reason != OK). Opt-in interface: additive C++ API implied_vol_diagnostics() (cpp/include/qtlab/iv_diagnostics.hpp, cpp/src/iv_diagnostics.cpp), CLI --iv-diagnostics (--mode iv only), NDJSON \u0027diagnostics\u0027: true; default M2A outputs and 13 legacy reason codes remain 100% bitwise unchanged. Freezes disjoint confirmatory stress grid (2,940 pts/style), tests T1-T10 \u0026 H-OE10, and docs/m2a_spec.md s2.6 erratum note (AT_LOWER_BOUND allowed on non-identifiable domain: Euro 44/88, Amer 42/99; ordering 0/540 identifiable violations, 6/58 non-identifiable plateau diffs). Local-only candidate state; no push/PR/merge.",
+                            "evidence_refs":  [
+                                                  "docs/oe10_spec.md",
+                                                  "cpp/include/qtlab/iv_diagnostics.hpp",
+                                                  "cpp/src/iv_diagnostics.cpp",
+                                                  "cpp/include/qtlab/american.hpp",
+                                                  "cpp/src/american.cpp"
+                                              ],
+                            "assumptions":  [
+                                                "All oe10.v1 thresholds were frozen on 2026-12-27 before running the 2,940-point confirmatory stress grid; no threshold was tuned after viewing stress outcomes",
+                                                "RC1 (shared/RC1-001-m2a-oe11-oe10 @ 85e682d) omits M2B and OE-20..OE-60; exact-head review is tracked under REV-RC1-*"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-27T16:21:37Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Accepted frozen 2026-12-27 oe10.v1 pre-analysis spec replayed cleanly onto M2A c08d53c via RC1 commits 8231f00 and 1477307."
+}

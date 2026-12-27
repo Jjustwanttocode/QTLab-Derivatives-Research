@@ -1,0 +1,44 @@
+{
+    "review_id":  "REV-RC1-PUB-IMPL",
+    "task_id":  "RC1-PUB-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "378ccae7-b9ce-4ef6-ad37-e287fd9d79be",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS (HEAD \u0026 replay fidelity): git rev-parse HEAD == 63207821e7a973e55d44c081b8d281a3fbc75b02 on branch shared/RC1-PUB-m2a-oe11-oe10; git diff d39849a HEAD -- CMakeLists.txt pyproject.toml cpp/ python/ docs/reports/ is completely empty; commit a776823^{tree} == d39849a^{tree} == a090b0b6b4bd05e8b454dfe99bbed58c9a607c82 (bit-for-bit identical replay tree prior to 1936a02 and 6320782).",
+                     "PASS (.gitattributes blob): committed git blob HEAD:.gitattributes is 13 bytes (hex 2a 2e 70 64 66 20 62 69 6e 61 72 79 0a), i.e., \u0027*.pdf binary\u0027 in UTF-8 without BOM and LF line ending.",
+                     "PASS (fresh Windows clone with -c core.autocrlf=true): cloned shared/RC1-PUB-m2a-oe11-oe10 (--no-local) into isolated temp dir; confirmed core.autocrlf=true, clean git status (0 dirty files), git check-attr binary text returned binary: set and text: unset for both PDFs; M2A PDF on disk == 245,732 bytes (SHA-256 168FE3C5F799B2C59044FA77009E4A8E2B306BC15D7007B63529D525B67D4983) and pypdf.PdfReader(..., strict=True) extracted non-empty text from all 6 pages (lengths [3930, 1606, 2403, 2272, 3110, 3896]); M1D PDF on disk == 366,136 bytes (SHA-256 EBD4BCBB5E3A8C8A3524CC99EFFA2434BFF183B09B2D38A056F233274854FC0E) and pypdf.PdfReader(..., strict=True) extracted non-empty text from all 6 pages (lengths [4332, 4045, 2704, 2802, 3117, 3865]); temp clone deleted cleanly.",
+                     "PASS (outgoing history \u0026 identity hygiene): origin/main == main == 7c39619a8150aedd6a49aa2178b20400ef199f51; all 15 commits in origin/main..HEAD have Author and Committer == \u0027Johann Ng Yan Han \u003c168192744+Jjustwanttocode@users.noreply.github.com\u003e\u0027; 0 of 13 commits in 7c39619..d39849a are ancestors of HEAD; 0 private emails (@gmail.com, Johannnghsc) and 0 local user paths in commit headers, per-commit non-PDF patches, or net non-PDF diff (only @pytest.* decorators and expected metadata refs).",
+                     "PASS (workflow \u0026 PR counts): verify-setup.ps1 exited 0 (\u0027ALL WORKFLOW SETUP CHECKS PASSED\u0027); origin/main..HEAD PR counts verified as 15 commits, 79 total files, 30 non-.workflow/ files, and 49 .workflow/ files.",
+                     "NOTE (non-blocking local repo-oe workspace artifact): in the pre-existing C:/Users/Johan/OneDrive/Desktop/QTLab/repo-oe working tree (checked out prior to 1936a02 with system core.autocrlf=true), docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf on disk still holds the stale pre-.gitattributes CRLF-expanded copy (245,967 bytes, SHA-256 A04FE86A76AACFB66DAF7C97494E45E931C7FE61C27C0932F4669A5D985C747C, git ls-files --eol w/crlf attr/-text, pypdf strict=True raises PdfReadError Broken xref table), and .gitattributes on disk is 14 bytes (CRLF) due to system core.autocrlf=true. Committed git blobs at HEAD (M2A PDF 245,732 bytes; .gitattributes 13 bytes LF) and fresh Windows clones are unaffected and clean."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "shared/RC1-PUB-m2a-oe11-oe10@63207821e7a973e55d44c081b8d281a3fbc75b02",
+                          "shared/RC1-001-m2a-oe11-oe10@d39849ab327c3a7fe2f1c37cafb3fb94e7c9a6c4",
+                          "origin/main@7c39619a8150aedd6a49aa2178b20400ef199f51",
+                          ".gitattributes",
+                          "docs/release_replay_plan.md",
+                          "docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf",
+                          "docs/reports/2026-12-07_m1d_extreme_volatility_option_pricing_report.pdf",
+                          ".workflow/scripts/verify-setup.ps1"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git branch --show-current; git rev-parse shared/RC1-001-m2a-oe11-oe10; git diff d39849a HEAD -- CMakeLists.txt pyproject.toml cpp/ python/ docs/reports/",
+                              "git cat-file blob HEAD:.gitattributes (raw byte inspection via python)",
+                              "git clone -c core.autocrlf=true --no-local --branch shared/RC1-PUB-m2a-oe11-oe10 C:\\Users\\Johan\\OneDrive\\Desktop\\QTLab\\repo-oe \u003ctmpClone\u003e; git check-attr binary text crlf eol; Get-FileHash -Algorithm SHA256; pypdf.PdfReader(..., strict=True) on docs/reports/*.pdf; Remove-Item \u003ctmpClone\u003e",
+                              "git log --format=%H|%an|%ae|%cn|%ce|%s origin/main..HEAD; git merge-base --is-ancestor checks over 7c39619..d39849a; python scan of commit headers and non-PDF patches in origin/main..HEAD; git diff --name-only origin/main..HEAD",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1",
+                              "git ls-files --eol docs/reports/ .gitattributes; git rev-parse d39849a^{tree} a776823^{tree}"
+                          ],
+    "assumptions":  [
+                        "Independent initial review submitted strictly prior to viewing any sibling RC1-PUB review or REV-RC1-PUB-DOM.json.",
+                        "Local C:/Users/Johan/OneDrive/Desktop/QTLab/repo-oe working tree and --global git config left untouched per read-only reviewer constraint; stale local working-tree checkout of M2A PDF does not affect committed git blobs or fresh clones."
+                    ],
+    "timestamp":  "2026-12-27T17:15:59Z",
+    "version":  1
+}

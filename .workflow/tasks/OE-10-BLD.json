@@ -1,0 +1,50 @@
+{
+    "task_id":  "OE-10-BLD",
+    "parent_id":  "OE-10",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder-aux",
+    "is_dynamic":  true,
+    "helper_class":  "builder",
+    "run_id":  "640c9721-12fb-4af3-89fc-e3c1f704912e",
+    "status":  "released",
+    "correction_round":  0,
+    "title":  "OE-10: Implement opt-in oe10.v1 IV identifiability diagnostics and stress test suite",
+    "inputs":  [
+                   "docs/oe10_spec.md",
+                   "cpp/include/qtlab/american.hpp",
+                   "cpp/src/american.cpp",
+                   "cpp/include/qtlab/implied_vol.hpp",
+                   "cpp/src/implied_vol.cpp",
+                   "cpp/tests/test_iv.cpp"
+               ],
+    "file_ownership":  [
+                           "CMakeLists.txt",
+                           "cpp/include/qtlab/american.hpp",
+                           "cpp/src/american.cpp",
+                           "cpp/include/qtlab/implied_vol.hpp",
+                           "cpp/src/implied_vol.cpp",
+                           "cpp/include/qtlab/iv_diagnostics.hpp",
+                           "cpp/src/iv_diagnostics.cpp",
+                           "cpp/tests/test_american.cpp",
+                           "cpp/tests/test_iv.cpp",
+                           "cpp/tests/test_oe10_diagnostics.cpp"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Commit 2544408 verified ownership ok=true on 8 files (saved on options-pricing/OE-10-american-iv-quality); CTest 5/5 (/W4 0 warnings); T1/T2/T3/T4(0 FA)/T5-near-ATM(0/445)/T6(72.2%)/T7(0 vs 23 B0 FA)/T9/T10 pass; T5-overall missed honestly at 545/1961=27.79% (434 weak + 111 unidentified=5.66%, 0 tuning); Lead accepted oe10.v1 unchanged; builder-aux released."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Implement oe10.v1 diagnostics, preserve M2A defaults byte-identically, run dev + 2940-pt disjoint stress grid + §2.6 pin test, commit locally",
+    "created_at":  "2026-12-27T11:10:07Z",
+    "updated_at":  "2026-12-27T11:32:29Z"
+}

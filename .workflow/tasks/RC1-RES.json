@@ -1,0 +1,42 @@
+{
+    "task_id":  "RC1-RES",
+    "parent_id":  "RC1-001",
+    "workstream":  "shared",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "f0581531-0fdb-4bcd-8096-cf2f29537320",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Submit candidate-scoped shared-memory proposals for RC1 (OE-10, OE-11, replay plan)",
+    "inputs":  [
+                   "docs/oe10_spec.md",
+                   "docs/oe10_iv_quality_note.md",
+                   "docs/oe11_batch_benchmark.md",
+                   "docs/release_replay_plan.md"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+                           ".workflow/memory/proposals/PROP-OE10-SPEC.json",
+                           ".workflow/memory/proposals/PROP-OE10-RESULT.json",
+                           ".workflow/memory/proposals/PROP-RC1-CANDIDATE.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "3/3 proposals accepted into canonical memory (0 private paths; researcher runtime model verified gemini-4-neon-high)",
+                             "3/3 proposals accepted into canonical memory (0 private paths; researcher runtime model verified gemini-4-neon-high)"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Complete build/CTest/pytest/probe verification and launch independent Hydrogen reviews on RC1",
+    "created_at":  "2026-12-27T16:19:32Z",
+    "updated_at":  "2026-12-27T16:24:14Z"
+}

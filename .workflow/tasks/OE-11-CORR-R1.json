@@ -1,0 +1,40 @@
+{
+    "task_id":  "OE-11-CORR-R1",
+    "parent_id":  "OE-11",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "ac7f2fdb-51aa-4160-b7d3-652af166199d",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-11 R1 fix: strict bitwise price\u003e=bsm/intr checks and 9 open-pipe count in benchmark doc",
+    "inputs":  [
+                   ".workflow/memory/reviews/REV-OE-11-DOM.json"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py",
+                           "docs/oe11_batch_benchmark.md"
+                       ],
+    "artifact_paths":  [
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py",
+                           "docs/oe11_batch_benchmark.md"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Commit 53e0986 verified ownership ok=true and cherry-picked as ea65f1e. Strict bitwise price\u003e=bsm and price\u003e=intrinsic with -0.5*tol regression tests; request_kind validates exercise for mode=iv; benchmark doc corrected 7-\u003e9 open-pipe; 342 pytest passed (QTLAB_REQUIRE_REAL_PRICER=1)."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Apply after OE-10-WIRE commit; verify affected pytest suites; re-review with REV-OE-11-DOM-R1",
+    "created_at":  "2026-12-27T11:35:21Z",
+    "updated_at":  "2026-12-27T11:57:36Z"
+}

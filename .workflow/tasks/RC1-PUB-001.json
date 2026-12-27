@@ -1,0 +1,40 @@
+{
+    "task_id":  "RC1-PUB-001",
+    "parent_id":  "",
+    "workstream":  "shared",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Publish clean RC1 branch (no-reply history + *.pdf binary), verify CI \u0026 merge into main",
+    "inputs":  [
+                   "main@7c39619",
+                   "shared/RC1-001-m2a-oe11-oe10@d39849a"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+                           ".gitattributes",
+                           "docs/release_replay_plan.md",
+                           ".workflow/memory/reviews/REV-RC1-PUB-IMPL.json",
+                           ".workflow/memory/reviews/REV-RC1-PUB-DOM.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Clean RC1 publication branch ready: no-reply history, *.pdf binary, 0 pricing diff vs d39849a, both reviews pass_with_notes (0 defects)"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Deliver pre-push notice, push shared/RC1-PUB-m2a-oe11-oe10, open PR, pass CI, merge into main",
+    "created_at":  "2026-12-27T17:10:22Z",
+    "updated_at":  "2026-12-27T17:17:14Z"
+}

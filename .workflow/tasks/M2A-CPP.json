@@ -1,0 +1,48 @@
+{
+    "task_id":  "M2A-CPP",
+    "parent_id":  "M2A-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "15164117-b1df-4590-bcdc-e9d35b5b2b08",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Implement C++17 American CRR tree, IV solver, CLI/NDJSON mode, and CTest suite",
+    "inputs":  [
+                   "docs/m2a_spec.md",
+                   "cpp/include/qtlab/bsm.hpp",
+                   "cpp/src/bsm.cpp",
+                   "cpp/src/bsm_cli.cpp",
+                   "CMakeLists.txt"
+               ],
+    "file_ownership":  [
+                           "CMakeLists.txt",
+                           "cpp/include/qtlab/american.hpp",
+                           "cpp/src/american.cpp",
+                           "cpp/include/qtlab/implied_vol.hpp",
+                           "cpp/src/implied_vol.cpp",
+                           "cpp/src/bsm_cli.cpp",
+                           "cpp/tests/test_american.cpp",
+                           "cpp/tests/test_iv.cpp",
+                           "cpp/tests/test_cli_m2a.cpp"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Cherry-picked c4b9e35d48cc37bf7e33bc1b541105ffb25d4f06 as 78d6b51 on shared/M2A-american-tree-iv-vrp; MSVC /W4 0 warnings, ctest 4/4 (19,622 checks, 0 failures)"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-22T12:56:24Z",
+    "updated_at":  "2026-12-22T13:25:02Z"
+}

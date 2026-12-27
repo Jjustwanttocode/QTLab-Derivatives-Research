@@ -1,0 +1,62 @@
+{
+    "review_id":  "REV-RC1-DOM",
+    "task_id":  "RC1-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "104e8fb2-d16b-4403-8fef-1be77598f4b8",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS (RC1 git ancestry, replay fidelity, scope \u0026 immutability): HEAD == 87f3f9a70a04d5a44351f1cbb8269032b8db43e0 on shared/RC1-001-m2a-oe11-oe10 (main@7c39619 -\u003e 5-commit M2A c08d53c -\u003e 9740162 [e70e68f] -\u003e 8231f00 [3f8b467] -\u003e 1477307 [cbea38a] -\u003e c96b8fa [ea65f1e] -\u003e docs 85e682d -\u003e workflow 87f3f9a). All changed product/doc/test file blobs in 9740162, 8231f00, 1477307, c96b8fa match e70e68f, 3f8b467, cbea38a, ea65f1e byte-for-byte. Zero M2B or OE-20..OE-60 files in HEAD; frozen M2A docs (docs/m2a_spec.md, docs/m2a_study_report.md) match c08d53c byte-for-byte; historical REV-OE-10-*, REV-OE-11-*, REV-M2A-* JSONs match d886908 byte-for-byte (exit 0); origin/main == 7c39619, shared/OE-00-local-integration == d886908, shared/M2A-american-tree-iv-vrp == c08d53c, trading-research/M2B-ewma-volatility-study == a51d3e8 (local-only, zero publication).",
+                     "PASS (RC1 documentation, canonical memory \u0026 release_replay_plan.md verification): docs/oe10_spec.md, docs/oe10_iv_quality_note.md, docs/oe11_batch_benchmark.md, docs/release_replay_plan.md, README.md, and ROADMAP.md accurately state RC1 scope (M1/M1B-M1D + M2A + OE-11 + OE-10), explicitly omit M2B and OE-20..OE-60 as subsequent releases, preserve 2026-12-27 oe10.v1 dates/results, retain bottom [^oe10-w4-note] footnote (docs/oe10_spec.md:257) and docs/oe11_batch_benchmark.md Table 1 row 4 (zero-tolerance price \u003c bsm, price \u003c intrinsic; 9 open-pipe tests), and contain zero private local paths. docs/release_replay_plan.md dependency SHAs (c08d53c -\u003e e70e68f -\u003e 3f8b467 -\u003e cbea38a -\u003e ea65f1e, a51d3e8, ef5d813 -\u003e 93de077 -\u003e 51f652c -\u003e 088c54d -\u003e 40cee45 with 088c54d CMakeLists.txt coupling, 9029b6b -\u003e 3d24f20, 3f9f715, 708a3cc before fcfb5a7, d7ad4bc + bd3ba23 + REV-OE-60-DOM-R1), 92 code/build files count at d886908, OE-21/OE-30 path-scrub notes, and carried-forward OE-51 (stoull/unknown flags; U=1.0 tie-to-even rounding) and OE-31 (_nelder_mead_2d max_evals+2, _zeliade_inner_solve boundary faces) notes all verified against d886908/a51d3e8 git history.",
+                     "PASS (Clean Release build, CTest 5/5 \u0026 direct CLI domain checks on build/rc1-rev-dom): MSVC 19.52.37029.0 Release (/W4 /fp:precise, Ninja) built 17/17 targets with 0 warnings (bsm_pricer_cli.exe SHA-256 CDB08DF42426C429528391E40BDB396D70EC6E69CB426E18BA5C0CF28EA4A2B9). CTest 5/5 passed (0 failures): test_bsm (1,749 checks), test_american (10,612 checks), test_iv (6,894 checks pinning M2A s2.6 erratum: Euro 44/88 \u0026 Amer 42/99 AT_LOWER_BOUND; ordering 0/540 identifiable violations, 6/58 non-identifiable plateau diffs), test_cli_m2a (475 checks), test_oe10_diagnostics (90 checks). Direct CLI probes verified legacy M1 golden byte-identity, K=108 American put legacy OK iv=0.011281143445097307 prefix parity vs opt-in --iv-diagnostics oe10.v1 unidentified (EXERCISE_REGION, MULTIPLE_ROOTS, GRID_UNSTABLE, SIGNAL_BELOW_NOISE, GRID_SENSITIVE, QUOTE_SENSITIVE), cpp/src/iv_diagnostics.cpp:281 std::fabs(iv_plus - iv_minus) \u003e 2e-2 non-monotone guard, untuned T5 overall miss (545/1,961 = 27.7919%, 434 weak [all QUOTE_SENSITIVE] + 111 unidentified, 0/445 near-ATM), and T8 quote-noise blind spot (36/2,882 = 1.25%, worst case K=115 put P\u0027=15.00581406 -\u003e iv=0.2011555, |err|=0.121156 reliable) honestly disclosed without tuning.",
+                     "PASS (Full RC1 pytest \u0026 2,269-leg M2A exploratory audit): Full pytest python/tests with QTLAB_REQUIRE_REAL_PRICER=1 passed 281/281 (0 failed, 0 skipped, 517.57s), verifying zero-tolerance price \u003c bsm / price \u003c intrinsic bounds and request_kind exercise validation in test_oe11_persistent_batch.py. Read-only 2,269-leg audit against ..\\repo\\outputs\\m2a\\m2a_leg_results.csv (SHA-256 0ac353be...) via BatchPricerBridge (--batch-stdin, diagnostics=true) returned 4,538/4,538 ok, 2,269/2,269 exact default parity (iv_amer, iv_amer_reason, iv_euro, iv_euro_reason), 2,269/2,269 reliable (0 flags) in both styles, MSTR 0 rows (no_data), and matched MARA max 2N gap (2.40e-5), max +/-0.005 width (0.00981), and min FD vega (0.0102). verify-setup.ps1 passed all checks.",
+                     "NOTE-1 (non-blocking provenance SHA progression): Canonical record MEM-PROP-RC1-CANDIDATE (accepted at 85e682d) describes the RC1 candidate head as 85e682d, whereas final workflow commit 87f3f9a (HEAD) sits one commit above it; machine-specific historical binary SHA-256s in docs/oe10_iv_quality_note.md (3986B4...), docs/oe11_batch_benchmark.md (0d5a8a...), and MEM-PROP-RC1-CANDIDATE (6AD8C0...) differ from our fresh MSVC 19.52 build (CDB08DF4...), with identical deterministic JSON/test behaviour.",
+                     "NOTE-2 (non-blocking working-tree \u0026 inherited model scope notes): Working tree contains two untracked local items (.agents/skills/qtlab-engine/, OPTIONS_ENGINE_ROADMAP.md) outside committed HEAD (note docs/oe10_spec.md:33 and docs/oe11_batch_benchmark.md:76 reference .agents/skills/qtlab-engine/scripts/check_baseline.py as a local sprint helper). Untuned T5 overall miss (27.79%) and T8 near-intrinsic quote-noise blind spot (K=115 put, 0.1212 error) remain open documented oe10.v1 limitations, and docs/oe11_batch_benchmark.md:22-23,64 retains historical design context referencing M2B\u0027s MemoizingPricerBridge alongside explicit RC1 M2B-omission notices at lines 6 and 73."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "CMakeLists.txt",
+                          "cpp/include/qtlab/iv_diagnostics.hpp",
+                          "cpp/src/iv_diagnostics.cpp",
+                          "cpp/src/bsm_cli.cpp",
+                          "cpp/src/implied_vol.cpp",
+                          "cpp/src/american.cpp",
+                          "cpp/tests/test_iv.cpp",
+                          "cpp/tests/test_oe10_diagnostics.cpp",
+                          "python/qtlab_research/pricer_bridge.py",
+                          "python/qtlab_research/m2a_fixture.py",
+                          "python/tests/test_oe11_persistent_batch.py",
+                          "docs/oe10_spec.md",
+                          "docs/oe10_iv_quality_note.md",
+                          "docs/oe11_batch_benchmark.md",
+                          "docs/release_replay_plan.md",
+                          "docs/m2a_spec.md",
+                          "docs/m2a_study_report.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          ".workflow/memory/canonical/options-pricing.json",
+                          ".workflow/memory/canonical/shared.json",
+                          "../repo/outputs/m2a/m2a_leg_results.csv"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD origin/main main shared/OE-00-local-integration shared/M2A-american-tree-iv-vrp trading-research/M2B-ewma-volatility-study shared/RC1-001-m2a-oe11-oe10 (HEAD==87f3f9a70a04d5a44351f1cbb8269032b8db43e0)",
+                              "git diff across replay pairs (e70e68f/9740162, 3f8b467/8231f00, cbea38a/1477307, ea65f1e/c96b8fa -\u003e all IDENTICAL BLOB); git diff c08d53c HEAD -- docs/m2a_spec.md docs/m2a_study_report.md (empty); git diff --exit-code d886908 HEAD -- REV-OE-10/11 \u0026 REV-M2A JSONs (exit 0)",
+                              "git show / Select-String verification of docs/release_replay_plan.md SHAs, 92 d886908 code/build files, OE-21/OE-30 local-path notes, and OE-51/OE-31 carried-forward notes against d886908 \u0026 a51d3e8",
+                              "VsDevCmd.bat -arch=x64 -host_arch=x64 -no_logo \u0026\u0026 cmake -S . -B build/rc1-rev-dom -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/rc1-rev-dom --parallel 4 (17/17 targets, 0 warnings, bsm_pricer_cli.exe SHA-256 CDB08DF4...)",
+                              "ctest --test-dir build/rc1-rev-dom -V (5/5 passed: test_bsm 1749, test_american 10612, test_iv 6894, test_cli_m2a 475, test_oe10_diagnostics 90; 0 failures)",
+                              "Direct CLI probes on build/rc1-rev-dom/bsm_pricer_cli.exe: M1 golden, K=108 put legacy vs --iv-diagnostics, T8 worst-case K=115 put P\u0027=15.00581406",
+                              "PYTHONPATH=python QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=build\\rc1-rev-dom\\bsm_pricer_cli.exe ..\\repo\\.venv\\Scripts\\python.exe -B -m pytest python\\tests -v -ra (281 passed in 517.57s, 0 failed, 0 skipped)",
+                              "..\\repo\\.venv\\Scripts\\python.exe -B \u003cscratch\u003e\\audit_m2a_2269.py against ..\\repo\\outputs\\m2a\\m2a_leg_results.csv (4538/4538 ok, 2269/2269 parity \u0026 reliable, MSTR 0 rows)",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1 (ALL WORKFLOW SETUP CHECKS PASSED); Remove-Item -Recurse -Force build\\rc1-rev-dom"
+                          ],
+    "assumptions":  [
+                        "Independent initial review submitted (-IndependentInitial) before reading REV-RC1-IMPL.json or any sibling RC1 review; historical REV-OE-10-* and REV-OE-11-* reviews from d886908 were never treated as approval of RC1 HEAD 87f3f9a.",
+                        "Repository working tree, git history, docs, canonical memory, and ../repo (except read-only venv Python and m2a_leg_results.csv) were never modified; isolated temporary build directory build/rc1-rev-dom was removed prior to review submission.",
+                        "Historical 2,269-leg M2A CSV audit and T8 quote-noise evaluation remain exploratory/non-gating; no market data outside read-only ../repo/outputs/m2a/m2a_leg_results.csv was accessed."
+                    ],
+    "timestamp":  "2026-12-27T16:49:27Z",
+    "version":  1
+}
