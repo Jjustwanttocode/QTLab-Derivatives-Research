@@ -1,0 +1,37 @@
+{
+    "task_id":  "RC2-RES",
+    "parent_id":  "RC2-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC2 Researcher: propose RC2-RC6 owner auth and M2B canonical memory",
+    "inputs":  [
+                   "a51d3e8:.workflow/memory/proposals/PROP-M2B-SPEC.json",
+                   "a51d3e8:.workflow/memory/proposals/PROP-M2B-RESULT.json"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/proposals/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-27T17:49:37Z",
+    "updated_at":  "2026-12-27T17:51:31Z"
+}

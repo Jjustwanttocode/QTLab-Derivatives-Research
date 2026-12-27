@@ -1,0 +1,27 @@
+{
+    "id":  "PROP-M2B-RESULT",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC2-RES",
+    "workstream":  "trading-research",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "M2B Empirical Results: Causal EWMA Volatility vs 60d/20d Baseline",
+    "content":  "M2B causal EWMA study (original study date 2026-12-22, source=m2b_cache, 13,799 real bsm_pricer_cli.exe calls + 2,084 memo hits, $0 cash budget, ported from a51d3e8 onto RC2 trading-research/RC2-m2b-ewma-volatility): All 4 regression guards = match with max_abs_diff=0.0 (Track 1A SPY 48/48, M1B SPY 185/185, M1C original_9+SPY 1,559/1,559, M1D combined_15+SPY 2,269/2,269; split-basis flags=0; put lower-bound flags=0 for 20d/60d and EWMA). Pre-2024 causal lambda_pre (2022-01..2023-11, 23 mo, max_target_end_date=2023-12-29): SPY=0.88 (lower grid boundary, 2.853 vol pts), combined_15=0.97 (interior min across 15 equities incl. MSTR, 345 stk-mo, 11.344 vol pts). Track 1A SPY (48 mo, L_mo=3): EWMA(0.94)-60d=-1.029 vol pts CI[-1.961,-0.334] p=0.016 (OOS 2024-2025: -1.047, p=0.177); EWMA(0.97)-60d=-0.542 CI[-1.115,-0.102] p=0.037. Track 1B combined_15 (705/720 stk-mo, 2025-12 excluded, MSTR active 47/48): EWMA(0.94)-60d=-0.343 CI[-1.253,+0.440] p=0.421 (cooldown -1.966 p=0.0009 vs rising_or_flat +1.795 p=0.0019, contrast -3.761 p=0.0001); EWMA(0.97=pre)-60d=-0.712 CI[-1.315,-0.178] p=0.015 (OOS 2024-2025: -0.989 CI[-1.895,-0.227] p=0.020); EWMA(0.90)-20d=-1.312 CI[-2.205,-0.586] p=0.0024 (OOS -1.345 p=0.012). Track 2 Primary H1 (combined_15, 14 stocks, 955 paired wks, 92 cal wks, MSTR 0/96 no_data, L=6): D_ewma094_60=-0.15 bps CI[-14.21,+11.62] p2=0.981 p_dir=0.468 pooled=+0.01 W/L/T=409/501/45 (null; original_9 +1.97 p=0.642, additional_6 -3.98 p=0.734, SPY -4.55 p=0.630). Against 20d: D_ewma094_20=-19.35 bps CI[-25.26,-13.93] p=0.0001 (617/287/51). Retained M1D anchor D_bps(20d-60d)=+19.20 bps CI[+2.17,+34.48] p=0.020. Secondary S1-S4 (unadjusted diagnostics): S1 cooldown-minus-rising_or_flat for D_ewma094_60: combined_15=-24.80 bps CI[-48.70,-0.39] p=0.045 (weakens L\u003e=8: p=0.060/0.096), additional_6=-51.53 CI[-91.43,-7.18] p=0.014 (p\u003c0.05 all L), original_9=-9.95 p=0.257, SPY=-19.36 p=0.307. S2 vol_120d buckets (D_ewma094_60): \u003c20% +2.10, 20-40% +0.80, 40-60% -21.12 (pooled +3.78), \u003e=60% -36.39 (pooled -16.67, CI[-72.45,+3.47] p=0.062, flagged min_wks\u003c5). S3 shape-vs-horizon: EWMA(0.90)-20d=-11.19 bps CI[-18.62,-4.91] p=0.0035 (529/384/42; 14/14 equities \u003c0; all L\u003c=0.016); EWMA(0.97=pre)-60d=-7.25 bps CI[-14.57,-0.96] p=0.036 (pooled -7.96, MAE $1.48/77.48 bps vs $1.63/85.44 bps, 494/405/56, all L CIs\u003c0 p\u003c=0.044; original_9 -4.92 p=0.031, additional_6 -11.44 p=0.060, SPY -5.51 p=0.299; cooldown -13.85 p=0.0041 vs rising_or_flat +1.89 p=0.668); demeaned vs zero-mean=+0.09 bps p=0.821; ewma_pre vs 0.94=-7.09 p=0.052 (SPY +2.75 p=0.553). S4 LOO (D_ewma094_60): combined_15 [-2.92,+1.79] bps (all CIs span 0, p in [0.626,0.994]); D_ewma094_20 [-20.41,-17.02] (max p=0.0001). Framing: modest ~7-8 bps (~9.3% relative) MAE cut leaves ~90% of EOD BSM-vs-mid error to VRP/IV/exercise; EWMA(0.97) merits prospective 2026+ confirmation, not standalone confirmatory claim.",
+    "evidence_refs":  [
+                          "docs/m2b_study_report.md",
+                          "docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                          "docs/m2b_spec.md"
+                      ],
+    "assumptions":  [
+                        "European BSM benchmark for American-style equity/ETF options on EOD quotes of unknown timestamp",
+                        "DoltHub quote sizes absent (2,084 equity legs); SPY OptionsDX quote sizes present (185 legs); MSTR retained as no_data (0/96 Track 2 weeks)",
+                        "lambda_pre^SPY = 0.88 sits on the pre-registered grid lower boundary; cached 2021-2026 bars \u0026 2024-2025 options with same-sample disclosure for M1A-M1D; original study date 2026-12-22 preserved"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-27T17:50:57Z",
+    "version":  1,
+    "resolved_at":  "2026-12-27T17:51:26Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M2B-RESULT",
+    "resolution_note":  "Accepted locked M2B empirical results (2026-12-22) with exact regression parity and sample limitations."
+}

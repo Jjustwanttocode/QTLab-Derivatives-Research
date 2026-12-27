@@ -1,0 +1,34 @@
+{
+    "review_id":  "REV-M2B-IMPL",
+    "task_id":  "M2B-REV-IMPL",
+    "workstream":  "trading-research",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "8d1a58eb-22af-4e06-ba7d-1f136824ff84",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Independent impl/test audit of M2B commit 10112a4 (frozen spec 204b7ba; HEAD 09f8eca) passes all correctness, non-leakage, regression, real C++ pricer, schema, and CLI checks. Diff 7c39619..10112a4 touches zero unintended files (no changes to cpp/, pricer_bridge.py, volatility_study.py, m1b_*, m1c_*, m1d_*, or test_real_pricer_integration.py). Verified: zero-mean and demeaned EWMA match 50-digit Decimal reference (rel err 1.805e-16 / 0.0) and shift invariance at shift=1e4 (rel err 4.905e-11); edge lambda/N weight sums and closed-form demeaned denominators pass with invalid inputs raising ValueError; NYSE gap truncation tested; bitwise 0.0 future non-leakage verified on REAL cached SPY Track 1A (\u003e 2024-06-28), REAL SPY+combined_15 lambda_pre (\u003e= 2024-01-01; n=23 mo, 345 stock-mo, max_target_end_date=2023-12-29; SPY=0.88, equities=0.97), and REAL AMD Track 2 (\u003e= cutoff, real bsm_pricer_cli.exe); independent numpy recomputation of EWMA vols matches outputs/m2b/m2b_contract_results.csv within 7.77e-16 across SPY/AMD/NVDA/COIN; put_early_exercise_bound_flag strictly over {20d,60d} (0 diffs vs separate ewma flag on 1123 puts); cooldown (vol_20d \u003c vol_60d) distinct from M1C panel.rising (385/2269 legs differ); MemoizingPricerBridge key sensitive to all 7 inputs (13799 calls + 2084 hits = 15883 = 2269*7) and bit-identical (0.0 diff) to uncached bsm_pricer_cli.exe on 10x7 sampled rows; all 4 regression guards (T1A SPY, M1B SPY, M1C original_9+SPY, M1D combined_15+SPY) show match/0.0 in summary_metrics.json and direct CSV-to-M1D parity is 0.0 on all 2269 rows; summary_metrics.json parses strictly with rejecting NaN/Infinity; all 13 CSVs and 4 PNGs valid; _opt_float/_clean_json null-safe; H1 (-0.153059 bps eq-wt, 0.012622 pooled, 14 stocks, 955 tw), S1 contrast (-24.799141 bps), S2 sum (955), and S4 LOO match independent recomputation; Track 1B has 705/720 eligible (15 excluded 2025-12, MSTR 47/48 eligible) and MSTR stays visible as no_data in Track 2; README/ROADMAP CLI flags match argparse exactly. Tests: pytest test_m2b_ewma_study.py 61 passed (129.10s, QTLAB_REQUIRE_REAL_PRICER=1), test_bsm.exe 1749 checks, 0 failures. Notes: (1) Minor cosmetic n/an/a overlap above MSTR in m2b_track2_primary_and_cooldown.png. (2) README.md/ROADMAP.md carry \u0027pending Stage 2B\u0027 wording written at 10112a4 (now stale post-09f8eca). (3) Inherited m1c_stocks_study.spy_regression_check omits top-level max_abs_diff (inner checks both 0.0). (4) Unused var diff_col at m2b_ewma_study.py:902; year_2023 conservatively flagged in_sample_calibration=True (11/12 months in calibration); Pandas4Warning on deprecated float_precision=\u0027round_trip\u0027 caught in catch_warnings()."
+                 ],
+    "reproducible_defects":  [
+                                 "LOW/COSMETIC: python/qtlab_research/m2b_ewma_study.py:2749,2886-2887 — in outputs/m2b/m2b_track2_primary_and_cooldown.png (right panel, above MSTR), two adjacent _bar_ci(ax, i +/- 0.19, nan, ...) calls both render centered \u0027n/a\u0027 text separated by 0.38 x-units, colliding visually as \u0027n/an/a\u0027. Non-blocking; affects chart label aesthetics only (no numerical, CSV, JSON, or test impact)."
+                             ],
+    "evidence_refs":  [
+                          "docs/m2b_spec.md",
+                          "python/qtlab_research/m2b_ewma_study.py",
+                          "python/qtlab_research/m2b_fixture.py",
+                          "python/tests/test_m2b_ewma_study.py",
+                          "outputs/m2b/summary_metrics.json",
+                          "outputs/m2b/m2b_contract_results.csv",
+                          "outputs/m2b/m2b_track2_primary_and_cooldown.png",
+                          "README.md",
+                          "ROADMAP.md"
+                      ],
+    "commands_executed":  [
+                              "git diff 7c39619..10112a4 --name-only; pytest python/tests/test_m2b_ewma_study.py -v (QTLAB_REQUIRE_REAL_PRICER=1); build/Release/test_bsm.exe; independent Python checks (50-digit Decimal EWMA, extreme lam/N \u0026 shift=1e4, real-data Track 1/Track 2/lambda_pre non-leakage, independent numpy vol \u0026 score/H1/S1/S2/S4 recomputation, MemoizingPricerBridge key completeness \u0026 10x7 uncached C++ CLI parity, M1D CSV 0.0 parity, strict JSON parse_constant, PNG header/visual checks, _opt_float/_clean_json, argparse flag check)"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-22T13:30:04Z",
+    "version":  1
+}
