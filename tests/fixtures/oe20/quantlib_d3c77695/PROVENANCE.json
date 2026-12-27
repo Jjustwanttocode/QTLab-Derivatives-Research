@@ -1,0 +1,42 @@
+{
+  "repository": "https://github.com/lballabio/QuantLib",
+  "commit_sha": "d3c77695ff50ca0aa5b6cd0f84ab43574d049928",
+  "license": "BSD-3-Clause (see LICENSE.TXT)",
+  "fetched_date": "2026-12-27",
+  "usage": "Reference verification vectors only (test_oe20_benchmark). QuantLib is NOT linked into the QTLab build.",
+  "compounding_convention_check": {
+    "status": "verified",
+    "evidence": [
+      "test-suite/utilities.cpp lines 75-97: flatRate(...) constructs FlatForward(today, Handle<Quote>(forward), dc) without overriding the compounding argument.",
+      "ql/termstructures/yield/flatforward.hpp lines 41-61: all four FlatForward constructors default to Compounding compounding = Continuous."
+    ]
+  },
+  "qd_plus_audit_note": "test-suite/americanoption.cpp lines 1899-2135 (testQdAmericanEngines) evaluate edgeTestCases (Q4a, Q4b, Q8, Q12) with QdPlusAmericanEngine (an analytical boundary approximation), NOT QdFpAmericanEngine. Q4a/Q4b/Q8 are therefore reported as non-gating approximation outputs; true converged high-precision gating vectors are Q1-Q3 (Andersen-Lake / QdFp), Q9 (exact BSM zero-dividend call), Q10 (deep-ITM put), plus exact-boundary Q5-Q7.",
+  "files": {
+    "americanoption.cpp": {
+      "source_path": "test-suite/americanoption.cpp",
+      "bytes": 136963,
+      "sha256": "6CEDAE7C0A80908C710EF0F8C05A59C12F2BE4DAC957650B5EC4C6EB237DC5E5"
+    },
+    "utilities.hpp": {
+      "source_path": "test-suite/utilities.hpp",
+      "bytes": 6765,
+      "sha256": "72D830C5E827FE1B41B7B721ECB6148ECC010A3D4F589B777E351CFD729592CC"
+    },
+    "utilities.cpp": {
+      "source_path": "test-suite/utilities.cpp",
+      "bytes": 4826,
+      "sha256": "CD7DAED6C04D693CEA26BD00507E0262EB161B2002139FC21549F349439A56FA"
+    },
+    "flatforward.hpp": {
+      "source_path": "ql/termstructures/yield/flatforward.hpp",
+      "bytes": 3745,
+      "sha256": "0A31AF3DBDCF54897605CC06829B4B37FDA66866D2766868F2BB7E11F8C34223"
+    },
+    "LICENSE.TXT": {
+      "source_path": "LICENSE.TXT",
+      "bytes": 9024,
+      "sha256": "597D11D28D0D51F9327C473B280357EF6F116025B401F7F424D4453B7B7E7DCD"
+    }
+  }
+}

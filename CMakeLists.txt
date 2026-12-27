@@ -19,6 +19,12 @@ add_library(qtlab_options STATIC
 target_include_directories(qtlab_options PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
 target_compile_features(qtlab_options PUBLIC cxx_std_17)
 
+# OE-20 independent finite-difference reference (log-S Crank-Nicolson + Rannacher + PSOR / Brennan-Schwartz).
+# Deliberately a SEPARATE library: it shares no source or link dependency with qtlab_options (the CRR pricer it judges).
+add_library(qtlab_fd_reference STATIC cpp/src/fd_reference.cpp)
+target_include_directories(qtlab_fd_reference PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp/include)
+target_compile_features(qtlab_fd_reference PUBLIC cxx_std_17)
+
 # Standalone JSON CLI (M1 legacy flags + M2A --mode/--exercise/--steps/--market-price/--batch-stdin).
 add_executable(bsm_pricer_cli cpp/src/bsm_cli.cpp)
 target_link_libraries(bsm_pricer_cli PRIVATE qtlab_options)
@@ -26,7 +32,7 @@ target_link_libraries(bsm_pricer_cli PRIVATE qtlab_options)
 # Unit + CLI subprocess tests.
 enable_testing()
 find_package(Threads REQUIRED)
-set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics)
+set(QTLAB_TEST_TARGETS test_bsm test_american test_iv test_cli_m2a test_oe10_diagnostics test_oe20_benchmark)
 foreach(tgt ${QTLAB_TEST_TARGETS})
   add_executable(${tgt} cpp/tests/${tgt}.cpp)
   target_link_libraries(${tgt} PRIVATE qtlab_options)
@@ -37,13 +43,16 @@ endforeach()
 # OE-10 stress grid evaluates thousands of points; the test fans out over std::thread.
 target_link_libraries(test_oe10_diagnostics PRIVATE Threads::Threads)
 set_tests_properties(test_oe10_diagnostics PROPERTIES TIMEOUT 3600)
+# OE-20: the reference test links only the independent FD library (the qtlab_options link above is unused by it).
+target_link_libraries(test_oe20_benchmark PRIVATE qtlab_fd_reference Threads::Threads)
+set_tests_properties(test_oe20_benchmark PROPERTIES TIMEOUT 3600)
 
 if(MSVC)
-  foreach(tgt qtlab_options bsm_pricer_cli ${QTLAB_TEST_TARGETS})
+    foreach(tgt qtlab_options qtlab_fd_reference bsm_pricer_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE /W4 /fp:precise)
   endforeach()
 else()
-  foreach(tgt qtlab_options bsm_pricer_cli ${QTLAB_TEST_TARGETS})
+  foreach(tgt qtlab_options qtlab_fd_reference bsm_pricer_cli ${QTLAB_TEST_TARGETS})
     target_compile_options(${tgt} PRIVATE -Wall -Wextra)
   endforeach()
 endif()
