@@ -1,0 +1,32 @@
+{
+    "review_id":  "REV-M2B-DOM",
+    "task_id":  "M2B-REV-DOM",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "da52ea70-07f1-43d7-8596-87c2fb6eae82",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "Domain methodology, pre-registration chronology (204b7ba \u003c 10112a4 \u003c 09f8eca), zero-2024 lambda_pre boundary (2022-01..2023-11, max_target_end_date=2023-12-29), [21,45] DTE window, RiskMetrics normalized EWMA and demeaned reliability-weight formulas, day-count/q/r/split-basis conventions, sign conventions, block-bootstrap inference, regression guards (all 4 = match, max_abs_diff=0.0), and scientific honesty/framing (H1 null, S1-S4 unadjusted diagnostics, exploratory=true labels, modest ~7-8 bps vs 77-85 bps MAE, unknown EOD timestamps \u0026 absent DoltHub quote sizes) are all sound. Independent Python audit verified 0 numeric mismatches across all MD tables (2.2, 3.1, 3.2, 3.3, Track 1B per-stock, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3, 5.4), W/L/T sums, exploratory sec 6 episodes, PROP-M2B-RESULT.json, PDF p.1 tokens, and raw-bar EWMA recomputations (SPY \u0026 MSTR \u003c= 3.3e-16). Minor documentation/PDF corrections required before merge (no code or data rerun needed)."
+                 ],
+    "reproducible_defects":  [
+                                 "D1 (PDF p.3 factual mismatch): docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf p.3 states \u0027ewma_094_minus_60d spans zero across all L (p in [0.410, 0.452])\u0027; actual m2b_track1_summary.csv block_length_sensitivity values are L=1:0.4150, L=2:0.4448, L=3:0.4211, L=6:0.4520, i.e. [0.415, 0.452] (MD report line 170 is correct). D2 (stale status claims in README.md and ROADMAP.md): README.md:225 says \u0027Empirical results are pending Stage 2B execution.\u0027; ROADMAP.md:30 says \u0027(Stage 2B Empirical Run Pending)\u0027; ROADMAP.md:58 says \u0027Stage 2B empirical --use-cache run and study report pending\u0027; ROADMAP.md:60 says \u0027M2 remains paused until the M1C and M1D results are reviewed and accepted\u0027 (M1C #6 and M1D #7 are merged and M2B empirical run is committed at 09f8eca). D3 (minor precision/basis-clarity items): (a) Table 4.1 (m2b_cohort_summary.csv) uses paired-only legs (e.g. SPY 60d MAE 44.90 bps, 184 legs) whereas Table 4.3 (m2b_ticker_summary.csv) uses all valid legs incl. single-leg dates (SPY 60d 44.70 bps, 185 legs; NVDA 60d 115.39 vs 114.58 paired) without disclosing the basis shift; (b) PDF p.6 says \u0027all 31 leave-one-out subsets\u0027 whereas D_ewma094_60 has 31 rows = 28 LOO subsets + 3 full-cohort rows; (c) MD Exec Summary line 18 pairs eq-wt 7.25 bps (\u0027~7.2 bps\u0027) with pooled USD MAE reduction \u0027.15/sh (.63 to .48/sh)\u0027 (pooled bps is -7.96; eq-wt USD is -.1395, .6143 to .4748; MD sec 7.2 \u0026 PDF p.7 distinguish these properly); (d) m2b_bucket_summary.csv original_9/at_least_60pct has n_valid_resamples=9983 (all others 10000), undisclosed in generic \u002710,000 resamples\u0027 notes."
+                             ],
+    "evidence_refs":  [
+                          "docs/m2b_spec.md",
+                          "docs/m2b_study_report.md",
+                          "docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                          "outputs/m2b/summary_metrics.json",
+                          "README.md",
+                          "ROADMAP.md",
+                          ".workflow/memory/proposals/PROP-M2B-RESULT.json"
+                      ],
+    "commands_executed":  [
+                              "git log --oneline --format=... -n 10; git show --stat 204b7ba/10112a4/09f8eca; Python scripts in scratch: verify_m2b.py, verify_m2b_full.py, verify_m2b_part2.py, verify_m2b_extra.py, check_final.py; pypdf full text extraction of 7-page PDF; inspect ms.expiry_years/lagged_treasury_rate, st.normalised_ttm_dividends/_infer; raw-bar EWMA recompute on SPY and MSTR; json.dumps(..., allow_nan=False) check."
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-22T13:34:22Z",
+    "version":  1
+}

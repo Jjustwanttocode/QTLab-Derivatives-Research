@@ -1,0 +1,46 @@
+{
+    "task_id":  "M2B-IMPL",
+    "parent_id":  "M2B-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "6ba24ab6-4a19-407c-9046-7d4c15531149",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Implement causal EWMA Track 1 \u0026 Track 2 pipeline, offline fixture, tests, README/ROADMAP",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/m2b_ewma_study.py",
+                           "python/qtlab_research/m2b_fixture.py",
+                           "python/qtlab_research/fixtures/m2b_offline_fixture.json",
+                           "python/tests/test_m2b_ewma_study.py",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "python/qtlab_research/fixtures/m2b_offline_fixture.json",
+                           "python/qtlab_research/m2b_ewma_study.py",
+                           "python/qtlab_research/m2b_fixture.py",
+                           "python/tests/test_m2b_ewma_study.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Stage 2A committed at 10112a4 (1749 C++ checks, 245 pytest passed); proceed to Stage 2B",
+    "created_at":  "2026-12-22T12:48:48Z",
+    "updated_at":  "2026-12-22T13:09:41Z"
+}

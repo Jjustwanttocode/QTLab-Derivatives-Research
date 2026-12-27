@@ -1,0 +1,60 @@
+{
+  "label": "SYNTHETIC deterministic M2B fixture (Track 1A SPY + Track 1B/Track 2 M1D 15 equities + SPY with volatility spike overlays) - NOT market data; never report as stock/ETF results",
+  "source": "offline_fixture",
+  "base_fixtures": {
+    "track1_spy": "spy_offline_fixture.csv (via alpaca_client.load_offline_fixture, 2021-09-01..2026-02-27)",
+    "track2_and_track1_equities": "m1d_offline_fixture (original_9 + SPY from m1c_offline_fixture, additional_6 from m1d_offline_fixture)"
+  },
+  "bars": {"start": "2021-09-01", "end": "2026-01-05", "raw_start": "2023-11-01"},
+  "options": {
+    "rate": 0.045,
+    "strike_step_pct": 0.02,
+    "n_strikes_each_side": 6,
+    "half_spread_pct": 0.03,
+    "dte_far": 40,
+    "dte_near": 14,
+    "dte_mid_base": 26,
+    "dte_mid_cycle": 7
+  },
+  "notes": {
+    "AMD": "Deterministic calm -> acute spike -> cooldown -> second spike overlay exercising ghost-spike cooldown weeks alongside rising_or_flat ramps across multiple vol_120d buckets.",
+    "TSLA": "Deterministic spike-and-cooldown overlay starting elevated, cooling down mid-2024, spiking Q1 2025, then cooling down H2 2025.",
+    "MSTR": "Retains M1D 9-for-1 stock dividend (rate 9.0 => x10) ex 2024-08-08 and adj-all bars for Track 1B.",
+    "ABBV": "Absent ticker (no_data) kept visible in coverage and summary tables."
+  },
+  "override_tickers": {
+    "AMD": {
+      "seed": 301,
+      "start_price": 100.0,
+      "drift": 0.0004,
+      "iv": 0.55,
+      "vol_segments": [
+        ["2021-09-01", 0.016],
+        ["2024-04-01", 0.062],
+        ["2024-05-15", 0.014],
+        ["2024-11-01", 0.055],
+        ["2024-12-15", 0.018],
+        ["2025-04-01", 0.072],
+        ["2025-05-15", 0.015],
+        ["2025-09-01", 0.048],
+        ["2025-10-15", 0.016]
+      ],
+      "dividends": []
+    },
+    "TSLA": {
+      "seed": 302,
+      "start_price": 200.0,
+      "drift": 0.0003,
+      "iv": 0.68,
+      "vol_segments": [
+        ["2021-09-01", 0.036],
+        ["2024-06-01", 0.016],
+        ["2025-01-15", 0.058],
+        ["2025-03-15", 0.019],
+        ["2025-08-01", 0.045],
+        ["2025-10-01", 0.018]
+      ],
+      "dividends": []
+    }
+  }
+}

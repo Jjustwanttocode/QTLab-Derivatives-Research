@@ -1,0 +1,32 @@
+{
+    "review_id":  "REV-M2B-DOM-R2",
+    "task_id":  "M2B-REV-DOM-R2",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "da52ea70-07f1-43d7-8596-87c2fb6eae82",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "Round-2 verification PASS at commit 4317efe10616e3628a31ee161ba658f400102728 (covering d184492 and 4317efe). All Round-1 defects and minor precision items verified resolved with zero new mismatches: (D1) PDF p.3 sec 3.2 now states \u0027p in [0.415, 0.452]\u0027, matching m2b_track1_summary.csv (0.4150, 0.4448, 0.4211, 0.4520); the sole remaining \u00270.410\u0027 in the PDF is legitimate (p.5 SPY S1 D_ewma094_60 L=12 p_2s=0.40966). (D2) README.md (lines 27, 30, 225-229) and ROADMAP.md (lines 30-31, 58, 60) stale \u0027pending\u0027/\u0027paused\u0027 claims removed; updated README headline metrics match summary_metrics.json (M1C #6 and M1D #7 merged). (D3a) Paired-date vs. all-valid-leg MAE basis footnote added in both MD (after Table 4.1) and PDF (p.4, cross-referencing PDF Table 4.2 consistently). (D3b) PDF p.6 now states \u0027all 28 leave-one-out subsets (plus 3 full-cohort rows = 31 rows)\u0027. (D3c) MD sec 1 \u0026 7.2 and PDF p.1 \u0026 p.7 cleanly separate eq-wt (-7.25 bps, .61-\u003e.47/sh, -.14/sh, 8.6% rel.; verified 1.6143-\u003e1.4748=-0.1395, 84.29-\u003e77.05) from pooled paired-leg (-7.96 bps, 85.44-\u003e77.48, .63-\u003e.48/sh, -.15/sh, 9.3% rel.; verified 1.6276-\u003e1.4753=-0.1524), with ~91% residual error consistent for both. (D3d) original_9/at_least_60pct n_valid_resamples=9,983 footnote added in both MD (sec 5.2) and PDF (p.5). (PDF Table 4.3 \u0026 caption) 2-dp [-23.80, -0.02] and [-13.53, -0.02] bounds present; obsolete overlapping n/a label disclaimer replaced with \u0027single centered n/a\u0027 in MD \u0026 PDF. Informational (non-blocking): did not visually inspect regenerated PNG pixels; ROADMAP.md \u0027awaiting R2 review / PR\u0027 text is accurate pre-merge; PDF Table 4.3 retains standard 1-dp rounding elsewhere (e.g., -1.4458 -\u003e -1.4)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/m2b_study_report.md",
+                          "docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf",
+                          "README.md",
+                          "ROADMAP.md",
+                          "outputs/m2b/m2b_track1_summary.csv",
+                          "outputs/m2b/m2b_regime_cooldown_summary.csv",
+                          "outputs/m2b/m2b_contract_results.csv"
+                      ],
+    "commands_executed":  [
+                              "git log --oneline --format=... -n 6; git show d184492 -- README.md ROADMAP.md; git show 4317efe -- docs/m2b_study_report.md; pypdf 7-page extraction and keyword/section audit of docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf; pandas verification of SPY S1 L=12 p_2s (0.409659) and eq-wt/pooled USD \u0026 bps MAE in m2b_contract_results.csv."
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-22T13:43:24Z",
+    "version":  1
+}

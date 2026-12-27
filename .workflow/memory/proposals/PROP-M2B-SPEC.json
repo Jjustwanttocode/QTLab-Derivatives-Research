@@ -1,0 +1,25 @@
+{
+    "id":  "PROP-M2B-SPEC",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC2-RES",
+    "workstream":  "trading-research",
+    "record_type":  "decision",
+    "status":  "accepted",
+    "title":  "M2B Pre-Analysis Frozen Specification (Causal EWMA vs 60d/20d)",
+    "content":  "Froze docs/m2b_spec.md pre-analysis on 2026-12-22 (zero empirical 2024-2025 EWMA outcomes inspected) at $0 incremental data budget (ported to RC2 branch trading-research/RC2-m2b-ewma-volatility from a51d3e8 onto main@5db560f). Defines finite-sample normalized zero-mean causal EWMA (lambda=0.94 primary, HL=11.20, CoM_inf=15.67, Neff_inf=32.33; exact O(1) recursion restarting causally at earliest NYSE-contiguous bar a; min N=60 Track 1, N=120 Track 2), sensitivity grid {0.90, 0.94, 0.97} separating shape from horizon, bias-corrected demeaned lambda=0.94 sensitivity, and causal pre-study tuned lambda_pre in {0.88..0.98} calibrated strictly on dates[k+20]\u003c=2023-12-31 (23 month-ends 2022-01..2023-11; 2023-12-29 excluded because its 20d target ends 2024-01-30). Track 1 (2022-2025): SPY 48 mo + combined_15 47 mo (2025-12 excluded by cache end 2026-01-05; MSTR included) with circular month-block bootstrap (L_month=3, sens {1,2,3,6}). Track 2 (2024-03..2025-12, 96 wks): frozen [21,45] DTE (matching cached DoltHub archive and 0.0 M1B/M1C/M1D regressions), 7 --vol inputs through bsm_pricer_cli.exe, primary H1 equal-stock-weight D^{EWMA(0.94),60}\u003c0 on combined_15 (joint week-block bootstrap B=10000, seed=20260301, L=6, sens {2,4,6,8,12}, TIE_EPS_BPS=1e-9), SPY separate on 96-week grid, MSTR retained as no_data, secondaries S1 cooldown(20d\u003c60d) vs rising_or_flat, S2 4 vol_120d buckets, S3 lambda grid, S4 LOO, plus Track 1A/M1B/M1C/M1D regressions, put_early_exercise_bound_flag unchanged on {20d,60d} with EWMA in put_early_exercise_bound_flag_ewma, and offline_fixture/None-safe test invariants.",
+    "evidence_refs":  [
+                          "docs/m2b_spec.md"
+                      ],
+    "assumptions":  [
+                        "European BSM benchmark for American-style equity/ETF options on EOD quotes of unknown timestamp (no fair-value/VRP/arbitrage claim)",
+                        "Frozen [21,45] DTE preserved for archive/regression parity and 2022-01..2023-11 (dates[k+20]\u003c=2023-12-31) enforced for zero-2024 lambda_pre leakage",
+                        "Original pre-analysis freeze date 2026-12-22 preserved verbatim on RC2 port"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-27T17:50:57Z",
+    "version":  1,
+    "resolved_at":  "2026-12-27T17:51:26Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-M2B-SPEC",
+    "resolution_note":  "Accepted M2B pre-analysis frozen specification (2026-12-22) with restored  label."
+}

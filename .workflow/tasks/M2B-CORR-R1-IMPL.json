@@ -1,0 +1,40 @@
+{
+    "task_id":  "M2B-CORR-R1-IMPL",
+    "parent_id":  "M2B-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "6ba24ab6-4a19-407c-9046-7d4c15531149",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "R1 polish: fix MSTR n/an/a chart overlap, update README/ROADMAP status, remove unused diff_col",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/m2b_ewma_study.py",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "python/qtlab_research/m2b_ewma_study.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "R1 chart/README/ROADMAP polish committed at d184492 (61/61 pytest passed)",
+    "created_at":  "2026-12-22T13:34:53Z",
+    "updated_at":  "2026-12-22T13:38:43Z"
+}

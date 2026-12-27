@@ -1,0 +1,36 @@
+{
+    "task_id":  "M2B-REV-DOM-R2",
+    "parent_id":  "M2B-001",
+    "workstream":  "trading-research",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "da52ea70-07f1-43d7-8596-87c2fb6eae82",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "Round-2 re-verification of M2B-CORR-R1-DOCS + README/ROADMAP",
+    "inputs":  [
+
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "REV-M2B-DOM-R2 passed (0 defects; D1/D2/D3a-d resolved)",
+    "created_at":  "2026-12-22T13:41:42Z",
+    "updated_at":  "2026-12-22T13:45:29Z"
+}

@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-27T16:24:03Z",
+    "updated_at":  "2026-12-27T17:51:25Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -375,6 +375,28 @@
                         "supersedes":  "",
                         "resolution_note":  "Accepted RC1 composition (7c39619 -\u003e c08d53c -\u003e 9740162 -\u003e 8231f00 -\u003e 1477307 -\u003e c96b8fa -\u003e 85e682d), OE-11 fixes, and corrected subsequent-release replay order.",
                         "timestamp":  "2026-12-27T16:24:03Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-RC2-RC6-AUTH",
+                        "proposal_id":  "PROP-RC2-RC6-AUTH",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC2-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "decision",
+                        "status":  "accepted",
+                        "title":  "Scoped Autonomous Publication Authorization for RC2 through RC6",
+                        "content":  "On 2026-12-28 the project owner explicitly authorized Lead (Carbon #1) in this run to push the five scoped release branches (RC2 through RC6), open/update one PR per release, and squash-merge each qualifying final revision into main (including routine in-scope fixes and re-reviewed revisions), superseding the standing local per-revision user approval requirement for these five PRs only. Policy files (AGENTS.md, .workflow/config.json) and GitHub repository protections are NOT modified, internal reviewers are NOT GitHub approvals, and any SHA change requires fresh checks and independent reviewer confirmation before merge.",
+                        "evidence_refs":  [
+                                              "docs/release_replay_plan.md"
+                                          ],
+                        "assumptions":  [
+                                            "Authorization applies strictly to the five scoped release PRs RC2 through RC6 in this run and does not modify AGENTS.md, .workflow/config.json, or GitHub branch protections",
+                                            "Internal agent reviews are not separate GitHub identities/approvals, and any revision SHA change requires fresh CI/checks and independent reviewer confirmation"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted owner-scoped RC2-RC6 autonomous publication authorization for this run; policy files and GitHub protections unchanged.",
+                        "timestamp":  "2026-12-27T17:51:25Z",
                         "version":  1
                     }
                 ]
