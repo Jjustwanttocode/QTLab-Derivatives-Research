@@ -1,0 +1,38 @@
+{
+    "task_id":  "RC1-PUB-REV-IMPL",
+    "parent_id":  "RC1-PUB-001",
+    "workstream":  "shared",
+    "assigned_agent":  "impl-test-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "",
+    "status":  "queued",
+    "correction_round":  0,
+    "title":  "Independent impl/test review of clean RC1-PUB branch head",
+    "inputs":  [
+                   "shared/RC1-PUB-m2a-oe11-oe10",
+                   ".gitattributes",
+                   "d39849a"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Verify pricing invariance, CRLF 6-page PDF, no-reply history, and submit REV-RC1-PUB-IMPL (-IndependentInitial)",
+    "created_at":  "2026-12-27T17:12:07Z",
+    "updated_at":  "2026-12-27T17:12:07Z"
+}

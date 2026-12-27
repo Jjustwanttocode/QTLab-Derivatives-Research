@@ -1,0 +1,38 @@
+{
+    "task_id":  "RC1-PUB-BLD",
+    "parent_id":  "RC1-PUB-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "ac7f2fdb-51aa-4160-b7d3-652af166199d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Add root .gitattributes (*.pdf binary) and update RC1 publication note",
+    "inputs":  [
+                   "shared/RC1-PUB-m2a-oe11-oe10"
+               ],
+    "file_ownership":  [
+                           ".gitattributes",
+                           "docs/release_replay_plan.md"
+                       ],
+    "artifact_paths":  [
+                           ".gitattributes",
+                           "docs/release_replay_plan.md"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Commit 1936a02: *.pdf binary in .gitattributes; zero pricing/PDF-blob diff vs d39849a; no-reply identity"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Run fresh CRLF clone 6-page PDF check, privacy audit, and independent reviews",
+    "created_at":  "2026-12-27T17:10:24Z",
+    "updated_at":  "2026-12-27T17:12:06Z"
+}
