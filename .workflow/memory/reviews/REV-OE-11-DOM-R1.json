@@ -1,0 +1,44 @@
+{
+    "review_id":  "REV-OE-11-DOM-R1",
+    "task_id":  "OE-11-REV-DOM-R1",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "3af8df2d-672b-48d8-8c83-48740561692b",
+    "independent_initial":  false,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Defect 1 resolved (python/qtlab_research/pricer_bridge.py:329-332): validate_batch_success now enforces strict zero-tolerance price \u003c bsm and price \u003c intr (aligned with docs/m2a_spec.md s1.9 I2). Independently probed with real CLI (build/oe11-r1-rev/bsm_pricer_cli.exe): both -0.5*tol and 1-ulp violations below bsm_european_price (5.573526021952406 \u003c 5.573526022256971) and below intrinsic (99.999999995 \u003c 100.0 with consistent positive eep) raise PricerError, while exact boundary equality passes via test_zero_tolerance_below_bsm_and_below_intrinsic_rejected.",
+                     "Defect 2 resolved (docs/oe11_batch_benchmark.md:10,71-72): open-pipe test count updated 7 -\u003e 9 (verified against python/tests/test_oe11_persistent_batch.py:104-198 containing 9 open-pipe interactive tests + 2 closed-pipe/single-shot tests), and line 71 updated to reference 310 at original OE-11 commit plus OE-11-CORR-R1 additions (76 tests collected in test_oe11_persistent_batch.py; 342 across python/tests).",
+                     "Additional ea65f1e fix verified (python/qtlab_research/pricer_bridge.py:233-236): request_kind now validates exercise in (\u0027european\u0027,\u0027american\u0027) for mode == \u0027iv\u0027, rejecting invalid values (\u0027asian\u0027,\u0027\u0027,None,1,True) with PricerError before hitting validate_batch_success; covered by test_request_kind_validates_exercise_for_iv_requests_too.",
+                     "Fresh real-binary verification: cmake MSVC 19.52.37029.0 Release build into build/oe11-r1-rev + pytest on test_oe11_persistent_batch.py, test_m2a_batch_bridge.py, and test_real_pricer_integration.py with QTLAB_REQUIRE_REAL_PRICER=1 passed 101/101 in 158.60s. Temporary build/oe11-r1-rev deleted; REV-OE-11-DOM.json confirmed untouched (SHA256 F64DFFAC02429587143F2746BC46371288B807ED15645A5F997F3BBA4F929D47).",
+                     "Non-blocking doc note (docs/oe11_batch_benchmark.md:13, Table 1 row 4): Fix column still reads \u0027price \u003c bsm - tol, price \u003c intrinsic - tol\u0027 (stale after ea65f1e removed -tol in pricer_bridge.py:329-332) and cites 266 tests; recommend updating to \u0027price \u003c bsm, price \u003c intrinsic\u0027 before PR."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "git:ea65f1e",
+                          "git:7fb62ed",
+                          "python/qtlab_research/pricer_bridge.py:233-236",
+                          "python/qtlab_research/pricer_bridge.py:326-332",
+                          "python/tests/test_oe11_persistent_batch.py:104-198",
+                          "python/tests/test_oe11_persistent_batch.py:696-728",
+                          "docs/oe11_batch_benchmark.md:10",
+                          "13",
+                          "71-72",
+                          ".workflow/memory/reviews/REV-OE-11-DOM.json"
+                      ],
+    "commands_executed":  [
+                              "git show ea65f1e; git diff ea65f1e HEAD --name-only (.workflow/* only)",
+                              "cmake -S . -B build/oe11-r1-rev -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/oe11-r1-rev --target bsm_pricer_cli --parallel 4 (exit 0, 0 warnings)",
+                              "QTLAB_PRICER_BIN=build/oe11-r1-rev/bsm_pricer_cli.exe QTLAB_REQUIRE_REAL_PRICER=1 ..\\repo\\.venv\\Scripts\\python.exe -B -m pytest python/tests/test_oe11_persistent_batch.py python/tests/test_m2a_batch_bridge.py python/tests/test_real_pricer_integration.py -q (101 passed in 158.60s)",
+                              "python -B probe against build/oe11-r1-rev/bsm_pricer_cli.exe verifying -0.5*tol and 1-ulp below bsm and below intrinsic raise PricerError, and request_kind rejects invalid IV exercise",
+                              "Remove-Item -Recurse -Force build/oe11-r1-rev; Get-FileHash .workflow/memory/reviews/REV-OE-11-DOM.json (SHA256 F64DFFAC02429587143F2746BC46371288B807ED15645A5F997F3BBA4F929D47)"
+                          ],
+    "assumptions":  [
+                        "Product/test/doc files at HEAD (7fb62ed) are identical to ea65f1e (verified via git diff ea65f1e HEAD --name-only).",
+                        "Python 3.12.10 environment ..\\repo\\.venv\\Scripts\\python.exe (pytest 9.2.0) used for test execution."
+                    ],
+    "timestamp":  "2026-12-27T12:04:08Z",
+    "version":  1
+}

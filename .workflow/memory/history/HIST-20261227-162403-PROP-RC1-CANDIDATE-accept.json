@@ -1,0 +1,32 @@
+{
+    "history_id":  "HIST-20261227-162403-PROP-RC1-CANDIDATE-accept",
+    "timestamp":  "2026-12-27T16:24:03Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-RC1-CANDIDATE",
+                            "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC1-RES",
+                            "workstream":  "shared",
+                            "record_type":  "decision",
+                            "status":  "proposed",
+                            "title":  "RC1 local release candidate (M2A + OE-11 + OE-10 @ 85e682d) and subsequent-release replay plan",
+                            "content":  "RC1 candidate branch shared/RC1-001-m2a-oe11-oe10 (HEAD 85e682d, local-only: no push, no PR, no merge) composes M1/M1B-M1D + M2A + OE-11 + OE-10 cleanly onto main@7c39619: 7c39619 -\u003e c08d53c (full 5-commit M2A history) -\u003e 9740162 (cherry-pick e70e68f: OE-11 open-pipe repair \u0026 PersistentPricerBridge) -\u003e 8231f00 (cherry-pick 3f8b467: OE-10 oe10.v1 core \u0026 stress tests) -\u003e 1477307 (cherry-pick cbea38a: OE-10 CLI/NDJSON/bridge wiring) -\u003e c96b8fa (cherry-pick ea65f1e: OE-11-CORR-R1 strict zero-tolerance bounds \u0026 IV exercise validation) -\u003e 85e682d (focused RC1 docs commit across docs/oe10_spec.md, docs/oe10_iv_quality_note.md, docs/oe11_batch_benchmark.md, docs/release_replay_plan.md, README.md, ROADMAP.md; 19 files changed above c08d53c; M2B and OE-20..OE-60 explicitly excluded as subsequent releases). OE-11 fixes included in RC1 (docs/oe11_batch_benchmark.md): raw _read/read open-pipe LineReader in cpp/src/bsm_cli.cpp (9 open-pipe framing tests fail on unfixed M2A binary and pass on RC1), opt-in PersistentPricerBridge (~63x faster than process-per-call and within ~1.7x of whole-batch on 500 synthetic European requests, payload SHA-256 e442c593...400a), strict zero-tolerance American lower bounds (price \u003c bsm, price \u003c intrinsic), IV request \u0027exercise\u0027 validation in request_kind, true-integer \u0027steps\u0027 enforcement (numbers.Integral, not bool), swapped-style rejection, and m2a_fixture steps_effective: None parity. RC1-BLD local sanity at 85e682d: MSVC Release /W4 /fp:precise 17/17 targets 0 warnings (bsm_pricer_cli.exe SHA-256 6AD8C0A6CDDB0D37449591B3DC1C3114295C578BD5051616163144561487F230), ctest 5/5 passed, targeted pytest 101 passed (0 failed, 0 skipped); awaiting fresh exact-head REV-RC1-IMPL and REV-RC1-DOM. Corrected subsequent-release replay order (docs/release_replay_plan.md; scratch replay from 7c39619 matched all 92 code/build files at d886908 byte for byte): (2) M2B a51d3e8 (full M2B, reconcile base/docs); (3) FD/Dividends/MC ef5d813 -\u003e 93de077 -\u003e 51f652c -\u003e 088c54d -\u003e 40cee45 (088c54d edits a CMakeLists.txt target list already containing OE-50 \u0026 OE-51; direct patch immediately after ef5d813 failed); (4) Exercise Study OE-21 9029b6b -\u003e 3d24f20 (scrub developer-local cache fallback paths in python/tests/test_oe21_matched_study.py before publication); (5) Chain Eligibility OE-30 3f9f715 (scrub developer-local cache fallback path in python/tests/test_oe30_chain_report.py before publication); (6) Portfolio Risk OE-40 708a3cc (must land before fcfb5a7); (7) Smile \u0026 Risk Hook OE-31 fcfb5a7 (edits oe40_risk.py and test_oe40_risk.py first created in 708a3cc); (8) Offline Demo OE-60 d7ad4bc + bd3ba23 + REV-OE-60-DOM-R1 (correct stale OE-60 pending-review text). Carried-forward non-blocking later-stage reviewer notes (outside RC1): OE-51 (cpp/src/oe51_mc_cli.cpp negative std::stoull wrap on --paths/--steps/--seed \u0026 silently ignored unknown CLI flags; cpp/src/mc.cpp 2^-53 tie-to-even U=1.0 clamped in inv_norm_cdf) and OE-31 (python/qtlab_research/oe31_smile.py _nelder_mead_2d max_evals+2 overshoot \u0026 _zeliade_inner_solve low-variance/steep-skew |rho|-\u003e1 or tiny-m boundary faces).",
+                            "evidence_refs":  [
+                                                  "docs/release_replay_plan.md",
+                                                  "docs/oe11_batch_benchmark.md",
+                                                  "docs/oe10_spec.md",
+                                                  "docs/oe10_iv_quality_note.md",
+                                                  "README.md",
+                                                  "ROADMAP.md"
+                                              ],
+                            "assumptions":  [
+                                                "Local-only release candidate; no push, PR, or merge is performed without pre-push notification and explicit user approval on the exact PR revision",
+                                                "Zero private local paths or secrets appear in RC1 candidate documentation or proposals; exact-head review is tracked under REV-RC1-IMPL and REV-RC1-DOM"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-27T16:21:44Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Accepted RC1 composition (7c39619 -\u003e c08d53c -\u003e 9740162 -\u003e 8231f00 -\u003e 1477307 -\u003e c96b8fa -\u003e 85e682d), OE-11 fixes, and corrected subsequent-release replay order."
+}

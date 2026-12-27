@@ -1,0 +1,49 @@
+{
+    "review_id":  "REV-OE-10-DOM",
+    "task_id":  "OE-10-REV-DOM",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "6ef029cc-95c1-4cdd-a058-a2930dd76d1e",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "DOMAIN \u0026 METHODOLOGY (VERIFIED): Root-cause derivation in docs/oe10_spec.md s2.2-2.3 confirmed (when raw A_N=A_{N+1}=I, P_N-I = max(BSM-E_bar, 0) exhibits Diener-Diener O(1/N) strike-node phase oscillation; T9 monotonically halves 3.198e-3 -\u003e 1.586e-3 -\u003e 7.969e-4 -\u003e 3.983e-4 over N=500..4000). D1 raw A_N==I \u0026\u0026 A_{N+1}==I individual check, D2-D9 definitions, opt-in oe10.v1 invariance (M2A defaults/reason codes bitwise unchanged), and conservative NaN handling in cpp/src/iv_diagnostics.cpp are sound.",
+                     "CONFIRMATORY STRESS \u0026 T5 DISCLOSURE (VERIFIED): T1 K=108 put -\u003e unidentified (6 flags, iv=0.011281, gap=0.06953, spread=0.09046, fd_vega=0.002036); T2 6/6 controls reliable; T3 K=109/110/112 unidentified; T10 bitwise deterministic. American stress grid (2,940 pts, 0 excluded, 890 not-OK, 1,961 recoverable): T4 PASS 0/1,416 FA (max err 7.244e-11); T6 PASS 72.21%; T7/H-OE10 SUPPORTED 0 vs 23 B0 FA (B0 max err 0.2160, 419 FA); near-ATM PASS 0/445 (3 non-recoverable near-ATM puts caught as unidentified); cross-grid 93 (N=1000) and 124 (N=2000) \u003e1e-2 with 0 reliable. T5 overall MISS (545/1,961 = 27.79% \u003e 10%: 434 weak carrying QUOTE_SENSITIVE + iv_interval, 111=5.66% unidentified) is transparently disclosed without post-hoc threshold tuning; treating weak+iv_interval as usable vs hard abstention only on unidentified is methodologically sound (supported by T8 where weak has 1,496 noisy FA up to 2.42 vol), and any operating-point change properly awaits a fresh pre-registered grid.",
+                     "T8 QUOTE-NOISE LIMITATION (VERIFIED): American 36/2,882=1.25% FA (max err 0.1212, vs B0 994 FA max err 0.7839); European 28/3,042=0.92% FA (vs B0 880). Worst case put K=115, T=0.5, r=0.08, q=0, sigma_true=0.08, P\u0027=15.00581406 -\u003e iv=0.201156 classed reliable reproduced: at unperturbed P0=15.000814 oe10.v1 flags unidentified (MULTIPLE_ROOTS, SIGNAL_BELOW_NOISE, QUOTE_SENSITIVE), whereas +0.005 lifts P\u0027 onto the curved identifiable region where noiseless single-quote diagnostics cannot detect input noise. Honest disclosure and pairing with OE-30 bid/mid/ask checks is sound.",
+                     "EXPLORATORY 2,269-LEG M2A AUDIT (VERIFIED): Independent run against ../repo/outputs/m2a/m2a_leg_results.csv (SHA-256 0ac353be...8525) confirmed 4,538/4,538 ok, 2,269/2,269 bitwise/exact parity on iv_amer/iv_euro and reasons, 2,269/2,269 reliable in BOTH styles (original_9 697C/677P, additional_6 357C/353P, SPY 92C/93P; 15 tickers + MSTR 0 rows/no_data), 0 flags, median/max Amer refinement gap 4.14e-7 / 2.40e-5 (MARA 2024-08-14 put), +-0.005 width 5.20e-4 / 0.00981 (MARA 2025-12-31 call), min fd_vega 0.01019.",
+                     "M2A S2.6 ERRATUM (VERIFIED): Frozen docs/m2a_spec.md (a2c166e) and docs/m2a_study_report.md (45c61d4) were NOT rewritten. test_iv.exe (6,894 checks, 0 failures) reproduced exact counts matching Rule 6 before Rule 9: Euro 44/88 AT_LOWER_BOUND, Amer 42/99 AT_LOWER_BOUND, ordering 0/540 identifiable violations and 6/58 non-identifiable plateau diffs.",
+                     "DOC/TRACEABILITY NOTES (NON-BLOCKING): (1) docs/oe10_spec.md:138 W4 literally states signed iv_plus - iv_minus \u003e 2e-2 whereas cpp/include/qtlab/iv_diagnostics.hpp:27 cites OE-10 amendment OE10-2 and cpp/src/iv_diagnostics.cpp:281 uses std::fabs(iv_plus - iv_minus) \u003e 2e-2 (mathematically right for non-monotone American CRR, addressing REV-OE-00-DOM [OE10-2], but amendment OE10-2 is not formally documented in docs/oe10_spec.md, docs/oe10_iv_quality_note.md, or canonical memory). (2) docs/oe10_iv_quality_note.md:5 cites OE-10 2544408 (as 51c83bc) on shared/OE-00-local-integration @ 7fb62ed, whereas the commit in that branch\u0027s git ancestry is 3f8b467 (identical OE-10 code/tests; 51c83bc is not an ancestor of 7fb62ed); line 176 also writes (OE-11 measures throughput) while docs/oe11_batch_benchmark.md:64 excluded American/IV timing (observed single-threaded American diagnostic leg ~0.16s). (3) docs/oe10_iv_quality_note.md s3 cohort table omits an explicit MSTR (no_data, 0 legs) note/row (present in m2a_study_report.md and m2a_ticker_summary.csv)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/oe10_spec.md",
+                          "docs/oe10_iv_quality_note.md",
+                          "cpp/include/qtlab/iv_diagnostics.hpp",
+                          "cpp/src/iv_diagnostics.cpp",
+                          "cpp/src/american.cpp",
+                          "cpp/src/bsm_cli.cpp",
+                          "cpp/tests/test_iv.cpp",
+                          "cpp/tests/test_oe10_diagnostics.cpp",
+                          ".workflow/memory/proposals/PROP-OE10-RESULT.json",
+                          ".workflow/memory/canonical/options-pricing.json",
+                          "../repo/outputs/m2a/m2a_leg_results.csv",
+                          "../repo/outputs/m2a/m2a_ticker_summary.csv"
+                      ],
+    "commands_executed":  [
+                              "cmake -S . -B build/oe10-rev-dom -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/oe10-rev-dom --parallel 4 (MSVC 19.52, 0 warnings)",
+                              "build/oe10-rev-dom/test_bsm.exe (1749/1749); test_american.exe (10612/10612); test_iv.exe (6894/6894); test_cli_m2a.exe (475/475)",
+                              "build/oe10-rev-dom/test_oe10_diagnostics.exe (90 checks, 0 failures; 255.9 s)",
+                              "pytest python/tests/test_oe11_persistent_batch.py python/tests/test_m2a_batch_bridge.py (QTLAB_REQUIRE_REAL_PRICER=1: 84 passed)",
+                              "check_baseline.py --repo . --binary build/oe10-rev-dom/bsm_pricer_cli.exe --cache (exit 0)",
+                              "audit_m2a.py against ../repo/outputs/m2a/m2a_leg_results.csv via bsm_pricer_cli.exe --batch-stdin (4538/4538 ok, 2269/2269 reliable \u0026 parity)",
+                              "Single-shot CLI prefix parity \u0026 T8 K=115 put P0/P\u0027 probe; removed build/oe10-rev-dom"
+                          ],
+    "assumptions":  [
+                        "Did not inspect REV-OE-10-IMPL.json or any sibling OE-10 review before submission",
+                        "build/oe10-rev-dom removed after verification; ../repo and ../repo-m2b accessed read-only only"
+                    ],
+    "timestamp":  "2026-12-27T13:02:38Z",
+    "version":  1
+}

@@ -1,0 +1,52 @@
+{
+    "review_id":  "REV-OE-10-IMPL",
+    "task_id":  "OE-10-REV-IMPL",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "7e8b9df3-e4d0-4fca-9dc1-56cdb7ab1cfe",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Frozen M2A invariance verified: cpp/src/bsm.cpp, cpp/include/qtlab/bsm.hpp, cpp/src/implied_vol.cpp, and cpp/include/qtlab/implied_vol.hpp have zero diff since d0c091a; cpp/src/american.cpp and cpp/include/qtlab/american.hpp add only AmericanRaw/american_crr_raw; built bsm_pricer_cli.exe matches frozen M2A binary (SHA-256 897819058CC3E8E052ADD504DB057CB7CFB60FD7DF976081AB4E4A385B5A0723) byte-for-byte across 10 single-shot and 9 batch NDJSON requests without diagnostics.",
+                     "Clean Release Ninja build (/W4 /fp:precise) in temporary build/oe10-rev-impl succeeded with 0 warnings across 17 steps (bsm_pricer_cli.exe SHA-256 ABCD581BF6B0A5CC3C189286CC13E0BAD0A95F4D7C533CE5976C1FB02C04BA77). CTest passed 5/5 (19,820 total checks: test_bsm 1,749; test_american 10,612; test_iv 6,894; test_cli_m2a 475; test_oe10_diagnostics 90).",
+                     "test_iv.cpp section 2.6 pins verified: Euro 44/88 AT_LOWER_BOUND (552 ident / 88 non-ident); Amer 42/99 AT_LOWER_BOUND (541 ident / 99 non-ident); ordering 0/540 identifiable violations, 6/58 non-identifiable plateau diffs.",
+                     "test_oe10_diagnostics.cpp counts match docs/oe10_iv_quality_note.md verbatim: T1 named K=108 unidentified (6 flags, A_N==I and A_{N+1}==I both true, cv_shift=6.76238e-4, refine_gap=0.069527, 3 sign changes spread=0.090461, iv_minus=SUB_INTRINSIC, iv_plus=0.104366); T2 6 controls reliable; T3 K=109/110/112 unidentified; T9 band strictly decreases (3.198e-3 -\u003e 1.586e-3 -\u003e 7.969e-4 -\u003e 3.983e-4); T10 bitwise deterministic; American stress grid (2940 pts, 1961 recoverable) T4 0/1416 FA (max err 7.244e-11), T5 overall missed as disclosed (545/1961=27.7919%, 434 weak + 111 unidentified, near-ATM 0/445), T6 72.2081%, T7 0 vs B0 23 FA (max err 0.215967); cross-grid 93/124 \u003e1e-2 with 0 reliable; T8 Amer 36/2882 FA (max 0.121156) vs B0 994, Euro 28/3042 FA vs B0 880.",
+                     "Python pytest suite passed 101/101 (31.28s) under QTLAB_REQUIRE_REAL_PRICER=1; check_baseline.py exited 0; 2,269-leg M2A CSV audit (m2a_leg_results.csv SHA-256 0ac353be42ae...) confirmed 2269/2269 bitwise iv_amer and iv_euro parity and 4538/4538 reliable (0 flags, max Amer refinement gap 2.397e-5, max +-0.005 width 0.00981, min vega 0.0102).",
+                     "Adversarial CLI/NDJSON/schema checks passed: 9 single-shot --iv-diagnostics misuse cases exit 2 ok:false; 12 NDJSON malformed/price-mode diagnostics cases return INVALID_REQUEST; single-shot vs batch exact byte parity across named K=108, V1, SUB_INTRINSIC, European (plain, diagnostics:false, diagnostics:true); exact 20-key order; W4 negative non-monotone shift caught at S=100000 K=108000 P=8001.065 (iv_minus=0.081054, iv_plus=0.012543, diff=-0.068511 -\u003e QUOTE_SENSITIVE); american_crr_raw tests A_N==I and A_{N+1}==I individually; validate_iv_diagnostics rejected 24 adversarial malformed payloads.",
+                     "Non-blocking notes: (1) docs/oe10_spec.md:138 still reads iv_plus - iv_minus \u003e 2e-2 without abs/OE10-2 amendment text whereas iv_diagnostics.hpp:27 and iv_diagnostics.cpp:281 use |iv_plus - iv_minus| \u003e 2e-2; (2) iv_diagnostics_json (iv_diagnostics.cpp:309-357) omits json_escape on identifiability/flags/iv_refined_reason (safe for all implied_vol_diagnostics outputs); (3) validate_iv_diagnostics (pricer_bridge.py:447) rejects EXERCISE_REGION/REFINED_COARSER on European replies but omits GRID_UNSTABLE/SIGNAL_BELOW_NOISE/GRID_SENSITIVE (all American-only D-fields are still strictly rejected)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "CMakeLists.txt",
+                          "cpp/include/qtlab/american.hpp",
+                          "cpp/src/american.cpp",
+                          "cpp/include/qtlab/iv_diagnostics.hpp",
+                          "cpp/src/iv_diagnostics.cpp",
+                          "cpp/src/bsm_cli.cpp",
+                          "cpp/tests/test_american.cpp",
+                          "cpp/tests/test_iv.cpp",
+                          "cpp/tests/test_cli_m2a.cpp",
+                          "cpp/tests/test_oe10_diagnostics.cpp",
+                          "python/qtlab_research/pricer_bridge.py",
+                          "python/tests/test_oe11_persistent_batch.py",
+                          "docs/oe10_iv_quality_note.md",
+                          "docs/oe10_spec.md"
+                      ],
+    "commands_executed":  [
+                              "git diff d0c091a..HEAD -- cpp/src/bsm.cpp cpp/include/qtlab/bsm.hpp cpp/src/implied_vol.cpp cpp/include/qtlab/implied_vol.hpp",
+                              "VsDevCmd.bat -arch=x64 -no_logo \u0026\u0026 cmake -S . -B build/oe10-rev-impl -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/oe10-rev-impl --parallel 4",
+                              "VsDevCmd.bat -arch=x64 -no_logo \u0026\u0026 ctest --test-dir build/oe10-rev-impl --output-on-failure -V",
+                              "pytest python/tests/test_oe11_persistent_batch.py python/tests/test_m2a_batch_bridge.py python/tests/test_real_pricer_integration.py -q (QTLAB_REQUIRE_REAL_PRICER=1)",
+                              "check_baseline.py --repo . --binary build/oe10-rev-impl/bsm_pricer_cli.exe",
+                              "adv_cpp_test.cpp compiled against qtlab_options.lib (raw/diag exception \u0026 boundary checks)",
+                              "adv_oe10_check.py (M2A binary bitwise parity, CLI/NDJSON rejections, single vs batch parity, W4 negative shift, 24 malformed diagnostics payloads, 2269-leg M2A CSV audit)"
+                          ],
+    "assumptions":  [
+                        "W6 REFINED_COARSER at steps=20000 verified by code inspection (cpp/src/iv_diagnostics.cpp:155,283); full CLI execution at N=20000 was cancelled during an ad-hoc probe after \u003e140s CPU due to 128+ O(N^2) lattice evaluations.",
+                        "Temporary build/oe10-rev-impl directory removed cleanly after all verification completed."
+                    ],
+    "timestamp":  "2026-12-27T12:46:20Z",
+    "version":  1
+}

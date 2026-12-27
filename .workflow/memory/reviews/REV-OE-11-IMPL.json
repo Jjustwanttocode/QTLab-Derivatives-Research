@@ -1,0 +1,43 @@
+{
+    "review_id":  "REV-OE-11-IMPL",
+    "task_id":  "OE-11-REV-IMPL",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "a6102791-1ad5-4175-83b2-0b62cc42ab43",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Zero compiler warnings in clean Release Ninja build (/W4) of e70e68f; ctest 4/4 passed (test_bsm, test_american, test_iv, test_cli_m2a in 39.80s).",
+                     "Full pytest suite passed 310/310 in 613.51s with QTLAB_REQUIRE_REAL_PRICER=1 and qtlab_research.__file__ resolved to repo-oe.",
+                     "Synthetic check_baseline.py confirmed open_pipe.response_before_eof_in_2s=true, bridge.accepts_deliberately_swapped_style=false, bridge.steps_500_9_becomes=\u0027rejected\u0027, and unchanged round-trip numbers (target 8.000676238435329; IVs 0.011281143445097307, 0.08080820536766321, 0.10261340020840226).",
+                     "Adversarial LineReader checks passed on real binary: immediate reply before EOF, bytewise/split-CRLF partial reads, invalid UTF-8/NUL/duplicate-key/non-object recovery, exact 65536 LF/CRLF/EOF accepted, 65537/65538 rejected, multi-chunk 200k/150k/100k oversized recovery, final unterminated line at EOF, exact_boundary American batch responses.",
+                     "Adversarial bridge \u0026 PersistentPricerBridge checks passed: strict bool/np.bool_/float/Decimal/str/None rejection for steps, full swapped-style \u0026 all _EUROPEAN_FORBIDDEN_KEYS checks, legacy M1 replies accepted, American premium tolerance/negativity checks, IV bracket \u0026 steps_effective=null alignment, out-of-order id/line rejections, partial-line crash/closed-stdout/NaN/swapped-reply/timeout/restart recovery, 500-req benchmark SHA256 e442c593bef282d83e8c816a68efb52e21758ef50c6f987e3ec438423507400a bitwise price parity.",
+                     "Legacy M1/M2A C++/Python files and m2b_ewma_study.py verified untouched vs ..\\repo and ..\\repo-m2b (LF-normalized exact match).",
+                     "Non-blocking note: request_kind() validates exercise for mode=\u0027price\u0027 but returns \u0027iv\u0027 without checking exercise when mode=\u0027iv\u0027 on hand-built dicts (iv_request() and real C++ CLI still reject invalid exercise).",
+                     "Non-blocking note: PersistentPricerBridge.price() retains batch \u0027id\u0027 and \u0027line\u0027 keys alongside M1 fields (passes parse_pricer_json and MemoizingPricerBridge field usage)."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "commit:e70e68f",
+                          "cpp/src/bsm_cli.cpp",
+                          "python/qtlab_research/pricer_bridge.py",
+                          "python/qtlab_research/m2a_fixture.py",
+                          "python/tests/test_oe11_persistent_batch.py",
+                          "docs/oe11_batch_benchmark.md"
+                      ],
+    "commands_executed":  [
+                              "git show e70e68f + LF-normalized SHA256/byte compare of legacy M1/M2A files vs ..\\repo and m2b_ewma_study.py vs ..\\repo-m2b",
+                              "VsDevCmd.bat (-arch=x64) \u0026\u0026 cmake -S . -B build/oe11-rev-impl -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build build/oe11-rev-impl --config Release \u0026\u0026 ctest --test-dir build/oe11-rev-impl --output-on-failure",
+                              "PYTHONPATH=repo-oe\\python QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=build/oe11-rev-impl/bsm_pricer_cli.exe repo\\.venv\\Scripts\\python.exe -B -m pytest python/tests -q -ra",
+                              "repo\\.venv\\Scripts\\python.exe -B .agents/skills/qtlab-engine/scripts/check_baseline.py --repo . --binary build/oe11-rev-impl/bsm_pricer_cli.exe",
+                              "PYTHONPATH=repo-oe\\python repo\\.venv\\Scripts\\python.exe -B adv_oe11.py build/oe11-rev-impl/bsm_pricer_cli.exe"
+                          ],
+    "assumptions":  [
+                        "Unverified natively on this Windows 11 host: POSIX #else read() + EINTR loop in cpp/src/bsm_cli.cpp lines 593-599 (verified by static inspection only).",
+                        "Synthetic benchmark 500-req timing check (0.086s batch vs 0.142s persistent) is a single-run sanity parity check confirming ratio and bitwise equivalence, not a multi-repeat statistical benchmark."
+                    ],
+    "timestamp":  "2026-12-27T11:33:16Z",
+    "version":  1
+}

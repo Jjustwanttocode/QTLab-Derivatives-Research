@@ -1,0 +1,41 @@
+{
+    "task_id":  "RC1-001",
+    "parent_id":  "",
+    "workstream":  "shared",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "running",
+    "correction_round":  0,
+    "title":  "Prepare first QTLab local release candidate (M2A + OE-11 + OE-10)",
+    "inputs":  [
+                   "main@7c39619",
+                   "shared/M2A-american-tree-iv-vrp@c08d53c",
+                   "e70e68f",
+                   "3f8b467",
+                   "cbea38a",
+                   "ea65f1e"
+               ],
+    "file_ownership":  [
+
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Build, verify, and run fresh independent reviews on shared/RC1-001-m2a-oe11-oe10",
+    "created_at":  "2026-12-27T16:10:06Z",
+    "updated_at":  "2026-12-27T16:10:06Z"
+}

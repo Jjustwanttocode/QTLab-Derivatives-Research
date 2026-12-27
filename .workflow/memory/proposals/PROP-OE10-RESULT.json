@@ -1,0 +1,27 @@
+{
+    "id":  "PROP-OE10-RESULT",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC1-RES",
+    "workstream":  "options-pricing",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "OE-10 confirmatory oe10.v1 stress results, untuned T5/T8 disclosures, M2A historical audit, and s2.6 erratum (docs/oe10_iv_quality_note.md)",
+    "content":  "Confirmatory oe10.v1 evaluation recorded on 2026-12-27 (docs/oe10_iv_quality_note.md, zero threshold re-tuning; replayed on RC1 shared/RC1-001-m2a-oe11-oe10 @ 85e682d via 8231f00 [3f8b467] \u0026 1477307 [cbea38a]). Named case \u0026 controls: T1 K=108 put (P=8.000676238435329, legacy OK iv=0.011281143445097307) classified unidentified with 6 flags (EXERCISE_REGION, MULTIPLE_ROOTS, GRID_UNSTABLE, SIGNAL_BELOW_NOISE, GRID_SENSITIVE, QUOTE_SENSITIVE); T2 6 controls all reliable; T3 K=109/110/112 all unidentified; T9 ambiguous band shrinks strictly as O(1/N) (3.198e-3, 1.586e-3, 7.969e-4, 3.983e-4 at N=500..4000); T10 bitwise deterministic. Primary American stress grid (2,940 pts, N=500, 0 excluded, 890 non-OK, 1,961 recoverable): T4 PASS with 0/1,416 (0%) false accepts and max accepted error 7.24e-11 \u003c= 1e-2; T5 untuned FAIL overall / PASS near-ATM with 545/1,961 = 27.79% overall false alarms (434 weak [all QUOTE_SENSITIVE carrying iv_interval] + 111 unidentified [5.66% abstentions]) vs 10% limit and 0/445 near-ATM; T6 PASS (72.21% \u003e= 50%); T7 / H-OE10 SUPPORTED with 0 false accepts vs naive vega gate B0 23 false accepts (B0 max accepted error 0.2160). Secondary T8 quote-noise (P\u0027 = P +- 0.005, non-gating): American 36/2,882 = 1.25% false accepts, max error 0.1212, worst case put K=115,T=0.5,r=0.08,q=0,sigma_true=0.08,P\u0027=15.00581406 -\u003e iv=0.201156 reliable (vs B0 994 false accepts, max error 0.7839); European 28/3,042 = 0.92%, max error 0.0160 (vs B0 880, max error 0.5439). Secondary noiseless European stress: 1,498 reliable, 0 false accepts, 558/2,056 = 27.14% false alarms (0/448 near-ATM). Exploratory historical M2A CSV audit (2,269 cached legs across combined_15 2,084 incl. MSTR no_data 0 legs + SPY 185): 2,269/2,269 exact default-path parity (iv_amer, iv_amer_reason, iv_euro, iv_euro_reason) and 2,269/2,269 reliable (0 flags) in both styles. Pinned docs/m2a_spec.md s2.6 erratum in cpp/tests/test_iv.cpp (6,894 checks, 0 failures): Euro 44/88 \u0026 Amer 42/99 AT_LOWER_BOUND on non-identifiable domain; ordering 0/540 identifiable violations and 6/58 non-identifiable plateau diffs. Review provenance: REV-OE-10-IMPL and REV-OE-10-DOM are historical d886908 rehearsal references only; exact-head RC1 approval requires fresh REV-RC1-IMPL and REV-RC1-DOM. Local-only; no push/PR/merge.",
+    "evidence_refs":  [
+                          "docs/oe10_iv_quality_note.md",
+                          "docs/oe10_spec.md",
+                          "cpp/tests/test_oe10_diagnostics.cpp",
+                          "cpp/tests/test_iv.cpp"
+                      ],
+    "assumptions":  [
+                        "Untuned T5 overall miss (27.79%) and T8 quote-noise blind spot (worst case K=115 put, err 0.1212) are preserved without post-hoc threshold tuning; any operating-point revision requires a fresh pre-registered grid",
+                        "Historical M2A 2,269-leg audit is exploratory and does not alter any frozen M2A study estimate; exact-head RC1 review is pending REV-RC1-IMPL and REV-RC1-DOM"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-27T16:21:41Z",
+    "version":  1,
+    "resolved_at":  "2026-12-27T16:23:53Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE10-RESULT",
+    "resolution_note":  "Accepted 2026-12-27 confirmatory oe10.v1 results with untuned T5 (27.79%) and T8 (K=115) disclosures; exact-head approval requires fresh REV-RC1-IMPL and REV-RC1-DOM."
+}

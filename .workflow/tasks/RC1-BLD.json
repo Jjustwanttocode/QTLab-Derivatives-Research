@@ -1,0 +1,54 @@
+{
+    "task_id":  "RC1-BLD",
+    "parent_id":  "RC1-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "ac7f2fdb-51aa-4160-b7d3-652af166199d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "Replay OE-11/OE-10 onto M2A and reconcile RC1 documentation",
+    "inputs":  [
+                   "c08d53c",
+                   "e70e68f",
+                   "3f8b467",
+                   "cbea38a",
+                   "ea65f1e",
+                   "d886908:docs/"
+               ],
+    "file_ownership":  [
+                           "CMakeLists.txt",
+                           "cpp/",
+                           "python/",
+                           "docs/",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+                           "CMakeLists.txt",
+                           "cpp/",
+                           "python/",
+                           "docs/oe10_spec.md",
+                           "docs/oe10_iv_quality_note.md",
+                           "docs/oe11_batch_benchmark.md",
+                           "docs/release_replay_plan.md",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "commands_executed":  [
+                              "git cherry-pick e70e68f 3f8b467 cbea38a ea65f1e; docs commit 85e682d; Ninja Release build; ctest 5/5; pytest 101/101"
+                          ],
+    "observed_results":  [
+                             "Commits 9740162, 8231f00, 1477307, c96b8fa, 85e682d; 17/17 0 warnings; ctest 5/5 (265.83s); targeted pytest 101/101 (24.04s)"
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Run Lead verification, probes, and fresh independent reviews",
+    "created_at":  "2026-12-27T16:10:08Z",
+    "updated_at":  "2026-12-27T16:19:28Z"
+}

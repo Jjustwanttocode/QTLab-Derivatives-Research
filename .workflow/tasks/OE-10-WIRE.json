@@ -1,0 +1,48 @@
+{
+    "task_id":  "OE-10-WIRE",
+    "parent_id":  "OE-10",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "ac7f2fdb-51aa-4160-b7d3-652af166199d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-10: Wire opt-in --iv-diagnostics / NDJSON diagnostics:true and pin T5 stress counts",
+    "inputs":  [
+                   "docs/oe10_spec.md",
+                   "cpp/include/qtlab/iv_diagnostics.hpp",
+                   "cpp/src/bsm_cli.cpp",
+                   "python/qtlab_research/pricer_bridge.py"
+               ],
+    "file_ownership":  [
+                           "cpp/src/bsm_cli.cpp",
+                           "cpp/tests/test_cli_m2a.cpp",
+                           "cpp/tests/test_oe10_diagnostics.cpp",
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/tests/test_m2a_batch_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py"
+                       ],
+    "artifact_paths":  [
+                           "cpp/src/bsm_cli.cpp",
+                           "cpp/tests/test_cli_m2a.cpp",
+                           "cpp/tests/test_oe10_diagnostics.cpp",
+                           "python/qtlab_research/pricer_bridge.py",
+                           "python/tests/test_oe11_persistent_batch.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Commit 2f9c9fa verified ownership ok=true and cherry-picked as cbea38a on top of 2544408. CTest 5/5 (/W4 0 warnings), test_cli_m2a 475 checks, stress counts pinned (1416/434/111/0 FA, T5-overall 27.79% disclosed), 340 pytest passed."
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Checkout oe10-wire from e70e68f + cherry-pick 2544408, wire opt-in diagnostics, pin confirmatory counts, verify CTest 5/5 + pytest + check_baseline, commit locally",
+    "created_at":  "2026-12-27T11:32:31Z",
+    "updated_at":  "2026-12-27T11:57:34Z"
+}
