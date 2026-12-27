@@ -67,6 +67,29 @@ double ols_slope(const std::vector<double>& x, const std::vector<double>& y) {
     return num / den;
 }
 
+void test_uniform01_endpoints() {
+    std::cout << "[uniform01_from_u64 endpoint guard verification]\n";
+    const std::uint64_t xs[] = {
+        0ULL,
+        1ULL << 11,
+        0xFFFFFFFFFFFFF7FFULL,
+        0xFFFFFFFFFFFFF800ULL,
+        0xFFFFFFFFFFFFFFFFULL,
+    };
+    double us[5] = {};
+    for (int i = 0; i < 5; ++i) {
+        us[i] = uniform01_from_u64(xs[i]);
+        CHECK_MSG(us[i] > 0.0 && us[i] < 1.0, "x=" << xs[i] << " u=" << us[i]);
+        const double z = as241_inv_normal(us[i]);
+        CHECK_MSG(std::isfinite(z), "as241_inv_normal non-finite at u=" << us[i]);
+    }
+    CHECK(us[0] < us[1]);
+    CHECK(us[1] < us[2]);
+    CHECK(us[2] <= us[3]);
+    CHECK(us[3] == us[4]);
+    CHECK(us[4] == std::nextafter(1.0, 0.0));
+}
+
 void test_as241_accuracy() {
     std::cout << "[AS241 inverse normal verification]\n";
     const double probs[] = {1e-15, 1e-12, 1e-9, 1e-6, 1e-4, 0.01, 0.075, 0.25, 0.5, 0.75, 0.925, 0.99, 1.0 - 1e-6, 1.0 - 1e-12};
@@ -446,6 +469,7 @@ void test_t9_t10_guards() {
 int main() {
     const auto t0 = std::chrono::steady_clock::now();
     try {
+        test_uniform01_endpoints();
         test_as241_accuracy();
         test_t1_determinism();
         test_t9_t10_guards();

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -78,6 +79,8 @@ def test_driver_h_oe50_1_determinism_and_offline_retrospective_fixture(tmp_path)
     try:
         driver = o50.find_oe50_driver()
     except FileNotFoundError:
+        if os.environ.get("QTLAB_REQUIRE_REAL_PRICER") == "1":
+            pytest.fail("test_oe50_discrete_div driver not built while QTLAB_REQUIRE_REAL_PRICER=1")
         pytest.skip("test_oe50_discrete_div driver not built")
 
     # Small synthetic subset covering empty, out_of_horizon, zero_amount, and H-OE50-1 call
@@ -130,6 +133,8 @@ def test_driver_domain_guards_and_zero_vol_active_trajectories():
     try:
         driver = o50.find_oe50_driver()
     except FileNotFoundError:
+        if os.environ.get("QTLAB_REQUIRE_REAL_PRICER") == "1":
+            pytest.fail("test_oe50_discrete_div driver not built while QTLAB_REQUIRE_REAL_PRICER=1")
         pytest.skip("test_oe50_discrete_div driver not built")
 
     batch = "\n".join([

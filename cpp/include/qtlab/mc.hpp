@@ -6,12 +6,14 @@
 // no exercise policy). Any request with Exercise::American is rejected with an explicit
 // "no American simulation" INVALID_ARGUMENT error.
 //
-// Determinism contract (docs/oe51_spec.md section 2):
-// - PRNG: std::mt19937_64; U = ((x >> 11) + 0.5) * 2^-53 in (0, 1).
-// - Inverse normal: Wichura (1988) Algorithm AS 241 (PPND16); std::normal_distribution and
-//   Box-Muller are forbidden.
-// - Per-unit stream seeding: splitmix64(master_seed ^ (b + 1)), b = 0..B-1; pilot stream:
-//   splitmix64(master_seed ^ 0xC0FFEEULL) with 16,384 pilot paths.
+// Determinism contract (docs/oe51_spec.md section 2 + Erratum OE51-E1):
+// - PRNG: std::mt19937_64; uniform01_from_u64(x) maps x -> ((x >> 11) + 0.5) * 2^-53
+//   clamped strictly inside (0, 1) via std::nextafter(1.0, 0.0) if tie-to-even rounds to 1.0.
+// - Inverse normal: Wichura (1988) Algorithm AS 241 (PPND16, as241_inv_normal);
+//   std::normal_distribution and Box-Muller are forbidden.
+// - Per-unit stream seeding (Erratum OE51-E1): h0 = splitmix64(master_seed);
+//   unit b: splitmix64(h0 + (b + 1) * 0x9e3779b97f4a7c15ULL), b = 0..B-1;
+//   pilot stream: splitmix64(h0 ^ 0xC0FFEEULL) with 16,384 pilot paths.
 // - Bitwise identical across thread counts (1 vs N threads) on the same binary.
 
 #include <cstdint>
@@ -36,6 +38,7 @@ enum class Estimator { Plain, Antithetic, ControlVariate, ControlVariateBeta1, P
 std::uint64_t splitmix64(std::uint64_t x);
 std::uint64_t unit_stream_seed(std::uint64_t master_seed, int unit_index);
 std::uint64_t pilot_stream_seed(std::uint64_t master_seed);
+double uniform01_from_u64(std::uint64_t x);
 double as241_inv_normal(double p);
 
 // Exact closed-form analytical references (independent of M2A CRR).

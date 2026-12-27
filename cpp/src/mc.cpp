@@ -23,10 +23,7 @@ constexpr double kInv2Pow53 = 1.0 / 9007199254740992.0;  // 2^-53
 
 double ncdf(double x) { return 0.5 * std::erfc(-x / std::sqrt(2.0)); }
 
-inline double draw_uniform(std::mt19937_64& rng) {
-    // U = ((x >> 11) + 0.5) * 2^-53 in (0, 1), never 0 or 1.
-    return (static_cast<double>(rng() >> 11) + 0.5) * kInv2Pow53;
-}
+inline double draw_uniform(std::mt19937_64& rng) { return uniform01_from_u64(rng()); }
 
 inline double draw_normal(std::mt19937_64& rng) { return as241_inv_normal(draw_uniform(rng)); }
 
@@ -82,6 +79,12 @@ std::uint64_t unit_stream_seed(std::uint64_t master_seed, int unit_index) {
 std::uint64_t pilot_stream_seed(std::uint64_t master_seed) {
     const std::uint64_t h0 = splitmix64(master_seed);
     return splitmix64(h0 ^ kPilotSeedMask);
+}
+
+double uniform01_from_u64(std::uint64_t x) {
+    double u = (static_cast<double>(x >> 11) + 0.5) * kInv2Pow53;
+    if (u >= 1.0) u = std::nextafter(1.0, 0.0);
+    return u;
 }
 
 // Wichura (1988), Algorithm AS 241: "The Percentage Points of the Normal Distribution",

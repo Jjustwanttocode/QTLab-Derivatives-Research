@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 
 import pytest
@@ -108,6 +109,8 @@ def test_real_driver_and_crr_smoke(real_pricer, tmp_path):
     try:
         ref_bin = ob.find_fd_driver()
     except FileNotFoundError:
+        if os.environ.get("QTLAB_REQUIRE_REAL_PRICER") == "1":
+            pytest.fail("test_oe20_benchmark driver not built while QTLAB_REQUIRE_REAL_PRICER=1")
         pytest.skip("test_oe20_benchmark driver not built in standard path")
     pts = [
         ob.GridPoint("V1", "m2a_vectors", "put", 100.0, 100.0, 1.0, 0.2, 0.05, 0.0),

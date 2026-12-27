@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -14,6 +17,8 @@ def _mc_cli() -> Path:
     try:
         return o51.find_mc_cli()
     except FileNotFoundError:
+        if os.environ.get("QTLAB_REQUIRE_REAL_PRICER") == "1":
+            pytest.fail("oe51_mc_cli executable not built while QTLAB_REQUIRE_REAL_PRICER=1")
         pytest.skip("oe51_mc_cli executable not built")
 
 
@@ -67,6 +72,47 @@ def test_cli_european_cv_and_asian_cv_accuracy():
     # Asian geometric CV VRF >> 10
     vrf = a2["var_per_work"] / a1["var_per_work"]
     assert vrf >= 10.0
+
+
+def test_cli_strict_parsing_and_batch_recovery():
+    cli = _mc_cli()
+    bad_single_shot = [
+        ["--unknown-flag", "1", "--paths", "1024", "--units", "32"],
+        ["--paths", "-1024", "--units", "32"],
+        ["--seed", "-1", "--paths", "1024", "--units", "32"],
+        ["--paths", "99999999999999999999999999", "--units", "32"],
+        ["--paths", "1024x", "--units", "32"],
+        ["--spot", "100.5abc", "--paths", "1024", "--units", "32"],
+        ["--units", "32z", "--paths", "1024"],
+        ["--paths", "1024", "--paths", "1024", "--units", "32"],
+        ["--paths"],
+        ["--batch-stdin", "--paths", "100"],
+        ["--batch-stdin", "--include-timing"],
+    ]
+    for args in bad_single_shot:
+        rc, obj, _ = o51.run_mc_single(cli, args)
+        assert rc == 2, f"expected rc=2 for {args}, got {rc}: {obj}"
+        assert obj["ok"] is False and "INVALID_ARGUMENT" in obj["error"], f"unexpected response for {args}: {obj}"
+
+    # Batch stdin: bad lines fail with ok=False + INVALID_ARGUMENT, while subsequent valid lines succeed on same pipe
+    batch_lines = "\n".join([
+        "neg_paths european european call 100 100 1 0.05 0.02 0.2 12 plain -1024 32 1 1 1",
+        "neg_seed european european call 100 100 1 0.05 0.02 0.2 12 plain 1024 32 -1 1 1",
+        "ovf_paths european european call 100 100 1 0.05 0.02 0.2 12 plain 99999999999999999999999999 32 1 1 1",
+        "junk_paths european european call 100 100 1 0.05 0.02 0.2 12 plain 1024x 32 1 1 1",
+        "junk_spot european european call 100.5abc 100 1 0.05 0.02 0.2 12 plain 1024 32 1 1 1",
+        "extra_tok european european call 100 100 1 0.05 0.02 0.2 12 plain 1024 32 1 1 1 EXTRA",
+        "good_after european european call 100 100 1 0.05 0.02 0.2 12 cv 1024 32 20260301 1 1",
+    ]) + "\n"
+    proc = subprocess.run([str(cli), "--batch-stdin"], input=batch_lines.encode("utf-8"),
+                          capture_output=True, timeout=120, check=False)
+    assert proc.returncode == 0
+    rows = [json.loads(ln) for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip()]
+    assert len(rows) == 7
+    for bad in rows[:-1]:
+        assert bad["ok"] is False and "INVALID_ARGUMENT" in bad["error"], bad
+    good = rows[-1]
+    assert good["id"] == "good_after" and good["ok"] is True
 
 
 def test_ols_log_slope_exact():

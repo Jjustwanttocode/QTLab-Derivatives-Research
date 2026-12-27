@@ -8,13 +8,15 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 ([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)), and the
 [release replay plan](docs/release_replay_plan.md).
 
-> **Release Candidate 2 (`RC2`) scope:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`) is **merged on `main`**
-> (`5db560f`, PR #8). `RC2` adds **`M2B`** (causal EWMA historical volatility forecasting & option-benchmark study,
-> Track 1 + Track 2). **`OE-20..OE-60` (FD benchmark, exercise 2×2, chain eligibility, smile fitting, portfolio risk,
-> discrete dividends, Monte Carlo, offline demo) are NOT included in RC2** and remain subsequent releases (see
+> **Release Candidate 3 (`RC3`) scope:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`, `5db560f`, PR #8) and `RC2`
+> (`M2B` causal EWMA volatility study, `06dbcd4`, PR #9) are **merged on `main`**. `RC3` adds the three standalone
+> C++17 numerical pricing engines and verification studies: **`OE-20`** (independent FD reference solver & 1,800-point
+> CRR benchmark), **`OE-50`** (event-aligned discrete cash-dividend FD solver), and **`OE-51`** (deterministic
+> European & discrete Asian Monte Carlo engine; explicitly NO American MC simulation). **`OE-21`, `OE-30`, `OE-31`,
+> `OE-40`, and `OE-60` are NOT included in RC3** and remain subsequent releases (see
 > [docs/release_replay_plan.md](docs/release_replay_plan.md)).
 
-## Milestone 1, RC1 (`M2A + OE-11 + OE-10`) & RC2 (`M2B`) features
+## Milestone 1, RC1 (`M2A + OE-11 + OE-10`), RC2 (`M2B`) & RC3 (`OE-20 + OE-50 + OE-51`) features
 
 | Area | What it does |
 | :-- | :-- |
@@ -28,18 +30,22 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `implied_vol_diagnostics` (`OE-10`) | Opt-in `oe10.v1` IV identifiability diagnostics in C++ (`cpp/src/iv_diagnostics.cpp`), CLI (`--iv-diagnostics` with `--mode iv`), NDJSON (`"diagnostics": true`), and Python bridges. Flags flat exercise-region / multi-root American IV artifacts (e.g., named `K=108` put) as `unidentified` (`0 / 1,416` stress false accepts vs `23` for naive vega gate B0) while keeping legacy M1/M2A default output byte-identical ([docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md)). |
 | `qtlab_research.m2a_vrp_study` (M2A) | **American CRR early-exercise premium, implied volatility, and IV - RV60 spread (VRP proxy)** on the cached M1B–M1D legs (15 equities + SPY reference, zero network calls): mandatory M1A/M1B/M1C/M1D/legacy-CLI regression guards (`max_abs_diff = 0.0`), CRR odd/even smoothed control-variate American pricing (`N = 500`, convergence `N in {100,200,500,1000}`), European & American Brent IV with full 12-code exclusion audit, fixed dividend-class & ex-dividend splits, joint calendar-week moving-block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), and Holm-Bonferroni (`m = 3`) H1–H3 tests ([docs/m2a_study_report.md](docs/m2a_study_report.md), [PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)). |
 | `qtlab_research.m2b_ewma_study` (M2B) | **Causal EWMA historical volatility vs. rolling `20d`/`60d` baselines** (Track 1 `2022–2025` realised-vol forecasting on `SPY` + `combined_15`, incl. `MSTR`; Track 2 `96`-week `[21, 45]` DTE European BSM benchmark for American-style equity/ETF options via unchanged `bsm_pricer_cli.exe`): finite-sample normalized zero-mean RiskMetrics `lambda=0.94` primary, `{0.90, 0.97}` sensitivity grid, demeaned `0.94`, strictly pre-2024 `lambda_pre`, `S1–S4` diagnostics, and mandatory Track 1A/M1B/M1C/M1D regression guards (`max_abs_diff = 0.0`; [docs/m2b_spec.md](docs/m2b_spec.md), [docs/m2b_study_report.md](docs/m2b_study_report.md), [PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)). |
+| `fd_reference` & `qtlab_research.oe20_benchmark` (`OE-20`) | **Independent Rannacher Crank–Nicolson + PSOR American FD reference solver** (`cpp/src/fd_reference.cpp`), pinned QuantLib `d3c77695` reference vectors (`tests/fixtures/oe20/`), Richardson extrapolation, and 1,800-point CRR benchmark (`H-OE20-1..4` supported; [docs/oe20_spec.md](docs/oe20_spec.md), [docs/oe20_benchmark_report.md](docs/oe20_benchmark_report.md)). |
+| `discrete_div_fd` & `qtlab_research.oe50_discrete_div` (`OE-50`) | **Event-aligned discrete cash-dividend American/European FD solver** (`cpp/src/discrete_div_fd.cpp`) with upwind M-matrix guarantee, exact `sigma = 0` trajectory, `R1–R10` verification gates (`H-OE50-1` supported), and retrospective call sensitivity ([docs/oe50_spec.md](docs/oe50_spec.md), [docs/oe50_note.md](docs/oe50_note.md)). |
+| `oe51_mc_cli` & `qtlab_research.oe51_mc_study` (`OE-51`) | **Deterministic European & discrete arithmetic Asian Monte Carlo engine** (`cpp/src/mc.cpp`, `cpp/src/oe51_mc_cli.cpp`): `mt19937_64` + open-interval `uniform01_from_u64` + Wichura `AS 241` + `OE51-E1` stream seeding, bitwise thread-invariant (`1` vs `8` threads), `H-OE51-1/2` supported, strict CLI validation, and **explicit NO American MC claim (`T10`)** ([docs/oe51_spec.md](docs/oe51_spec.md), [docs/oe51_note.md](docs/oe51_note.md)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
 
 ```
-CMakeLists.txt            C++17 build (library, bsm_pricer_cli, 5 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics)
-cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics}.cpp
+CMakeLists.txt            C++17 build (library, bsm_pricer_cli, oe51_mc_cli, 8 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics, test_oe20_benchmark, test_oe50_discrete_div, test_oe51_mc)
+cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics,fd_reference,discrete_div_fd,mc}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli,fd_reference,discrete_div_fd,mc,oe51_mc_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics,test_oe20_benchmark,test_oe50_discrete_div,test_oe51_mc}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, m1d_extreme_vol_study, m1d_data, m1d_fixture, m2a_vrp_study, m2a_fixture, m2b_ewma_study, m2b_fixture, fixtures/
-python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, M1B–M1D, M2A batch/study, M2B EWMA study, OE-11 persistent open-pipe & OE-10 diagnostics, real-binary integration)
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe50_discrete_div, oe51_mc_study, fixtures/
+python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, real-binary integration)
+tests/fixtures/oe20/      pinned upstream QuantLib d3c77695 reference vectors (LF-pinned via .gitattributes)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
-docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md, m1b/m1c/m1d specs & reports, m2a_spec.md, m2a_study_report.md, m2b_spec.md, m2b_study_report.md, oe11_batch_benchmark.md, oe10_spec.md, oe10_iv_quality_note.md, release_replay_plan.md, reports/*.pdf
+docs/                     m1_*, m1b/m1c/m1d, m2a_*, m2b_*, oe11_batch_benchmark.md, oe10_*, oe20_*, oe50_*, oe51_*, release_replay_plan.md, reports/*.pdf
 data/raw/                 cached Alpaca bars & option archives (git-ignored)
 outputs/                  generated tables/charts (never commit)
 .workflow/, .agents/      multi-agent workflow state and rules (see AGENTS.md)
@@ -305,13 +311,38 @@ Outputs (`outputs\m2b\` / `outputs\m2b_offline\`): 13 CSV tables (`m2b_track1_sp
 `60d` = `-7.25 bps` (95% CI `[-14.57, -0.96]`, `p = 0.036`); all 4 regression guards (`Track 1A SPY`, `M1B SPY`,
 `M1C original_9 + SPY`, `M1D combined_15 + SPY`) match with `0.0` max abs diff.
 
+### 10. OE-20 independent FD reference, OE-50 discrete cash dividends & OE-51 deterministic Monte Carlo (`RC3`)
+
+`RC3` adds three opt-in C++17 pricing/verification engines and Python study drivers while leaving M1/M2A/M2B default
+outputs unchanged:
+
+- **`OE-20` (`docs/oe20_spec.md`, `docs/oe20_benchmark_report.md`):** Independent Rannacher Crank–Nicolson + PSOR
+  American FD reference solver (`test_oe20_benchmark`), pinned QuantLib `d3c77695` fixtures (`tests/fixtures/oe20/`),
+  and 1,800-point CRR accuracy benchmark (`qtlab_research.oe20_benchmark`).
+- **`OE-50` (`docs/oe50_spec.md`, `docs/oe50_note.md`):** Event-aligned discrete cash-dividend FD solver
+  (`test_oe50_discrete_div`) with upwind M-matrix guarantee and exact `sigma = 0` active trajectory
+  (`qtlab_research.oe50_discrete_div`).
+- **`OE-51` (`docs/oe51_spec.md`, `docs/oe51_note.md`):** Deterministic European & discrete arithmetic Asian Monte Carlo
+  CLI (`oe51_mc_cli`, `test_oe51_mc`, `qtlab_research.oe51_mc_study`). **Explicit non-claim: NO American MC simulation.**
+
+```powershell
+# Run the 3 RC3 CTest suites (all 8 CTest suites pass on Release)
+ctest --test-dir build -C Release -R "test_oe20_benchmark|test_oe50_discrete_div|test_oe51_mc" --output-on-failure
+
+# Targeted RC3 pytest checks (real C++ binaries required)
+$env:PYTHONPATH = "$PWD\python"
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"
+$env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
+.\.venv\Scripts\python.exe -m pytest python\tests\test_oe20_benchmark.py python\tests\test_oe50_discrete_div.py python\tests\test_oe51_mc.py -v
+```
+
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be
   reported as SPY results.
 - Demo option prices are *theoretical scenario values* from historical volatility, not market quotes or implied vols.
-- BSM assumes constant volatility/rates and lognormal dynamics; `main` + `RC2` covers `M1/M1B–M1D + M2A + OE-11 + OE-10`
-  (merged on `main` via PR #8) plus `M2B` (causal EWMA volatility study). **`OE-20..OE-60` (independent FD reference,
-  exercise 2×2, chain eligibility, single-expiry smiles, portfolio risk, discrete cash dividends, European/Asian Monte
-  Carlo, offline demo) and `M2C` (SPY post-shock reversal) are NOT included in RC2** and remain subsequent releases (see
+- BSM assumes constant volatility/rates and lognormal dynamics; `main` + `RC3` covers `M1/M1B–M1D + M2A + OE-11 + OE-10`
+  (PR #8), `M2B` (PR #9), plus `OE-20` (independent FD reference), `OE-50` (discrete cash-dividend FD solver), and
+  `OE-51` (deterministic European/Asian Monte Carlo; explicitly NO American MC simulation). **`OE-21`, `OE-30`, `OE-31`,
+  `OE-40`, `OE-60`, and `M2C` are NOT included in RC3** and remain subsequent releases (see
   [docs/release_replay_plan.md](docs/release_replay_plan.md)).

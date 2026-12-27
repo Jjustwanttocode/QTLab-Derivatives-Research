@@ -62,6 +62,13 @@ def find_mc_cli(explicit: Optional[str | os.PathLike] = None) -> Path:
         if p.is_file():
             return p
         raise FileNotFoundError(f"QTLAB_OE51_BIN missing: {p}")
+    pricer_env = os.environ.get("QTLAB_PRICER_BIN")
+    if pricer_env:
+        parent = Path(pricer_env).resolve().parent
+        for exe_name in ("oe51_mc_cli.exe", "oe51_mc_cli"):
+            cand = parent / exe_name
+            if cand.is_file():
+                return cand
     root = Path(__file__).resolve().parents[2]
     for rel in ("build/oe51-verify/oe51_mc_cli.exe", "build/Release/oe51_mc_cli.exe",
                 "build/oe51_mc_cli.exe", "build/oe51_mc_cli"):
