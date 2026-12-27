@@ -17,6 +17,9 @@ constexpr const char* kSolverVersion = "oe50.discdiv.v1";
 constexpr int kLevels = qtlab::fdref::kLevels;
 constexpr int kLevelJ[kLevels] = {400, 800, 1600};
 constexpr int kLevelM[kLevels] = {400, 800, 1600};
+// Tighter PSOR stopping tolerance (OE-50-CORR-R1) so accumulated PSOR-vs-Thomas error across
+// event-aligned uniform-S steps satisfies R7 (lb_min_vs_european >= -1e-10 * S) on all active schedules.
+constexpr double kPsorTolRel = 1e-13;
 
 enum class Dynamics {
     CashJump,      // Production OE-50 model: S(t_k^+) = max(S(t_k^-) - D_k, 0), q forced to 0

@@ -22,6 +22,26 @@ using qtlab::fdref::Type;
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
+void validate_params(const Params& p, bool allow_zero_expiry_or_sigma) {
+    if (!std::isfinite(p.spot) || !(p.spot > 0.0)) {
+        throw std::invalid_argument("INVALID_ARGUMENT: spot S must be finite and > 0");
+    }
+    if (!std::isfinite(p.strike) || !(p.strike > 0.0)) {
+        throw std::invalid_argument("INVALID_ARGUMENT: strike K must be finite and > 0");
+    }
+    if (!std::isfinite(p.rate) || !std::isfinite(p.dividend)) {
+        throw std::invalid_argument("INVALID_ARGUMENT: rate r and dividend q must be finite");
+    }
+    if (!std::isfinite(p.expiry) || (allow_zero_expiry_or_sigma ? (p.expiry < 0.0) : !(p.expiry > 0.0))) {
+        throw std::invalid_argument(allow_zero_expiry_or_sigma ? "INVALID_ARGUMENT: expiry T must be finite and >= 0"
+                                                               : "INVALID_ARGUMENT: expiry T must be finite and > 0");
+    }
+    if (!std::isfinite(p.sigma) || (allow_zero_expiry_or_sigma ? (p.sigma < 0.0) : !(p.sigma > 0.0))) {
+        throw std::invalid_argument(allow_zero_expiry_or_sigma ? "INVALID_ARGUMENT: sigma must be finite and >= 0"
+                                                               : "INVALID_ARGUMENT: sigma must be finite and > 0");
+    }
+}
+
 double payoff(Type t, double s, double k) { return t == Type::Call ? std::max(s - k, 0.0) : std::max(k - s, 0.0); }
 
 // Exact PVF cell average of linear payoff in S over [a, b].
@@ -42,6 +62,9 @@ double cell_average_s(Type t, double k, double a, double b) {
 // 4-point cubic Lagrange interpolation on uniform grid v[0..J] at fractional index u = S_q / dS,
 // switching to linear in the two boundary cells (i == 0 and i == J - 1).
 double interp_uniform(const std::vector<double>& v, double u) {
+    if (v.size() < 2 || !std::isfinite(u)) {
+        throw std::invalid_argument("INVALID_ARGUMENT: non-finite interpolation coordinate or invalid grid");
+    }
     const int J = static_cast<int>(v.size()) - 1;
     if (u <= 0.0) return v[0];
     if (u >= static_cast<double>(J)) return v[static_cast<std::size_t>(J)];
@@ -126,8 +149,9 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
     const int n = J + 1;
     const double s2 = p.sigma * p.sigma;
     const double r = p.rate;
-    const double tol = qtlab::fdref::kPsorTolRel * std::max(p.spot, p.strike);
+    const double tol = kPsorTolRel * std::max(p.spot, p.strike);
     const double omega = qtlab::fdref::kPsorOmega;
+    const double eps = std::numeric_limits<double>::epsilon();
     const double eps_bind = 1e-10 * p.spot;
     const int interior_hi = (3 * J) / 4;
 
@@ -144,13 +168,29 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
     v[static_cast<std::size_t>(J)] = g[static_cast<std::size_t>(J)];
 
     // Spatial operator coefficients ca[j], cb[j], cc[j] for j = 1..J-1 (q = 0 between events).
+    // Use central differencing everywhere s2 * j >= |r|; switch to first-order upwind drift at the
+    // few boundary-adjacent nodes near S = 0 where s2 * j < |r| so ca[j] >= 0 and cc[j] >= 0 hold strictly
+    // (preserving the M-matrix property for I - theta * h * L whenever 1 + theta * h * r > 0).
     std::vector<double> ca(static_cast<std::size_t>(n)), cb(static_cast<std::size_t>(n)), cc(static_cast<std::size_t>(n));
     for (int j = 1; j < J; ++j) {
         const double jf = static_cast<double>(j);
         const double j2 = jf * jf;
-        ca[static_cast<std::size_t>(j)] = 0.5 * s2 * j2 - 0.5 * r * jf;
-        cb[static_cast<std::size_t>(j)] = -s2 * j2 - r;
-        cc[static_cast<std::size_t>(j)] = 0.5 * s2 * j2 + 0.5 * r * jf;
+        const std::size_t k = static_cast<std::size_t>(j);
+        if (s2 * jf >= std::fabs(r)) {
+            ca[k] = 0.5 * s2 * j2 - 0.5 * r * jf;
+            cb[k] = -s2 * j2 - r;
+            cc[k] = 0.5 * s2 * j2 + 0.5 * r * jf;
+        } else if (r > 0.0) {
+            // Forward upwind drift: r * S_j * (V_{j+1} - V_j) / dS
+            ca[k] = 0.5 * s2 * j2;
+            cb[k] = -s2 * j2 - r * jf - r;
+            cc[k] = 0.5 * s2 * j2 + r * jf;
+        } else {
+            // Backward upwind drift (r < 0): r * S_j * (V_j - V_{j-1}) / dS
+            ca[k] = 0.5 * s2 * j2 - r * jf;
+            cb[k] = -s2 * j2 + r * jf - r;
+            cc[k] = 0.5 * s2 * j2;
+        }
     }
 
     // Event-aligned forward-time knots: knots[0]=0, knots[1]=t_1, ..., knots[m]=t_m, knots[m+1]=T.
@@ -186,6 +226,9 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
                 lo[k] = -theta * h * ca[k];
                 di[k] = 1.0 - theta * h * cb[k];
                 up[k] = -theta * h * cc[k];
+                if (!(lo[k] <= 0.0 && up[k] <= 0.0 && di[k] > 0.0 && (di[k] + lo[k] + up[k]) > 0.0)) {
+                    out.m_matrix_ok = false;
+                }
                 w_inv[k] = omega / di[k];
                 a_c[k] = lo[k] * w_inv[k];
                 b_c[k] = up[k] * w_inv[k];
@@ -197,7 +240,13 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
             const bool euler = (step < 4);
             const double theta = euler ? 1.0 : 0.5;
             const double h = euler ? 0.5 * dt : dt;
-            if (step == 0 || step == 4) prep_phase(theta, h);
+            if (step == 0 || step == 4) {
+                prep_phase(theta, h);
+                if (!out.m_matrix_ok) {
+                    out.converged = false;
+                    break;
+                }
+            }
 
             const double w = (1.0 - theta) * h;
             for (int j = 1; j < J; ++j) {
@@ -215,23 +264,21 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
                 const double* const gp = g.data();
                 double* const rhp = rhs.data();
                 const double c_coef = 1.0 - omega;
-                double vmax = 0.0;
                 for (int j = 1; j < J; ++j) {
                     if (vp[j] < gp[j]) vp[j] = gp[j];
-                    const double av = std::fabs(vp[j]);
-                    if (av > vmax) vmax = av;
                     rhp[j] *= w_inv[static_cast<std::size_t>(j)];
                 }
-                const double round_floor = 32.0 * std::numeric_limits<double>::epsilon() * std::max(vmax, p.strike);
                 bool done = false;
                 int sweeps = 0;
                 double prev_diff = 0.0;
+                double prev_rho = 0.999999;
                 int last_bind = 0;
                 while (sweeps < qtlab::fdref::kPsorMaxSweeps) {
                     ++sweeps;
-                    double maxdiff = 0.0;
+                    double eff_maxdiff = 0.0;
                     double prev_v = vp[0];
                     last_bind = 0;
+                    bool nonfinite = false;
                     for (int j = 1; j < J; ++j) {
                         const double old_v = vp[j];
                         const double raw = (rhp[j] + c_coef * old_v - b_c[static_cast<std::size_t>(j)] * vp[j + 1]) -
@@ -241,27 +288,40 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
                             if (j <= interior_hi && (gp[j] - raw) > eps_bind) ++last_bind;
                             nv = gp[j];
                         }
+                        if (!std::isfinite(nv)) {
+                            nonfinite = true;
+                            break;
+                        }
                         const double d = std::fabs(nv - old_v);
-                        if (d > maxdiff) maxdiff = d;
+                        const double node_floor = 16.0 * eps * std::max(std::fabs(nv), p.strike);
+                        if (d > node_floor && d > eff_maxdiff) eff_maxdiff = d;
                         vp[j] = nv;
                         prev_v = nv;
                     }
-                    if (maxdiff <= round_floor) {
+                    if (nonfinite) {
+                        out.converged = false;
+                        out.m_matrix_ok = false;
+                        break;
+                    }
+                    if (eff_maxdiff == 0.0) {
                         done = true;
                         break;
                     }
-                    if (maxdiff <= tol) {
-                        const double rho = (prev_diff > 0.0) ? std::min(maxdiff / prev_diff, 0.999999) : 0.999999;
-                        if (maxdiff * rho / (1.0 - rho) <= tol) {
+                    if (sweeps >= 2) {
+                        const double rho_curr = (prev_diff > 0.0) ? std::min(eff_maxdiff / prev_diff, 0.999999) : 0.999999;
+                        const double rho = std::max(rho_curr, prev_rho);
+                        if (eff_maxdiff <= tol && eff_maxdiff * rho / (1.0 - rho) <= tol) {
                             done = true;
                             break;
                         }
+                        prev_rho = rho_curr;
                     }
-                    prev_diff = maxdiff;
+                    prev_diff = eff_maxdiff;
                 }
                 if (!done) out.converged = false;
                 out.max_sweeps = std::max(out.max_sweeps, sweeps);
                 out.non_jump_interior_binding += last_bind;
+                if (!out.m_matrix_ok) break;
                 continue;
             }
 
@@ -300,6 +360,8 @@ StepResult solve_uniform_s(const Params& p, const std::vector<DividendEvent>& ac
                 }
             }
         }
+
+        if (!out.m_matrix_ok) break;
 
         // Apply dividend jump at t_lo = t_{seg} (converting t_k^+ to t_k^-) if seg > 0.
         if (seg > 0) {
@@ -521,6 +583,10 @@ double continuous_equivalent_yield(double spot, double expiry, double rate,
 // ---------------------------------------------------------------------------------------------------
 double solve_level_price(const Params& p, const std::vector<DividendEvent>& active, bool american, int J, int M,
                          Dynamics dyn) {
+    validate_params(p, false);
+    if (J < 4 || M < 4) {
+        throw std::invalid_argument("INVALID_ARGUMENT: solve_level_price requires J >= 4 and M >= 4");
+    }
     if (p.dividend != 0.0 && !active.empty()) {
         throw std::invalid_argument("INVALID_ARGUMENT: nonzero continuous yield q forbidden with active discrete dividends");
     }
@@ -533,6 +599,8 @@ double solve_level_price(const Params& p, const std::vector<DividendEvent>& acti
 DiscreteDivResult price_discrete_div(const Params& p, const std::vector<DividendEvent>& raw_schedule,
                                      bool with_vega, Dynamics dyn,
                                      const std::vector<double>& force_zero_jump_times) {
+    // Validate domain and finiteness BEFORE any schedule normalization or boundary branch (OE-50-CORR-R1).
+    validate_params(p, true);
     DiscreteDivResult res;
     res.params = p;
     res.dynamics = dyn;
@@ -599,9 +667,48 @@ DiscreteDivResult price_discrete_div(const Params& p, const std::vector<Dividend
     }
 
     if (p.expiry == 0.0 || p.sigma == 0.0) {
+        double euro_val = res.intrinsic;
+        double amer_val = res.intrinsic;
+        if (p.expiry > 0.0) {
+            // Exact deterministic zero-vol trajectory (q = 0 between events):
+            //   S(t_k^-) = S(t_{k-1}^+) * exp(r * (t_k - t_{k-1}))
+            //   S(t_k^+) = max(S(t_k^-) - D_k, 0)  [CashJump] or (1 - D_k) * S(t_k^-) [Proportional]
+            // On each dividend-free segment, exp(-r*u) * payoff(S(u)) is monotone in u, so the
+            // exact American value is the max over {0, t_1^-, t_1^+, ..., t_m^-, t_m^+, T}.
+            double s_cur = p.spot;
+            double t_prev = 0.0;
+            amer_val = payoff(p.type, s_cur, p.strike);
+            for (const auto& ev : eff) {
+                const double s_pre = s_cur * std::exp(p.rate * (ev.time - t_prev));
+                const double disc = std::exp(-p.rate * ev.time);
+                amer_val = std::max(amer_val, disc * payoff(p.type, s_pre, p.strike));
+                const double s_post =
+                    (dyn == Dynamics::CashJump) ? std::max(s_pre - ev.amount, 0.0) : (1.0 - ev.amount) * s_pre;
+                amer_val = std::max(amer_val, disc * payoff(p.type, s_post, p.strike));
+                s_cur = s_post;
+                t_prev = ev.time;
+            }
+            const double s_T = s_cur * std::exp(p.rate * (p.expiry - t_prev));
+            euro_val = std::exp(-p.rate * p.expiry) * payoff(p.type, s_T, p.strike);
+            amer_val = std::max(amer_val, euro_val);
+        }
         res.status = "exact_boundary";
-        res.price.v_r = res.intrinsic;
-        res.euro.v_r = res.intrinsic;
+        for (double& x : res.price.v) x = amer_val;
+        res.price.v_r = amer_val;
+        res.price.e_ref = 0.0;
+        res.price.stable = true;
+        for (double& x : res.euro.v) x = euro_val;
+        res.euro.v_r = euro_val;
+        res.euro.e_ref = 0.0;
+        res.euro.stable = true;
+        for (Quantity* q : {&res.delta, &res.gamma, &res.vega}) {
+            for (double& x : q->v) x = kNaN;
+            q->v_r = kNaN;
+            q->stable = false;
+            q->why = "undefined_at_boundary";
+        }
+        res.lb_min_vs_intrinsic = amer_val - res.intrinsic;
+        res.lb_min_vs_european = amer_val - euro_val;
         return res;
     }
 

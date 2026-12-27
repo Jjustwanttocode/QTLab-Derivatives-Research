@@ -122,3 +122,30 @@ def test_driver_h_oe50_1_determinism_and_offline_retrospective_fixture(tmp_path)
     o50.write_outputs(tmp_path / "oe50_out", r1, retro, driver)
     assert (tmp_path / "oe50_out" / "oe50_summary.json").is_file()
     assert o50.RETROSPECTIVE_WARNING in (tmp_path / "oe50_out" / "oe50_summary.md").read_text(encoding="utf-8")
+
+
+def test_driver_domain_guards_and_zero_vol_active_trajectories():
+    import json
+    import subprocess
+    try:
+        driver = o50.find_oe50_driver()
+    except FileNotFoundError:
+        pytest.skip("test_oe50_discrete_div driver not built")
+
+    batch = "\n".join([
+        "BAD_S0 call 0 100 1 0.25 0.05 0 0 cash 1 0.5 1.0",
+        "BAD_SNEG call -10 100 1 0.25 0.05 0 0 cash 1 0.5 1.0",
+        "ZV_CALL call 100 95 1 0 0.05 0 0 cash 1 0.5 2.0",
+        "ZV_PUT0 put 100 100 1 0 0 0 0 cash 1 0.5 2.0",
+        "ZV_PUT5 put 100 100 1 0 0.05 0 0 cash 1 0.5 10.0",
+    ]) + "\n"
+    proc = subprocess.run([str(driver), "--batch"], input=batch.encode("utf-8"), capture_output=True, check=True)
+    rows = {r["id"]: r for r in (json.loads(ln) for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip())}
+    assert rows["BAD_S0"]["status"] == "error" and "INVALID_ARGUMENT" in rows["BAD_S0"]["error"]
+    assert rows["BAD_SNEG"]["status"] == "error" and "INVALID_ARGUMENT" in rows["BAD_SNEG"]["error"]
+    exp_call = math.exp(-0.05) * ((100.0 * math.exp(0.025) - 2.0) * math.exp(0.025) - 95.0)
+    assert rows["ZV_CALL"]["status"] == "exact_boundary"
+    assert rows["ZV_CALL"]["price"]["v_r"] == pytest.approx(exp_call, abs=1e-12)
+    assert rows["ZV_CALL"]["euro"]["v_r"] == pytest.approx(exp_call, abs=1e-12)
+    assert rows["ZV_PUT0"]["price"]["v_r"] == pytest.approx(2.0, abs=1e-12)
+    assert rows["ZV_PUT5"]["price"]["v_r"] > rows["ZV_PUT5"]["euro"]["v_r"] + 1.0

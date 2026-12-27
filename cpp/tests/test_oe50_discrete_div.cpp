@@ -82,6 +82,32 @@ void parallel_for(std::size_t n, F fn) {
     for (auto& th : pool) th.join();
 }
 
+std::string json_escape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    return out;
+}
+
 std::string num(double v) {
     if (!std::isfinite(v)) return "null";
     char buf[48];
@@ -165,16 +191,18 @@ int run_batch_driver() {
     std::vector<std::string> out(jobs.size());
     parallel_for(jobs.size(), [&](std::size_t i) {
         if (!jobs[i].error.empty()) {
-            out[i] = "{\"id\":\"" + jobs[i].id + "\",\"status\":\"error\",\"error\":\"" + jobs[i].error + "\"}";
+            out[i] = "{\"id\":\"" + json_escape(jobs[i].id) + "\",\"status\":\"error\",\"error\":\"" +
+                     json_escape(jobs[i].error) + "\"}";
             return;
         }
         const auto t0 = std::chrono::steady_clock::now();
         try {
             const DiscreteDivResult r = qtlab::discdiv::price_discrete_div(jobs[i].p, jobs[i].sched, jobs[i].with_vega, jobs[i].dyn);
             const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            out[i] = result_json(jobs[i].id, r, sec);
+            out[i] = result_json(json_escape(jobs[i].id), r, sec);
         } catch (const std::exception& e) {
-            out[i] = "{\"id\":\"" + jobs[i].id + "\",\"status\":\"error\",\"error\":\"" + std::string(e.what()) + "\"}";
+            out[i] = "{\"id\":\"" + json_escape(jobs[i].id) + "\",\"status\":\"error\",\"error\":\"" +
+                     json_escape(std::string(e.what())) + "\"}";
         }
     });
     for (const std::string& s : out) std::fwrite((s + "\n").data(), 1, s.size() + 1, stdout);
@@ -223,7 +251,49 @@ void test_schedule_rules() {
     expect_throw(
         []() { qtlab::discdiv::price_discrete_div(mk(Type::Call, 100, 100, 1.0, 0.2, 0.05, 0.02), {{0.5, 1.0}}, false); },
         "INVALID_ARGUMENT");
-    std::cout << "  schedule validation, horizon, zero drop, merge, ordering, no-double-counting: OK\n";
+
+    // OE-50-CORR-R1: Domain & finiteness rejections (no spot=0 crash or silent spot<0)
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    expect_throw([]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, 0.0, 100.0, 1.0, 0.25, 0.05, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, -10.0, 100.0, 1.0, 0.25, 0.05, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([&]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, nan, 100.0, 1.0, 0.25, 0.05, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([&]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, 100.0, 0.0, 1.0, 0.25, 0.05, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([&]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, 100.0, 100.0, 1.0, 0.25, inf, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([&]() { qtlab::discdiv::price_discrete_div(mk(Type::Call, 100.0, 100.0, 1.0, -0.1, 0.05, 0.0), {{0.5, 1.0}}, false); }, "INVALID_ARGUMENT");
+    expect_throw([]() { qtlab::discdiv::solve_level_price(mk(Type::Call, 0.0, 100.0, 1.0, 0.25, 0.05, 0.0), {{0.5, 1.0}}, true, 100, 100); }, "INVALID_ARGUMENT");
+    expect_throw([&]() { qtlab::discdiv::solve_level_price(mk(Type::Call, 100.0, 100.0, 1.0, nan, 0.05, 0.0), {{0.5, 1.0}}, true, 100, 100); }, "INVALID_ARGUMENT");
+
+    // OE-50-CORR-R1: Exact deterministic sigma=0 active-dividend trajectories
+    {
+        // (call, S=100, K=95, T=1, r=0.05, sigma=0, t1=0.5, D=2) -> ~7.682582419754275
+        const DiscreteDivResult c0 = qtlab::discdiv::price_discrete_div(
+            mk(Type::Call, 100.0, 95.0, 1.0, 0.0, 0.05, 0.0), {{0.5, 2.0}}, false);
+        const double exp_c0 = std::exp(-0.05) * ((100.0 * std::exp(0.025) - 2.0) * std::exp(0.025) - 95.0);
+        CHECK_MSG(c0.status == "exact_boundary" && std::fabs(c0.euro.v_r - exp_c0) <= 1e-12,
+                  "sigma=0 call euro=" << c0.euro.v_r << " expected=" << exp_c0);
+        CHECK_MSG(std::fabs(c0.price.v_r - exp_c0) <= 1e-12,
+                  "sigma=0 call amer=" << c0.price.v_r << " expected=" << exp_c0);
+
+        // (put, S=100, K=100, T=1, r=0, sigma=0, t1=0.5, D=2) -> 2.0
+        const DiscreteDivResult p0 = qtlab::discdiv::price_discrete_div(
+            mk(Type::Put, 100.0, 100.0, 1.0, 0.0, 0.0, 0.0), {{0.5, 2.0}}, false);
+        CHECK_MSG(p0.status == "exact_boundary" && std::fabs(p0.euro.v_r - 2.0) <= 1e-12 &&
+                      std::fabs(p0.price.v_r - 2.0) <= 1e-12,
+                  "sigma=0 put r=0 amer=" << p0.price.v_r << " euro=" << p0.euro.v_r);
+
+        // (put, S=100, K=100, T=1, r=0.05, sigma=0, t1=0.5, D=10) -> amer > euro (early exercise right after drop at t1^+)
+        const DiscreteDivResult p1 = qtlab::discdiv::price_discrete_div(
+            mk(Type::Put, 100.0, 100.0, 1.0, 0.0, 0.05, 0.0), {{0.5, 10.0}}, false);
+        const double s_post = 100.0 * std::exp(0.025) - 10.0;
+        const double exp_p1_euro = std::exp(-0.05) * (100.0 - s_post * std::exp(0.025));
+        const double exp_p1_amer = std::exp(-0.025) * (100.0 - s_post);
+        CHECK_MSG(p1.status == "exact_boundary" && std::fabs(p1.euro.v_r - exp_p1_euro) <= 1e-12,
+                  "sigma=0 put r=0.05 euro=" << p1.euro.v_r << " expected=" << exp_p1_euro);
+        CHECK_MSG(std::fabs(p1.price.v_r - exp_p1_amer) <= 1e-12 && p1.price.v_r > p1.euro.v_r + 1.0,
+                  "sigma=0 put r=0.05 amer=" << p1.price.v_r << " euro=" << p1.euro.v_r);
+    }
+    std::cout << "  schedule validation, domain guards, sigma=0 active trajectories, no-double-counting: OK\n";
 }
 
 void test_r1_r2_r3() {
@@ -350,6 +420,29 @@ void test_r7_r8_r9_r10_and_h_oe50_1() {
     std::printf("  R9 monotonicity: min put step=%+.3e, min (-call) step=%+.3e\n", worst_put, worst_call);
     CHECK(worst_put >= -1e-8 * 100.0);
     CHECK(worst_call >= -1e-8 * 100.0);
+
+    // OE-50-CORR-R1: Verify strict R7 (lb_min_vs_european >= -1e-10*S), M-matrix (with upwind at j=1),
+    // and LCP agreement across challenging active synthetic cases (incl. S0181 and sigma=0.20, r=0.05 where r > s2*1).
+    const struct {
+        const char* tag;
+        Params p;
+        std::vector<DividendEvent> sch;
+    } r7_cases[] = {
+        {"S0181_call_K100_T0.25_r0_sig0.20_1div", mk(Type::Call, 100, 100, 0.25, 0.20, 0.0, 0.0), {{0.025, 0.5}}},
+        {"upwind_j1_call_K100_T1_r0.05_sig0.20_2div", mk(Type::Call, 100, 100, 1.0, 0.20, 0.05, 0.0), {{0.3, 1.0}, {0.8, 1.0}}},
+        {"highvol_put_K110_T1_r0.05_sig0.40_2div", mk(Type::Put, 100, 110, 1.0, 0.40, 0.05, 0.0), {{0.3, 1.0}, {0.8, 1.0}}},
+        {"highvol_call_K90_T1_r0_sig0.40_1div", mk(Type::Call, 100, 90, 1.0, 0.40, 0.0, 0.0), {{0.95, 2.0}}},
+    };
+    for (const auto& tc : r7_cases) {
+        const DiscreteDivResult r = qtlab::discdiv::price_discrete_div(tc.p, tc.sch, false);
+        const double scale = std::max(tc.p.spot, tc.p.strike);
+        std::printf("  R7-check %-42s lcp=%.2e lb_e=%.2e m_ok=%d %s\n",
+                    tc.tag, r.lcp_max_diff / scale, r.lb_min_vs_european, static_cast<int>(r.m_matrix_ok), r.status.c_str());
+        CHECK_MSG(r.m_matrix_ok, tc.tag << " m_matrix_ok=false");
+        CHECK_MSG(r.lcp_ok, tc.tag << " lcp_max_diff=" << r.lcp_max_diff);
+        CHECK_MSG(r.lb_min_vs_intrinsic >= 0.0, tc.tag << " lb_i=" << r.lb_min_vs_intrinsic);
+        CHECK_MSG(r.lb_min_vs_european >= -1e-10 * tc.p.spot, tc.tag << " lb_e=" << r.lb_min_vs_european);
+    }
 }
 
 }  // namespace

@@ -126,6 +126,13 @@ def find_oe50_driver(explicit: Optional[str | os.PathLike] = None) -> Path:
         if p.is_file():
             return p
         raise FileNotFoundError(f"QTLAB_OE50_BIN missing: {p}")
+    pricer_env = os.environ.get("QTLAB_PRICER_BIN")
+    if pricer_env:
+        pricer_dir = Path(pricer_env).resolve().parent
+        for name in ("test_oe50_discrete_div.exe", "test_oe50_discrete_div"):
+            cand = pricer_dir / name
+            if cand.is_file():
+                return cand
     root = Path(__file__).resolve().parents[2]
     for rel in ("build/oe50-verify/test_oe50_discrete_div.exe", "build/Release/test_oe50_discrete_div.exe",
                 "build/test_oe50_discrete_div.exe", "build/test_oe50_discrete_div"):
@@ -243,6 +250,11 @@ def run_synthetic_comparison(driver_bin: Path, cases: Optional[Sequence[Dict[str
             "delta_amer_usd": ad - ac, "delta_amer_bps": (ad - ac) * bps,
             "delta_euro_usd": ed - ec, "delta_euro_bps": (ed - ec) * bps,
             "eep_disc": ad - ed, "eep_cont": ac - ec,
+            "lcp_max_diff": float(rd["lcp_max_diff"]),
+            "lcp_max_diff_over_scale": float(rd["lcp_max_diff"]) / max(c["spot"], c["strike"]),
+            "lb_min_vs_intrinsic": float(rd["lb_min_vs_intrinsic"]),
+            "lb_min_vs_european": float(rd["lb_min_vs_european"]),
+            "m_matrix_ok": bool(rd["m_matrix_ok"]),
             "non_jump_bind": rd["non_jump_interior_binding_nodes"], "jump_bind": rd["jump_binding_nodes"],
         })
 
@@ -265,13 +277,24 @@ def run_synthetic_comparison(driver_bin: Path, cases: Optional[Sequence[Dict[str
     # Verify R1/R2 equivalence on empty, out_of_horizon, zero_amount in the synthetic grid
     zero_sched_rows = [r for r in rows if r["schedule_name"] in ("empty", "out_of_horizon", "zero_amount")]
     max_r1_r2_diff = max((abs(r["delta_amer_usd"]) for r in zero_sched_rows), default=0.0)
+    active_rows = [r for r in rows if r["n_active"] > 0]
+    max_lcp_rel = max((float(r["lcp_max_diff_over_scale"]) for r in active_rows), default=0.0)
+    min_lb_e = min((float(r["lb_min_vs_european"]) for r in active_rows), default=0.0)
+    n_r7_pass = sum(1 for r in active_rows if float(r["lb_min_vs_european"]) >= -1e-10 * float(r["spot"])
+                    and float(r["lb_min_vs_intrinsic"]) >= 0.0)
+    n_m_ok = sum(1 for r in active_rows if r["m_matrix_ok"])
 
     return {
         "n_cases": len(rows),
+        "n_active_cases": len(active_rows),
         "n_disc_stable": sum(1 for r in rows if r["disc_status"] == "stable"),
         "n_disc_unstable": sum(1 for r in rows if r["disc_status"] != "stable"),
         "n_cont_stable": sum(1 for r in rows if r["cont_status"] == "stable"),
         "max_r1_r2_diff": max_r1_r2_diff,
+        "max_lcp_max_diff_over_scale": max_lcp_rel,
+        "min_lb_min_vs_european": min_lb_e,
+        "n_r7_pass_active": n_r7_pass,
+        "n_m_matrix_ok_active": n_m_ok,
         "H-OE50-1": {"verdict": "SUPPORTED" if all_supported else "REFUTED", "cases": h_details},
         "rows": rows,
     }
