@@ -15,6 +15,27 @@ namespace fdref {
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+constexpr double kMaxAbsRateExpiry = 200.0;
+
+void validate_params(const Params& p, bool allow_zero_expiry_or_sigma) {
+    if (!std::isfinite(p.spot) || !(p.spot > 0.0)) {
+        throw std::invalid_argument("fdref: spot S must be finite and > 0");
+    }
+    if (!std::isfinite(p.strike) || !(p.strike > 0.0)) {
+        throw std::invalid_argument("fdref: strike K must be finite and > 0");
+    }
+    if (!std::isfinite(p.rate) || !std::isfinite(p.dividend)) {
+        throw std::invalid_argument("fdref: rate r and dividend q must be finite");
+    }
+    if (!std::isfinite(p.expiry) || (allow_zero_expiry_or_sigma ? (p.expiry < 0.0) : !(p.expiry > 0.0))) {
+        throw std::invalid_argument(allow_zero_expiry_or_sigma ? "fdref: expiry T must be finite and >= 0"
+                                                               : "fdref: expiry T must be finite and > 0");
+    }
+    if (!std::isfinite(p.sigma) || (allow_zero_expiry_or_sigma ? (p.sigma < 0.0) : !(p.sigma > 0.0))) {
+        throw std::invalid_argument(allow_zero_expiry_or_sigma ? "fdref: sigma must be finite and >= 0"
+                                                               : "fdref: sigma must be finite and > 0");
+    }
+}
 
 double ncdf(double x) { return 0.5 * std::erfc(-x / std::sqrt(2.0)); }
 
@@ -57,6 +78,7 @@ struct Boundary {
 // elementary helpers
 // ---------------------------------------------------------------------------------------------------
 double bsm_price(const Params& p) {
+    validate_params(p, false);
     const double sq = p.sigma * std::sqrt(p.expiry);
     const double d1 = (std::log(p.spot / p.strike) + (p.rate - p.dividend + 0.5 * p.sigma * p.sigma) * p.expiry) / sq;
     const double d2 = d1 - sq;
@@ -68,11 +90,13 @@ double bsm_price(const Params& p) {
 double intrinsic(const Params& p) { return payoff(p.type, p.spot, p.strike); }
 
 double half_width(const Params& p) {
+    validate_params(p, true);
     const double sq = p.sigma * std::sqrt(p.expiry);
     return std::max(6.0 * sq, std::fabs(std::log(p.strike / p.spot)) + 4.0 * sq);
 }
 
 double zero_vol_american(const Params& p) {
+    validate_params(p, true);
     // Deterministic spot S e^{(r-q)t}; value = max_{t in [0,T]} e^{-rt} payoff. The discounted exercise value
     // f(t) = +-(S e^{-qt} - K e^{-rt}) is smooth, so the maximum is at t in {0, T, t*}, t* = ln(rK/(qS))/(r-q).
     auto f = [&](double t) {
@@ -98,9 +122,10 @@ double node_spot(const Params& p, int J, double W, int j) {
 // ---------------------------------------------------------------------------------------------------
 SolveResult solve(const Params& p, bool american, Lcp lcp, int J, int M, double W) {
     if (J < 2 || M < 2) throw std::invalid_argument("fd solve needs J >= 2 and M >= 2");
-    if (!(p.expiry > 0.0) || !(p.sigma > 0.0) || !(p.spot > 0.0) || !(p.strike > 0.0)) {
-        throw std::invalid_argument("fd solve needs S, K, T, sigma > 0 (exact boundaries are closed-form)");
+    if (!std::isfinite(W) || !(W > 0.0)) {
+        throw std::invalid_argument("fd solve needs finite half-width W > 0");
     }
+    validate_params(p, false);
     const int n = 2 * J + 1;
     const double dx = W / J;
     const double s2 = p.sigma * p.sigma;
@@ -133,11 +158,23 @@ SolveResult solve(const Params& p, bool american, Lcp lcp, int J, int M, double 
 
     double tau = 0.0;
     const int n_steps = 4 + (M - 2);
+    const double eps = std::numeric_limits<double>::epsilon();
+    if (std::fabs(p.rate * p.expiry) > kMaxAbsRateExpiry || std::fabs(p.dividend * p.expiry) > kMaxAbsRateExpiry) {
+        // Extreme |r*T| or |q*T| overflows discount factors / violates M-matrix; abort cleanly instead of stalling PSOR.
+        out.m_matrix_ok = false;
+        out.converged = false;
+        out.v = std::move(v);
+        return out;
+    }
     for (int step = 0; step < n_steps; ++step) {
         const bool euler = step < 4;                    // Rannacher start-up: 4 half-size implicit-Euler steps
         const double theta = euler ? 1.0 : 0.5;
         const double h = euler ? 0.5 * dt : dt;
-        if (!(1.0 + theta * h * p.rate > 0.0)) out.m_matrix_ok = false;
+        if (!(1.0 + theta * h * p.rate > 0.0)) {
+            out.m_matrix_ok = false;
+            out.converged = false;
+            break;
+        }
         const double lo = -theta * h * ca, di = 1.0 - theta * h * cb, up = -theta * h * cc;
         const double w = (1.0 - theta) * h;
         for (int i = 1; i < n - 1; ++i) {
@@ -147,12 +184,16 @@ SolveResult solve(const Params& p, bool american, Lcp lcp, int J, int M, double 
         tau += h;
         v[0] = bd.low(tau);
         v[static_cast<std::size_t>(n - 1)] = bd.high(tau);
+        if (!std::isfinite(v[0]) || !std::isfinite(v[static_cast<std::size_t>(n - 1)])) {
+            out.m_matrix_ok = false;
+            out.converged = false;
+            break;
+        }
 
         if (lcp == Lcp::Psor) {
             double* const vp = v.data();
             const double* const gp = g.data();
-            double* const rp = rhs.data();
-            double vmax = 0.0;
+            double* const rhs_ptr = rhs.data();
             // Exact algebraic hoisting of the constant step coefficients out of the inner PSOR sweep:
             //   y = (rhs[k] - lo*v[k-1] - up*v[k+1]) / di
             //   nv = v[k] + omega*(y - v[k]) = (omega/di)*rhs[k] + (1-omega)*v[k] - (omega*lo/di)*v[k-1] - (omega*up/di)*v[k+1]
@@ -162,49 +203,60 @@ SolveResult solve(const Params& p, bool american, Lcp lcp, int J, int M, double 
             const double c_coef = 1.0 - kPsorOmega;
             for (int i = 1; i < n - 1; ++i) {
                 if (vp[i] < gp[i]) vp[i] = gp[i];
-                const double av = std::fabs(vp[i]);
-                if (av > vmax) vmax = av;
-                rp[i] *= w_inv_di;
+                rhs_ptr[i] *= w_inv_di;
             }
             bool done = false;
             int sweeps = 0;
-            // Stopping rule (OE-20-BLD deviation D1, see docs/oe20_benchmark_report.md section 2): the spec's literal
-            // test max|V^(k+1) - V^(k)| <= 1e-12 max(S,K) bounds the SWEEP INCREMENT, but the actual error of a
-            // linearly convergent iteration is about increment * rho/(1-rho) (rho ~ 0.9-0.99 on fine grids), and it
-            // accumulates over the 800 steps, which made PSOR disagree with Brennan-Schwartz by > 1e-9 max(S,K).
-            // We therefore also require the Aitken estimate of the remaining error to be <= the same tolerance; a
-            // rounding floor (32 eps max|V|) ends the iteration once increments are pure round-off.
-            const double round_floor = 32.0 * std::numeric_limits<double>::epsilon() * std::max(vmax, p.strike);
+            // Stopping rule (OE-20-CORR-R1 D1, see docs/oe20_benchmark_report.md section 2):
+            // 1. Per-node sub-ULP rounding filter: ignore increments <= 32*eps*max(|nv|, K) at each node so large far-field
+            //    call values (S_{2J} ~ 8.9e4) cannot inflate the floor and halt convergence near spot/ATM.
+            // 2. Consecutive-sweep Aitken hysteresis (sweeps >= 2, rho = max(rho_curr, rho_prev)) bounds the remaining
+            //    linear-convergence error <= tol without single-sweep ratio dips.
             double prev_diff = 0.0;
+            double prev_rho = 0.999999;
             while (sweeps < kPsorMaxSweeps) {
                 ++sweeps;
-                double maxdiff = 0.0;
+                double eff_maxdiff = 0.0;
                 double prev_v = vp[0];
+                bool nonfinite = false;
                 for (int i = 1; i < n - 1; ++i) {
                     const double old_v = vp[i];
-                    double nv = (rp[i] + c_coef * old_v - b_coef * vp[i + 1]) - a_coef * prev_v;
+                    double nv = (rhs_ptr[i] + c_coef * old_v - b_coef * vp[i + 1]) - a_coef * prev_v;
                     if (nv < gp[i]) nv = gp[i];
+                    if (!std::isfinite(nv)) {
+                        nonfinite = true;
+                        break;
+                    }
                     const double d = std::fabs(nv - old_v);
-                    if (d > maxdiff) maxdiff = d;
+                    const double node_floor = 32.0 * eps * std::max(std::fabs(nv), p.strike);
+                    if (d > node_floor && d > eff_maxdiff) eff_maxdiff = d;
                     vp[i] = nv;
                     prev_v = nv;
                 }
-                if (maxdiff <= round_floor) {
+                if (nonfinite) {
+                    out.converged = false;
+                    out.m_matrix_ok = false;
+                    break;
+                }
+                if (eff_maxdiff == 0.0) {
                     done = true;
                     break;
                 }
-                if (maxdiff <= tol) {
-                    const double rho = (prev_diff > 0.0) ? std::min(maxdiff / prev_diff, 0.999999) : 0.999999;
-                    if (maxdiff * rho / (1.0 - rho) <= tol) {
+                if (sweeps >= 2) {
+                    const double rho_curr = (prev_diff > 0.0) ? std::min(eff_maxdiff / prev_diff, 0.999999) : 0.999999;
+                    const double rho = std::max(rho_curr, prev_rho);
+                    if (eff_maxdiff <= tol && eff_maxdiff * rho / (1.0 - rho) <= tol) {
                         done = true;
                         break;
                     }
+                    prev_rho = rho_curr;
                 }
-                prev_diff = maxdiff;
+                prev_diff = eff_maxdiff;
             }
             if (!done) out.converged = false;
             out.max_sweeps = std::max(out.max_sweeps, sweeps);
             out.total_sweeps += sweeps;
+            if (!out.m_matrix_ok) break;
             continue;
         }
 
@@ -296,6 +348,8 @@ void greeks_at_centre(const Params& p, int J, double W, const std::vector<double
 }  // namespace
 
 Reference reference(const Params& p, bool with_vega) {
+    // Validate domain and finiteness BEFORE any exact_boundary short-circuit (OE-20-CORR-R1).
+    validate_params(p, true);
     Reference ref;
     ref.params = p;
     ref.intrinsic = intrinsic(p);

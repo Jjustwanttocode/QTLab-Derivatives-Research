@@ -88,6 +88,32 @@ void parallel_for(std::size_t n, F fn) {
 // ------------------------------------------------------------------------------------------------
 // JSON emission for the driver
 // ------------------------------------------------------------------------------------------------
+std::string json_escape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    return out;
+}
+
 std::string num(double v) {
     if (!std::isfinite(v)) return "null";
     char buf[48];
@@ -98,14 +124,15 @@ std::string num(double v) {
 std::string quantity_json(const Quantity& q) {
     std::string s = "{\"v\":[" + num(q.v[0]) + "," + num(q.v[1]) + "," + num(q.v[2]) + "],\"v_r\":" + num(q.v_r) +
                     ",\"e_ref\":" + num(q.e_ref) + ",\"order\":" + num(q.order) +
-                    ",\"stable\":" + (q.stable ? "true" : "false") + ",\"why\":\"" + q.why + "\"}";
+                    ",\"stable\":" + (q.stable ? "true" : "false") + ",\"why\":\"" + json_escape(q.why) + "\"}";
     return s;
 }
 
 std::string reference_json(const std::string& id, const Reference& r, double seconds) {
-    std::string s = "{\"id\":\"" + id + "\",\"solver\":\"" + qtlab::fdref::kSolverVersion + "\",\"status\":\"" +
-                    r.status + "\",\"exact_boundary\":" + (r.exact_boundary ? "true" : "false") +
-                    ",\"boundary_kind\":\"" + r.boundary_kind + "\",\"intrinsic\":" + num(r.intrinsic) +
+    std::string s = "{\"id\":\"" + json_escape(id) + "\",\"solver\":\"" + qtlab::fdref::kSolverVersion +
+                    "\",\"status\":\"" + json_escape(r.status) +
+                    "\",\"exact_boundary\":" + (r.exact_boundary ? "true" : "false") +
+                    ",\"boundary_kind\":\"" + json_escape(r.boundary_kind) + "\",\"intrinsic\":" + num(r.intrinsic) +
                     ",\"bsm\":" + num(r.bsm) + ",\"price\":" + quantity_json(r.price) +
                     ",\"delta\":" + quantity_json(r.delta) + ",\"gamma\":" + quantity_json(r.gamma) +
                     ",\"vega\":" + quantity_json(r.vega) + ",\"euro\":" + quantity_json(r.euro) +
@@ -146,7 +173,8 @@ int run_driver() {
     std::vector<std::string> out(jobs.size());
     parallel_for(jobs.size(), [&](std::size_t i) {
         if (!jobs[i].error.empty()) {
-            out[i] = "{\"id\":\"" + jobs[i].id + "\",\"status\":\"error\",\"error\":\"" + jobs[i].error + "\"}";
+            out[i] = "{\"id\":\"" + json_escape(jobs[i].id) + "\",\"status\":\"error\",\"error\":\"" +
+                     json_escape(jobs[i].error) + "\"}";
             return;
         }
         const auto t0 = std::chrono::steady_clock::now();
@@ -155,7 +183,8 @@ int run_driver() {
             const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             out[i] = reference_json(jobs[i].id, ref, sec);
         } catch (const std::exception& e) {
-            out[i] = "{\"id\":\"" + jobs[i].id + "\",\"status\":\"error\",\"error\":\"" + std::string(e.what()) + "\"}";
+            out[i] = "{\"id\":\"" + json_escape(jobs[i].id) + "\",\"status\":\"error\",\"error\":\"" +
+                     json_escape(std::string(e.what())) + "\"}";
         }
     });
     for (const std::string& s : out) std::fwrite((s + "\n").data(), 1, s.size() + 1, stdout);
@@ -369,6 +398,74 @@ void test_solver_structure() {
     // Peclet number is reported at the requested level.
     const auto pe = qtlab::fdref::solve(p, true, qtlab::fdref::Lcp::Psor, 200, 200, W);
     CHECK(pe.peclet > 0.0 && pe.peclet < 1.0);
+
+    // OE-20-CORR-R1 regression 1: high-vol long-dated call (HV_CALL_L3) per-node round_floor + Aitken hysteresis
+    {
+        const Params hv = mk(Type::Call, 100.0, 120.0, 2.0, 0.80, 0.05, 0.03);
+        const Reference r = qtlab::fdref::reference(hv, false);
+        std::printf("  HV_CALL_L3 call 100/120/2/0.80/0.05/0.03: status=%s lcp_max_diff=%.3e (tol %.3e) sweeps=%d\n",
+                    r.status.c_str(), r.lcp_max_diff, 1e-9 * 120.0, r.max_sweeps);
+        CHECK_MSG(r.lcp_ok && r.lcp_max_diff < 1e-9 * 120.0, "HV_CALL_L3 lcp_max_diff=" << r.lcp_max_diff);
+        CHECK_MSG(r.status == "stable", "HV_CALL_L3 status=" << r.status);
+    }
+
+    // OE-20-CORR-R1 regression 2: MM_ZERO overflowing r*T=-400 early-aborts cleanly (no hang)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        const Params mm = mk(Type::Put, 100.0, 100.0, 0.02, 0.20, -20000.0, 0.0);
+        const Reference r = qtlab::fdref::reference(mm, true);
+        const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  MM_ZERO r=-20000,T=0.02: m_matrix_ok=%d status=%s elapsed=%.4fs\n",
+                    static_cast<int>(r.m_matrix_ok), r.status.c_str(), sec);
+        CHECK_MSG(!r.m_matrix_ok, "MM_ZERO should fail m_matrix_ok");
+        CHECK_MSG(r.status.find("unstable_m_matrix") != std::string::npos, "MM_ZERO status=" << r.status);
+        CHECK_MSG(sec < 2.0, "MM_ZERO early-abort took " << sec << "s");
+    }
+
+    // OE-20-CORR-R1 regression 3: domain & finiteness validation BEFORE exact_boundary short-circuit + solve/helpers
+    {
+        auto expect_ref_throws = [](const Params& bad_p, const char* tag) {
+            bool threw = false;
+            try { (void)qtlab::fdref::reference(bad_p, false); } catch (const std::invalid_argument&) { threw = true; }
+            CHECK_MSG(threw, "reference() failed to throw for " << tag);
+        };
+        const double inf = std::numeric_limits<double>::infinity();
+        expect_ref_throws(mk(Type::Put, -10.0, 100.0, 0.0, 0.2, 0.05, 0.0), "S=-10,T=0");
+        expect_ref_throws(mk(Type::Put, 100.0, 0.0, 0.0, 0.2, 0.05, 0.0), "K=0,T=0");
+        expect_ref_throws(mk(Type::Put, kNaN, 100.0, 0.0, 0.2, 0.05, 0.0), "S=NaN,T=0");
+        expect_ref_throws(mk(Type::Put, 100.0, 100.0, -1.0, 0.0, 0.05, 0.0), "T=-1,sigma=0");
+        expect_ref_throws(mk(Type::Put, 100.0, 100.0, 0.0, -0.2, 0.05, 0.0), "T=0,sigma=-0.2");
+        expect_ref_throws(mk(Type::Put, inf, 100.0, 1.0, 0.2, 0.05, 0.0), "S=inf");
+        expect_ref_throws(mk(Type::Put, 100.0, 100.0, 1.0, 0.2, kNaN, 0.0), "r=NaN");
+        expect_ref_throws(mk(Type::Put, 100.0, 100.0, 1.0, 0.2, 0.05, inf), "q=inf");
+
+        auto expect_solve_throws = [](const Params& sp, double sw, const char* tag) {
+            bool threw = false;
+            try { (void)qtlab::fdref::solve(sp, true, qtlab::fdref::Lcp::Psor, 20, 20, sw); }
+            catch (const std::invalid_argument&) { threw = true; }
+            CHECK_MSG(threw, "solve() failed to throw for " << tag);
+        };
+        expect_solve_throws(mk(Type::Put, inf, 100.0, 1.0, 0.2, 0.05, 0.0), 2.0, "solve S=inf");
+        expect_solve_throws(mk(Type::Put, 100.0, 100.0, 1.0, 0.2, kNaN, 0.0), 2.0, "solve r=NaN");
+        expect_solve_throws(mk(Type::Put, 100.0, 100.0, 1.0, 0.2, 0.05, inf), 2.0, "solve q=inf");
+        expect_solve_throws(p, 0.0, "solve W=0");
+        expect_solve_throws(p, kNaN, "solve W=NaN");
+        expect_solve_throws(p, -1.0, "solve W=-1");
+
+        bool bsm_threw = false;
+        try { (void)qtlab::fdref::bsm_price(mk(Type::Call, -1.0, 100.0, 1.0, 0.2, 0.05, 0.0)); }
+        catch (const std::invalid_argument&) { bsm_threw = true; }
+        CHECK(bsm_threw);
+
+        bool zv_threw = false;
+        try { (void)qtlab::fdref::zero_vol_american(mk(Type::Put, 100.0, 100.0, -1.0, 0.0, 0.05, 0.0)); }
+        catch (const std::invalid_argument&) { zv_threw = true; }
+        CHECK(zv_threw);
+    }
+
+    // OE-20-CORR-R1 regression 4: JSON escaping for special characters in id/error
+    CHECK(json_escape("bad\"id") == "bad\\\"id");
+    CHECK(json_escape("a\\b\nc") == "a\\\\b\\nc");
 }
 
 void test_representative_subset() {

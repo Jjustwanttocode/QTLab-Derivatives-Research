@@ -125,3 +125,15 @@ def test_real_driver_and_crr_smoke(real_pricer, tmp_path):
     nk = rep["hypotheses"]["H-OE20-3"]["named_K108"]
     assert nk["v_r_eq_8_within_eref"] is True
     assert nk["within_10pct_of_cv_shift"] is True
+    # Regression: --ref-batch JSON-escapes quoted ids and rejects invalid boundary inputs cleanly
+    import subprocess
+    proc = subprocess.run(
+        [str(ref_bin), "--ref-batch"],
+        input='bad"id put -10 100 0 0.2 0.05 0\n',
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    row = json.loads(proc.stdout.strip())
+    assert row["id"] == 'bad"id'
+    assert row["status"] == "error"

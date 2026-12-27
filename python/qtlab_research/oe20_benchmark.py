@@ -227,6 +227,13 @@ def find_fd_driver(explicit: Optional[str | os.PathLike] = None) -> Path:
         if p.is_file():
             return p
         raise FileNotFoundError(f"QTLAB_OE20_REF_BIN missing: {p}")
+    pricer_env = os.environ.get("QTLAB_PRICER_BIN")
+    if pricer_env:
+        pricer_dir = Path(pricer_env).resolve().parent
+        for name in ("test_oe20_benchmark.exe", "test_oe20_benchmark"):
+            cand = pricer_dir / name
+            if cand.is_file():
+                return cand
     root = Path(__file__).resolve().parents[2]
     for rel in ("build/oe20-verify/test_oe20_benchmark.exe", "build/Release/test_oe20_benchmark.exe",
                 "build/test_oe20_benchmark.exe", "build/test_oe20_benchmark"):
