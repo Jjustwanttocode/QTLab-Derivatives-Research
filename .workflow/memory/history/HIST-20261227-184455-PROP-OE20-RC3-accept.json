@@ -1,0 +1,33 @@
+{
+    "history_id":  "HIST-20261227-184455-PROP-OE20-RC3-accept",
+    "timestamp":  "2026-12-27T18:44:55Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE20-RC3",
+                            "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC3-RES",
+                            "workstream":  "options-pricing",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "OE-20 independent CN-Rannacher + PSOR/Brennan-Schwartz FD reference, pinned QuantLib provenance, and 1,800-pt CRR benchmark (RC3)",
+                            "content":  "Consolidated OE-20 specification and verified benchmark for RC3 (branch options-pricing/RC3-oe20-oe50-oe51-solvers replaying ef5d813 + 088c54d [OE-20-CORR-R1]; original freeze \u0026 report date 2026-12-27; docs/oe20_spec.md \u0026 docs/oe20_benchmark_report.md). Standalone C++17 library qtlab_fd_reference (solver oe20.fd.v1, cpp/include/qtlab/fd_reference.hpp, cpp/src/fd_reference.cpp) shares zero code or link dependency with qtlab_options/american.cpp/bsm.cpp: log-spot x=ln(S), spot centered on node J, half-width W=max(6*sigma*sqrt(T), |ln(K/S)|+4*sigma*sqrt(T)), PVF cell-averaged payoff, Rannacher startup (4 implicit-Euler half-steps), 3 refinement levels L1(200,200)/L2(400,400)/L3(800,800), conservative Richardson e_ref=|V_3-V_2| with apparent order p in [1,3], PSOR (omega=1.2, tol=1e-12*max(S,K)) cross-checked at every level against Brennan-Schwartz direct tridiagonal LCP (\u003c=1e-9*max(S,K)), plus explicit M-matrix (1+theta*dtau*r\u003e0) and cell Peclet checks; exact T=0 and sigma=0 closed-form boundaries. OE-20-CORR-R1 (088c54d) hardening: replaced global PSOR round_floor with per-node sub-ULP filter 32*eps*max(|nv|,K) + consecutive-sweep Aitken hysteresis (dropping HV_CALL_L3 |PSOR-BS| from ~9.69e-7 to 5.22e-8 and eliminating all 60 unstable_lcp flags across the 1,800-pt grid to 0), added entry domain/finiteness validation before exact_boundary, early-aborted extreme-rate PSOR (!m_matrix_ok or |r*T|\u003e200), JSON-escaped --ref-batch IDs/errors, added tests/fixtures/oe20/** -text in .gitattributes (preserving *.pdf binary), and removed unused qtlab_options link from test_oe20_benchmark (0 MSVC /W4 warnings, 104/104 C++ checks, 6/6 pytest). Pinned QuantLib provenance (lballabio/QuantLib @ d3c77695ff50ca0aa5b6cd0f84ab43574d049928, archived under tests/fixtures/oe20/quantlib_d3c77695/ with BSD-3 LICENSE.TXT \u0026 PROVENANCE.json; QuantLib not linked): americanoption.cpp SHA-256 6CEDAE7C...37DC5E5, utilities.hpp 72D830C5..., utilities.cpp CD7DAED6... (Continuous compounding verified), flatforward.hpp 0A31AF3D...; all gating converged vectors Q1-Q3, Q9, Q10 and exact sigma=0 Q5-Q7 PASS (Q4a/Q4b/Q8/Q12 audited as non-gating QdPlusAmericanEngine analytical approximations); all 8 reference invariants I-EU/PCP/LB/ZDC/PUT0/SYM/MONO/ZV PASS. Full 1,800-pt synthetic CRR benchmark (precedence R4\u003eR3\u003eR5\u003eR2\u003eR1: R1=684, R2=76, R3=301, R5-std=348, R5-short=31, R4=360 non-gating): 1,702 stable / 98 reference_unstable (0 unstable_lcp/psor/peclet/m_matrix; 59 e_ref_exceeds_quarter_budget, 31 order_out_of_range, 8 non_monotone_convergence), never masked as passes. All 4 pre-registered hypotheses H-OE20-1..4 SUPPORTED: H-OE20-1 1,044/1,044 (100.00%) gating N=500 price pass (609/609 R1, 76/76 R2, 328/328 R5-std, 31/31 R5-short; 95 unstable excluded); H-OE20-2 strictly monotone R1 convergence across N in {100,200,500,1000} (609 stable R1: 7.49e-6 -\u003e 4.41e-6 -\u003e 2.34e-6 -\u003e 1.19e-6); H-OE20-3 named K=108 put V_R=8.0 exact with CRR residual == BSM - CRR_euro bitwise and R3 Spearman rho=+0.8513 (288/301 non-neg); H-OE20-4 295/300 ZDC stable with max |CRR-BSM|/S = 2.36e-14 and max |V_R-BSM|/S = 2.98e-9.",
+                            "evidence_refs":  [
+                                                  "docs/oe20_spec.md",
+                                                  "docs/oe20_benchmark_report.md",
+                                                  "cpp/include/qtlab/fd_reference.hpp",
+                                                  "cpp/src/fd_reference.cpp",
+                                                  "cpp/tests/test_oe20_benchmark.cpp",
+                                                  "tests/fixtures/oe20/quantlib_d3c77695/PROVENANCE.json"
+                                              ],
+                            "assumptions":  [
+                                                "QuantLib source fixtures at commit d3c77695 are archived read-only for vector provenance; QuantLib is never linked into the build",
+                                                "Error budgets were frozen pre-analysis from M2A I5 claims before any CRR-vs-FD comparison was run; 98 reference_unstable cases remain disclosed unmasked as unresolved",
+                                                "RC3 replays OE-20/50/51 onto main@06dbcd4 in exact dependency order ef5d813 -\u003e 93de077 -\u003e 51f652c -\u003e 088c54d -\u003e 40cee45"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-27T18:44:27Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Accepted consolidated OE-20 RC3 finding."
+}

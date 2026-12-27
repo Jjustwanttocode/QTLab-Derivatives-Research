@@ -1,6 +1,6 @@
 {
     "workstream":  "options-pricing",
-    "updated_at":  "2026-12-27T16:23:53Z",
+    "updated_at":  "2026-12-27T18:44:56Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-M1-MATH",
@@ -72,6 +72,91 @@
                         "supersedes":  "",
                         "resolution_note":  "Accepted 2026-12-27 confirmatory oe10.v1 results with untuned T5 (27.79%) and T8 (K=115) disclosures; exact-head approval requires fresh REV-RC1-IMPL and REV-RC1-DOM.",
                         "timestamp":  "2026-12-27T16:23:53Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-OE20-RC3",
+                        "proposal_id":  "PROP-OE20-RC3",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC3-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "options-pricing",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "OE-20 independent CN-Rannacher + PSOR/Brennan-Schwartz FD reference, pinned QuantLib provenance, and 1,800-pt CRR benchmark (RC3)",
+                        "content":  "Consolidated OE-20 specification and verified benchmark for RC3 (branch options-pricing/RC3-oe20-oe50-oe51-solvers replaying ef5d813 + 088c54d [OE-20-CORR-R1]; original freeze \u0026 report date 2026-12-27; docs/oe20_spec.md \u0026 docs/oe20_benchmark_report.md). Standalone C++17 library qtlab_fd_reference (solver oe20.fd.v1, cpp/include/qtlab/fd_reference.hpp, cpp/src/fd_reference.cpp) shares zero code or link dependency with qtlab_options/american.cpp/bsm.cpp: log-spot x=ln(S), spot centered on node J, half-width W=max(6*sigma*sqrt(T), |ln(K/S)|+4*sigma*sqrt(T)), PVF cell-averaged payoff, Rannacher startup (4 implicit-Euler half-steps), 3 refinement levels L1(200,200)/L2(400,400)/L3(800,800), conservative Richardson e_ref=|V_3-V_2| with apparent order p in [1,3], PSOR (omega=1.2, tol=1e-12*max(S,K)) cross-checked at every level against Brennan-Schwartz direct tridiagonal LCP (\u003c=1e-9*max(S,K)), plus explicit M-matrix (1+theta*dtau*r\u003e0) and cell Peclet checks; exact T=0 and sigma=0 closed-form boundaries. OE-20-CORR-R1 (088c54d) hardening: replaced global PSOR round_floor with per-node sub-ULP filter 32*eps*max(|nv|,K) + consecutive-sweep Aitken hysteresis (dropping HV_CALL_L3 |PSOR-BS| from ~9.69e-7 to 5.22e-8 and eliminating all 60 unstable_lcp flags across the 1,800-pt grid to 0), added entry domain/finiteness validation before exact_boundary, early-aborted extreme-rate PSOR (!m_matrix_ok or |r*T|\u003e200), JSON-escaped --ref-batch IDs/errors, added tests/fixtures/oe20/** -text in .gitattributes (preserving *.pdf binary), and removed unused qtlab_options link from test_oe20_benchmark (0 MSVC /W4 warnings, 104/104 C++ checks, 6/6 pytest). Pinned QuantLib provenance (lballabio/QuantLib @ d3c77695ff50ca0aa5b6cd0f84ab43574d049928, archived under tests/fixtures/oe20/quantlib_d3c77695/ with BSD-3 LICENSE.TXT \u0026 PROVENANCE.json; QuantLib not linked): americanoption.cpp SHA-256 6CEDAE7C...37DC5E5, utilities.hpp 72D830C5..., utilities.cpp CD7DAED6... (Continuous compounding verified), flatforward.hpp 0A31AF3D...; all gating converged vectors Q1-Q3, Q9, Q10 and exact sigma=0 Q5-Q7 PASS (Q4a/Q4b/Q8/Q12 audited as non-gating QdPlusAmericanEngine analytical approximations); all 8 reference invariants I-EU/PCP/LB/ZDC/PUT0/SYM/MONO/ZV PASS. Full 1,800-pt synthetic CRR benchmark (precedence R4\u003eR3\u003eR5\u003eR2\u003eR1: R1=684, R2=76, R3=301, R5-std=348, R5-short=31, R4=360 non-gating): 1,702 stable / 98 reference_unstable (0 unstable_lcp/psor/peclet/m_matrix; 59 e_ref_exceeds_quarter_budget, 31 order_out_of_range, 8 non_monotone_convergence), never masked as passes. All 4 pre-registered hypotheses H-OE20-1..4 SUPPORTED: H-OE20-1 1,044/1,044 (100.00%) gating N=500 price pass (609/609 R1, 76/76 R2, 328/328 R5-std, 31/31 R5-short; 95 unstable excluded); H-OE20-2 strictly monotone R1 convergence across N in {100,200,500,1000} (609 stable R1: 7.49e-6 -\u003e 4.41e-6 -\u003e 2.34e-6 -\u003e 1.19e-6); H-OE20-3 named K=108 put V_R=8.0 exact with CRR residual == BSM - CRR_euro bitwise and R3 Spearman rho=+0.8513 (288/301 non-neg); H-OE20-4 295/300 ZDC stable with max |CRR-BSM|/S = 2.36e-14 and max |V_R-BSM|/S = 2.98e-9.",
+                        "evidence_refs":  [
+                                              "docs/oe20_spec.md",
+                                              "docs/oe20_benchmark_report.md",
+                                              "cpp/include/qtlab/fd_reference.hpp",
+                                              "cpp/src/fd_reference.cpp",
+                                              "cpp/tests/test_oe20_benchmark.cpp",
+                                              "tests/fixtures/oe20/quantlib_d3c77695/PROVENANCE.json"
+                                          ],
+                        "assumptions":  [
+                                            "QuantLib source fixtures at commit d3c77695 are archived read-only for vector provenance; QuantLib is never linked into the build",
+                                            "Error budgets were frozen pre-analysis from M2A I5 claims before any CRR-vs-FD comparison was run; 98 reference_unstable cases remain disclosed unmasked as unresolved",
+                                            "RC3 replays OE-20/50/51 onto main@06dbcd4 in exact dependency order ef5d813 -\u003e 93de077 -\u003e 51f652c -\u003e 088c54d -\u003e 40cee45"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted consolidated OE-20 RC3 finding.",
+                        "timestamp":  "2026-12-27T18:44:55Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-OE50-RC3",
+                        "proposal_id":  "PROP-OE50-RC3",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC3-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "options-pricing",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "OE-50 event-aligned discrete cash-dividend FD solver, R1-R10 gates, OE-50-CORR-R1 hardening, and retrospective ex-div sensitivity (RC3)",
+                        "content":  "WARNING: Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result. Consolidated OE-50 specification and verified R1 results for RC3 (replaying 93de077 + 40cee45 [OE-50-CORR-R1]; original freeze \u0026 note date 2026-12-27; docs/oe50_spec.md \u0026 docs/oe50_note.md; opt-in library qtlab_discrete_div oe50.discdiv.v1 linking qtlab_fd_reference read-only; default M1/M2A/M2B CLI \u0026 bridges untouched). Model \u0026 schedule semantics: spot-jump dynamics S(t_k+) = max(S(t_k-) - D_k, 0) with q=0 forced (nonzero q + active cash schedule or residual_yield rejected with INVALID_ARGUMENT); dated ex-dates mapped via (ex-date 09:30 ET - valuation 16:00 ET)/(365*86400); active iff 0 \u003c t_k \u003c T (excluded events recorded, D_k=0 dropped, shared dates merged additively); nested uniform-S grids L1(400,400)/L2(800,800)/L3(1600,1600) with spot on exact node, event-aligned time segments, 4 implicit-Euler Rannacher half-steps at terminal payoff and after every jump, 4-point cubic Lagrange jump interpolation (boundary linear fallback), and American pre-jump cum-dividend projection max(V_interp, payoff(S)). OE-50-CORR-R1 (40cee45) hardening verified (0 MSVC /W4 warnings, 72/72 C++ checks, 6/6 pytest): entry validate_params domain/finiteness guards (no spot=0 crash or silent spot\u003c0), exact deterministic sigma=0,T\u003e0 active-jump trajectory (call 100/95/1/0.05/0/0.5/2 -\u003e 7.682584848376, put 100/100/1/0/0/0.5/2 -\u003e 2.0, put 100/100/1/0.05/0/0.5/10 -\u003e Amer 7.284090323117 \u003e Euro 4.876041570355), first-order upwind drift at uniform-S nodes where sigma^2*j \u003c |r| + direct tridiagonal M-matrix sign verification (504/504 active pass), and kPsorTolRel=1e-13 + per-node floor 16*eps*max(|nv|,K) + 2-sweep Aitken hysteresis (max lcp_max_diff/max(S,K) = 9.467e-11 \u003c= 1e-9). All gates R1-R10 PASS: R1/R2 empty \u0026 zero/out-of-horizon schedules delegate bitwise to OE-20 (max diff 0.0 across 216/216 rows); R3 forced D=0 jump hook |V_R-OE20|=2.91e-5\u003c=5.71e-4; R4 proportional-div Euro |V_R-BSM|=6.58e-9 (1-div call) \u0026 1.90e-8 (2-div put) \u003c=1e-4; R5 1-div cash Euro vs 256/512-node Golub-Welsch HHL (|256-512|\u003c=3.20e-14) |V_R-HHL|=1.48e-8 (call K=100) \u0026 1.97e-8 (put K=105; all 432 active 1-div rows \u003c=1.921e-6); R6 2-div cash Euro vs 128^2/256^2 2D HHL (|128-256|\u003c=1.60e-14) |V_R-HHL|=1.20e-8 (call K=100) \u0026 2.57e-8 (put K=105; all 72 active 2-div rows \u003c=2.00e-6); R7 American \u003e= max(intrinsic, Euro) with lb_min_vs_intrinsic\u003e=0.0 exact and min lb_min_vs_european = -8.740e-9 \u003e= -1e-8 across 504/504 active synthetic cases; R8 Merton call non-jump interior binding 0 across 252/252 active calls; R9 D1 monotonicity min step \u003e=0.0; R10 3-level conservative e_ref=|V_3-V_2| enforced unmasked (395/504 active stable median order p=2.002 [IQR 1.885,2.130], active-stable median e_ref=$0.000114 [0.0114 bps], all-605-stable median e_ref=$0.000067 [0.0067 bps]; 115/720 reference_unstable max e_ref=$0.001164 [0.1164 bps]). Pre-registered H-OE50-1 SUPPORTED (6/6 call S=100,K=90,r=0.05,t1=0.95T,D=2 cases: delta_amer = +40.14 to +128.09 bps, 1,928x to 8,400x 2*max(e_ref); both T=30/365 cases strictly stable). Explicitly RETROSPECTIVE \u0026 EXPLORATORY s8 M2A ex-div call sensitivity (retrospective=true, exploratory=true, no hypothesis test, 0 missing cash divs, 4 NVDA 10:1 split-spanning legs adjusted $0.01-\u003e$0.10): combined_15 (227 legs across 9 div-paying stocks; 134 stable, 93 reference_unstable, max e_ref=0.155 bps) equal-stock mean amer_disc-amer_cont=-11.42 bps (stable-only -13.20), euro_disc-euro_cont=-18.87 bps, call EEP 0.00-\u003e+7.45 bps, |amer-mid| 55.35 vs 54.55 bps, |euro-mid| 55.35 vs 53.77 bps; SPY (36 legs; 10 stable, 26 reference_unstable, max e_ref=0.216 bps) amer_disc-amer_cont=-6.82 bps, euro_disc-euro_cont=-10.85 bps, call EEP 0.00-\u003e+4.03 bps, |amer-mid| 47.38 vs 47.28 bps.",
+                        "evidence_refs":  [
+                                              "docs/oe50_spec.md",
+                                              "docs/oe50_note.md",
+                                              "cpp/include/qtlab/discrete_div_fd.hpp",
+                                              "cpp/src/discrete_div_fd.cpp",
+                                              "cpp/tests/test_oe50_discrete_div.cpp",
+                                              "python/qtlab_research/oe50_discrete_div.py"
+                                          ],
+                        "assumptions":  [
+                                            "Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result",
+                                            "Uniform-S small-sigma*sqrt(T) and near-expiry kink-phase reference_unstable flags (115/720 synthetic, 119/263 retrospective) are disclosed unmasked alongside conservative e_ref=|V_3-V_2| bounds and stable-only subsets",
+                                            "RC3 hardens test_oe50_discrete_div.py to fail loudly instead of skipping when QTLAB_REQUIRE_REAL_PRICER=1 and the driver binary is absent"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted consolidated OE-50 RC3 finding with mandatory non-PIT warning.",
+                        "timestamp":  "2026-12-27T18:44:56Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-OE51-RC3",
+                        "proposal_id":  "PROP-OE51-RC3",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC3-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "options-pricing",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "OE-51 deterministic European/Asian Monte Carlo engine (no American simulation), OE51-E1..E3 errata, T1-T10, and RC3 CLI/endpoint hardening",
+                        "content":  "EXPLICIT NON-CLAIM: OE-51 makes NO American-option Monte Carlo simulation claim (no Longstaff-Schwartz, no simulated exercise boundary; exercise=\"american\" rejected with \"INVALID_ARGUMENT: no American simulation is supported in OE-51 (European and discrete Asian only)\" per T10; default M1/M2A/M2B pricing, CLI, and bridges untouched). Consolidated OE-51 spec \u0026 verified results for RC3 (replaying 51f652c + RC3 CLI/endpoint hardening; original freeze \u0026 note date 2026-12-27; docs/oe51_spec.md \u0026 docs/oe51_note.md; opt-in oe51.mc.v1). Determinism \u0026 portable normals: per-unit std::mt19937_64 -\u003e 53-bit open-interval uniform01_from_u64(x) in (0,1) -\u003e Wichura Algorithm AS 241 PPND16 inverse normal (std::normal_distribution and Box-Muller forbidden; max |Phi(z)-p| = 1.11e-16 across p in [1e-15,1-1e-12]). Lead-approved pre-outcome errata \u0026 ruling: OE51-E1 SplitMix64 pre-mix + Golden-Ratio Weyl increment h0+(b+1)*0x9e3779b97f4a7c15 (pilot h0^0xC0FFEE) verified 0/1,715 uint64_t stream collisions across T3/T8/ref; OE51-E2 verifies exact T6(ii) discrete-to-continuous Kemna-Vorst first-order remainder 1+3/(2n) at n=1e6 (\u003c=1e-11) and \u003c=1e-6 relative error at n=2e6 (plus n=1 BSM \u003c=1e-10 and n=12 325/864 \u003c=1e-15); OE51-E3 discloses untuned single-seed (20260301, B=32, df=31 slope SD 0.02365 -\u003e +-2.11 sigma band) T4 log-log SE slopes (17/18 Euro, sole excursion euro_put_K100:antithetic=-0.449926; 22/24 Asian, excursions asian_n52_K90:plain=-0.550198 \u0026 asian_n52_K110:plain=-0.563223) while orthogonal 10-seed RMS-SE (20260301..20260310) places all three strictly inside [-0.52,-0.48] (-0.493756, -0.497471, -0.492433). All pre-registered gates T1-T10 PASS: T1 bitwise-identical SHA-256 across Run1/Run2 and 1 vs 8 threads (Euro CV 195e35ff...e752, Asian CV ef6a9299...f821); T2 all 18 Euro cells |bias|/SE\u003c=1.6747\u003c=4.0; T3 50-seed Euro 95% t_31-CI coverage 47..50/50 \u003e= 42 (3/18 at 50/50 \u003c 6 overestimation diagnostic); T5 \u0026 H-OE51-1 SUPPORTED (Euro CV VRF 1.79..11.10 \u003e 1, Antithetic VRF 1.003..3.136 \u003e= 0.9; ITM Call K=90 CV efficiency gain 8.53 CLI / 9.44 C++ \u003e= 2.0); T6(iii) G-MC M=2^22 |err|/SE in {1.55,0.97,0.44} \u003c= 3.0; T7 \u0026 H-OE51-2 SUPPORTED (all 24 Asian cells M=2^18 within 1.25 \u003c= 4.0 combined SE of M=2^24,B=64,seed=4242 CV ref; asian_n12_K100 geometric-CV VRF = 882.17 \u003e= 10.0, efficiency gain 523.40, cv_beta1 VRF 450.07; all 6 Asian contracts CV VRF 244.5..882.2 with pilot beta in [1.018,1.059] beating beta=1 by 1.4x-2.1x); T8 50-seed Asian CV coverage 44..49/50 \u003e= 42; T9/T10 validation \u0026 non-claim guards PASS. RC3 hardening resolves both carried-forward OE-51 reviewer notes: (1) exposes uniform01_from_u64(uint64_t) clamping 2^-53 tie-to-even U\u003e=1.0 via std::nextafter(1.0, 0.0) so all draws lie strictly in (0,1) while preserving bit-identical T1 replay; (2) enforces strict CLI flag whitelist, rejects unknown flags or --batch-stdin combined with other flags (exit 2, INVALID_ARGUMENT), replaces raw std::stod/stoi/stoull with strict full-token parsers rejecting negative unsigned wrap/overflow/trailing junk in both single-shot and --batch-stdin modes (keeping the pipe alive on bad lines), adds QTLAB_PRICER_BIN parent discovery in find_mc_cli(), and fails loudly under QTLAB_REQUIRE_REAL_PRICER=1 when the CLI binary is absent.",
+                        "evidence_refs":  [
+                                              "docs/oe51_spec.md",
+                                              "docs/oe51_note.md",
+                                              "cpp/include/qtlab/mc.hpp",
+                                              "cpp/src/mc.cpp",
+                                              "cpp/src/oe51_mc_cli.cpp",
+                                              "cpp/tests/test_oe51_mc.cpp",
+                                              "python/qtlab_research/oe51_mc_study.py"
+                                          ],
+                        "assumptions":  [
+                                            "Explicit non-claim: OE-51 provides European vanilla and discrete arithmetic Asian Monte Carlo under constant-parameter GBM only; no American-option simulation is implemented or claimed",
+                                            "Bit-identical replay is guaranteed per compiled /fp:precise binary across runs and thread counts, not across compilers or libm implementations",
+                                            "RC3 resolves the carried-forward oe51_mc_cli strict-input and uniform01_from_u64 upper-endpoint reviewer notes without altering T1 hashes or pre-registered methodology"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted consolidated OE-51 RC3 finding including CLI/uniform01 fixes.",
+                        "timestamp":  "2026-12-27T18:44:56Z",
                         "version":  1
                     }
                 ]

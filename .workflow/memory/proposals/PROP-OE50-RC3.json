@@ -1,0 +1,30 @@
+{
+    "id":  "PROP-OE50-RC3",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC3-RES",
+    "workstream":  "options-pricing",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "OE-50 event-aligned discrete cash-dividend FD solver, R1-R10 gates, OE-50-CORR-R1 hardening, and retrospective ex-div sensitivity (RC3)",
+    "content":  "WARNING: Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result. Consolidated OE-50 specification and verified R1 results for RC3 (replaying 93de077 + 40cee45 [OE-50-CORR-R1]; original freeze \u0026 note date 2026-12-27; docs/oe50_spec.md \u0026 docs/oe50_note.md; opt-in library qtlab_discrete_div oe50.discdiv.v1 linking qtlab_fd_reference read-only; default M1/M2A/M2B CLI \u0026 bridges untouched). Model \u0026 schedule semantics: spot-jump dynamics S(t_k+) = max(S(t_k-) - D_k, 0) with q=0 forced (nonzero q + active cash schedule or residual_yield rejected with INVALID_ARGUMENT); dated ex-dates mapped via (ex-date 09:30 ET - valuation 16:00 ET)/(365*86400); active iff 0 \u003c t_k \u003c T (excluded events recorded, D_k=0 dropped, shared dates merged additively); nested uniform-S grids L1(400,400)/L2(800,800)/L3(1600,1600) with spot on exact node, event-aligned time segments, 4 implicit-Euler Rannacher half-steps at terminal payoff and after every jump, 4-point cubic Lagrange jump interpolation (boundary linear fallback), and American pre-jump cum-dividend projection max(V_interp, payoff(S)). OE-50-CORR-R1 (40cee45) hardening verified (0 MSVC /W4 warnings, 72/72 C++ checks, 6/6 pytest): entry validate_params domain/finiteness guards (no spot=0 crash or silent spot\u003c0), exact deterministic sigma=0,T\u003e0 active-jump trajectory (call 100/95/1/0.05/0/0.5/2 -\u003e 7.682584848376, put 100/100/1/0/0/0.5/2 -\u003e 2.0, put 100/100/1/0.05/0/0.5/10 -\u003e Amer 7.284090323117 \u003e Euro 4.876041570355), first-order upwind drift at uniform-S nodes where sigma^2*j \u003c |r| + direct tridiagonal M-matrix sign verification (504/504 active pass), and kPsorTolRel=1e-13 + per-node floor 16*eps*max(|nv|,K) + 2-sweep Aitken hysteresis (max lcp_max_diff/max(S,K) = 9.467e-11 \u003c= 1e-9). All gates R1-R10 PASS: R1/R2 empty \u0026 zero/out-of-horizon schedules delegate bitwise to OE-20 (max diff 0.0 across 216/216 rows); R3 forced D=0 jump hook |V_R-OE20|=2.91e-5\u003c=5.71e-4; R4 proportional-div Euro |V_R-BSM|=6.58e-9 (1-div call) \u0026 1.90e-8 (2-div put) \u003c=1e-4; R5 1-div cash Euro vs 256/512-node Golub-Welsch HHL (|256-512|\u003c=3.20e-14) |V_R-HHL|=1.48e-8 (call K=100) \u0026 1.97e-8 (put K=105; all 432 active 1-div rows \u003c=1.921e-6); R6 2-div cash Euro vs 128^2/256^2 2D HHL (|128-256|\u003c=1.60e-14) |V_R-HHL|=1.20e-8 (call K=100) \u0026 2.57e-8 (put K=105; all 72 active 2-div rows \u003c=2.00e-6); R7 American \u003e= max(intrinsic, Euro) with lb_min_vs_intrinsic\u003e=0.0 exact and min lb_min_vs_european = -8.740e-9 \u003e= -1e-8 across 504/504 active synthetic cases; R8 Merton call non-jump interior binding 0 across 252/252 active calls; R9 D1 monotonicity min step \u003e=0.0; R10 3-level conservative e_ref=|V_3-V_2| enforced unmasked (395/504 active stable median order p=2.002 [IQR 1.885,2.130], active-stable median e_ref=$0.000114 [0.0114 bps], all-605-stable median e_ref=$0.000067 [0.0067 bps]; 115/720 reference_unstable max e_ref=$0.001164 [0.1164 bps]). Pre-registered H-OE50-1 SUPPORTED (6/6 call S=100,K=90,r=0.05,t1=0.95T,D=2 cases: delta_amer = +40.14 to +128.09 bps, 1,928x to 8,400x 2*max(e_ref); both T=30/365 cases strictly stable). Explicitly RETROSPECTIVE \u0026 EXPLORATORY s8 M2A ex-div call sensitivity (retrospective=true, exploratory=true, no hypothesis test, 0 missing cash divs, 4 NVDA 10:1 split-spanning legs adjusted $0.01-\u003e$0.10): combined_15 (227 legs across 9 div-paying stocks; 134 stable, 93 reference_unstable, max e_ref=0.155 bps) equal-stock mean amer_disc-amer_cont=-11.42 bps (stable-only -13.20), euro_disc-euro_cont=-18.87 bps, call EEP 0.00-\u003e+7.45 bps, |amer-mid| 55.35 vs 54.55 bps, |euro-mid| 55.35 vs 53.77 bps; SPY (36 legs; 10 stable, 26 reference_unstable, max e_ref=0.216 bps) amer_disc-amer_cont=-6.82 bps, euro_disc-euro_cont=-10.85 bps, call EEP 0.00-\u003e+4.03 bps, |amer-mid| 47.38 vs 47.28 bps.",
+    "evidence_refs":  [
+                          "docs/oe50_spec.md",
+                          "docs/oe50_note.md",
+                          "cpp/include/qtlab/discrete_div_fd.hpp",
+                          "cpp/src/discrete_div_fd.cpp",
+                          "cpp/tests/test_oe50_discrete_div.cpp",
+                          "python/qtlab_research/oe50_discrete_div.py"
+                      ],
+    "assumptions":  [
+                        "Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result",
+                        "Uniform-S small-sigma*sqrt(T) and near-expiry kink-phase reference_unstable flags (115/720 synthetic, 119/263 retrospective) are disclosed unmasked alongside conservative e_ref=|V_3-V_2| bounds and stable-only subsets",
+                        "RC3 hardens test_oe50_discrete_div.py to fail loudly instead of skipping when QTLAB_REQUIRE_REAL_PRICER=1 and the driver binary is absent"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-27T18:44:28Z",
+    "version":  1,
+    "resolved_at":  "2026-12-27T18:44:56Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE50-RC3",
+    "resolution_note":  "Accepted consolidated OE-50 RC3 finding with mandatory non-PIT warning."
+}
