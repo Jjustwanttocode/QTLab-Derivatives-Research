@@ -198,8 +198,14 @@ def american_price_request(option_type: str, spot: float, strike: float, expiry:
 
 
 def iv_request(exercise: str, option_type: str, spot: float, strike: float, expiry: float, rate: float, dividend: float,
-               market_price: float, steps: Optional[int] = None) -> Dict[str, Any]:
-    """Implied-volatility request; ``steps`` is only valid for ``exercise='american'`` (default 500 in the binary)."""
+               market_price: float, steps: Optional[int] = None, diagnostics: bool = False) -> Dict[str, Any]:
+    """Implied-volatility request; ``steps`` is only valid for ``exercise='american'`` (default 500 in the binary).
+
+    ``diagnostics=True`` (OE-10, opt-in) asks the binary to append the ``oe10.v1`` identifiability object to the reply;
+    ``False`` (default) omits the key so the payload and the reply stay byte-identical to the M2A protocol.
+    """
+    if not isinstance(diagnostics, bool):
+        raise ValueError(f"diagnostics must be a bool, got {type(diagnostics).__name__} {diagnostics!r}")
     if exercise not in ("european", "american"):
         raise ValueError(f"exercise must be 'european' or 'american', got {exercise!r}")
     req = {"mode": "iv", "exercise": exercise, "type": option_type, "spot": float(spot), "strike": float(strike),
@@ -209,6 +215,8 @@ def iv_request(exercise: str, option_type: str, spot: float, strike: float, expi
         if exercise != "american":
             raise ValueError("steps is only allowed for American IV requests")
         req["steps"] = _checked_steps(steps)
+    if diagnostics:
+        req["diagnostics"] = True
     return req
 
 
@@ -217,6 +225,11 @@ def request_kind(req: Dict[str, Any]) -> str:
     mode, exercise = req.get("mode", "price"), req.get("exercise", "european")
     if "steps" in req:
         _checked_steps(req["steps"])
+    if "diagnostics" in req:
+        if not isinstance(req["diagnostics"], bool):
+            raise ValueError(f"diagnostics must be a bool, got {type(req['diagnostics']).__name__} {req['diagnostics']!r}")
+        if mode != "iv":
+            raise ValueError("diagnostics is only allowed for IV requests")
     if mode == "iv":
         return "iv"
     if mode != "price":
@@ -233,7 +246,7 @@ def request_kind(req: Dict[str, Any]) -> str:
 _EUROPEAN_FORBIDDEN_KEYS = ("early_exercise_premium", "crr_american_price", "crr_european_price", "bsm_european_price",
                             "intrinsic", "intrinsic_floor_applied", "exercise_time", "steps_effective", "model",
                             "smoothing", "estimator", "iv", "reason_code", "iterations", "residual", "sigma_lo",
-                            "sigma_hi", "lower_bound", "upper_bound", "market_price")
+                            "sigma_hi", "lower_bound", "upper_bound", "market_price", "diagnostics")
 
 
 def premium_tolerance(*values: float) -> float:
@@ -257,6 +270,8 @@ def _validate_european_response(obj: Dict[str, Any], inputs: Dict[str, Any], lin
 
 
 def _validate_price_fields(obj: Dict[str, Any], line: int) -> None:
+    if "diagnostics" in obj:
+        raise PricerError(f"batch line {line}: 'diagnostics' is only valid in IV responses")
     price = _finite_or_none(obj, "price", line, allow_none=False)
     assert price is not None
     for key in ("delta", "gamma", "vega"):
@@ -371,6 +386,127 @@ def validate_batch_success(kind: str, req: Dict[str, Any], obj: Dict[str, Any]) 
         raise PricerError(f"batch line {line}: 'steps_effective' must be a non-negative integer or null, got {se!r}")
     if not isinstance(obj.get("warnings"), list):
         raise PricerError(f"batch line {line}: 'warnings' must be an array")
+    if req.get("diagnostics") is True:
+        if "diagnostics" not in obj:
+            raise PricerError(f"batch line {line}: diagnostics were requested but the response has no 'diagnostics'")
+        validate_iv_diagnostics(obj["diagnostics"], line, req.get("exercise", "european") == "american",
+                                code == "OK")
+    elif "diagnostics" in obj:
+        raise PricerError(f"batch line {line}: unexpected 'diagnostics' in a response to a request without "
+                          "diagnostics=true")
+
+
+# --------------------------------------------------------------------------------------------------
+# OE-10 ``oe10.v1`` identifiability diagnostics (docs/oe10_spec.md section 4.3): strict response validation.
+# --------------------------------------------------------------------------------------------------
+IV_DIAGNOSTICS_VERSION = "oe10.v1"
+IV_IDENTIFIABILITY = ("reliable", "weak", "unidentified", "not_applicable")
+IV_UNIDENTIFIED_FLAGS = ("EXERCISE_REGION", "MULTIPLE_ROOTS", "GRID_UNSTABLE", "SIGNAL_BELOW_NOISE")
+IV_WEAK_FLAGS = ("GRID_SENSITIVE", "NEARBY_ROOTS", "SLOPE_INCONSISTENT", "QUOTE_SENSITIVE", "LOW_VEGA",
+                 "REFINED_COARSER")
+_DIAG_KEYS = ("version", "identifiability", "flags", "exercise_region_at_iv", "time_value", "lower_bound_gap",
+              "cv_shift_at_iv", "iv_refined", "iv_refined_reason", "iv_refined_steps", "iv_refinement_gap",
+              "model_gap_refined", "slopes_per_volpt", "slope_min", "slope_max", "scan_sign_changes",
+              "scan_root_brackets", "scan_roots_spread", "iv_interval", "fd_vega_at_iv")
+_DIAG_AMERICAN_ONLY = ("exercise_region_at_iv", "cv_shift_at_iv", "iv_refined", "iv_refined_reason",
+                       "iv_refined_steps", "iv_refinement_gap", "model_gap_refined")
+
+
+def validate_iv_diagnostics(diag: Any, line: int, american: bool, legacy_ok: bool) -> None:
+    """Strict schema / coherence check of one ``oe10.v1`` diagnostics object (raises :class:`PricerError`).
+
+    ``legacy_ok`` is whether the legacy IV ``reason_code`` is ``OK``: diagnostics are ``not_applicable`` (every D-field
+    null, no flags) exactly when it is not.  Numbers must be finite or null (model failures inside a diagnostic are
+    reported as null by the binary); no field outside the frozen 20-key schema is accepted.
+    """
+    where = f"batch line {line}: diagnostics"
+    if not isinstance(diag, dict):
+        raise PricerError(f"{where} must be an object, got {type(diag).__name__}")
+    if set(diag) != set(_DIAG_KEYS):
+        raise PricerError(f"{where} keys differ from the oe10.v1 schema: missing {sorted(set(_DIAG_KEYS) - set(diag))}, "
+                          f"unexpected {sorted(set(diag) - set(_DIAG_KEYS))}")
+    if diag["version"] != IV_DIAGNOSTICS_VERSION:
+        raise PricerError(f"{where} version {diag['version']!r} != {IV_DIAGNOSTICS_VERSION!r}")
+    cls, flags = diag["identifiability"], diag["flags"]
+    if cls not in IV_IDENTIFIABILITY:
+        raise PricerError(f"{where} unknown identifiability {cls!r}")
+    if (cls == "not_applicable") == legacy_ok:
+        raise PricerError(f"{where} identifiability {cls!r} is inconsistent with the legacy reason_code "
+                          f"({'OK' if legacy_ok else 'not OK'})")
+    if not isinstance(flags, list) or any(not isinstance(f, str) for f in flags):
+        raise PricerError(f"{where} flags must be a list of strings, got {flags!r}")
+    if len(set(flags)) != len(flags) or any(f not in IV_UNIDENTIFIED_FLAGS + IV_WEAK_FLAGS for f in flags):
+        raise PricerError(f"{where} flags must be unique known oe10.v1 codes, got {flags!r}")
+    has_u = any(f in IV_UNIDENTIFIED_FLAGS for f in flags)
+    has_w = any(f in IV_WEAK_FLAGS for f in flags)
+    if (cls == "unidentified") != has_u or (cls == "weak" and not has_w) or (cls in ("reliable", "not_applicable")
+                                                                         and flags):
+        raise PricerError(f"{where} identifiability {cls!r} is inconsistent with flags {flags!r}")
+    if not american and ("EXERCISE_REGION" in flags or "REFINED_COARSER" in flags):
+        raise PricerError(f"{where} American-only flags on a European request: {flags!r}")
+    if cls == "not_applicable":
+        bad = [k for k in _DIAG_KEYS[3:] if diag[k] is not None]
+        if bad:
+            raise PricerError(f"{where} not_applicable requires null D-fields, got non-null {bad}")
+        return
+    if not american:
+        bad = [k for k in _DIAG_AMERICAN_ONLY if diag[k] is not None]
+        if bad:
+            raise PricerError(f"{where} American-only fields must be null for a European request, got {bad}")
+
+    def num(key: str, minimum: Optional[float] = None) -> Optional[float]:
+        v = diag[key]
+        if v is None:
+            return None
+        if not _is_number(v) or not math.isfinite(v) or (minimum is not None and v < minimum):
+            raise PricerError(f"{where} {key!r} must be a finite number"
+                              f"{'' if minimum is None else f' >= {minimum}'} or null, got {v!r}")
+        return float(v)
+
+    for key in ("time_value", "lower_bound_gap", "cv_shift_at_iv", "slope_min", "slope_max", "fd_vega_at_iv"):
+        num(key)
+    for key in ("iv_refined", "iv_refinement_gap", "model_gap_refined", "scan_roots_spread"):
+        num(key, 0.0)
+    if diag["exercise_region_at_iv"] is not None and not isinstance(diag["exercise_region_at_iv"], bool):
+        raise PricerError(f"{where} 'exercise_region_at_iv' must be a boolean or null")
+    reason = diag["iv_refined_reason"]
+    if reason is not None and reason not in IV_REASON_CODES:
+        raise PricerError(f"{where} unknown iv_refined_reason {reason!r}")
+    steps = diag["iv_refined_steps"]
+    if steps is not None and (not _is_int(steps) or steps <= 0):
+        raise PricerError(f"{where} 'iv_refined_steps' must be a positive integer or null, got {steps!r}")
+    sl = diag["slopes_per_volpt"]
+    if not isinstance(sl, dict) or set(sl) != {"h_1e-4", "h_1e-3", "h_1e-2"}:
+        raise PricerError(f"{where} 'slopes_per_volpt' must hold exactly h_1e-4, h_1e-3, h_1e-2")
+    for k, v in sl.items():
+        if v is not None and (not _is_number(v) or not math.isfinite(v)):
+            raise PricerError(f"{where} slope {k!r} must be a finite number or null, got {v!r}")
+    lo, hi = diag["slope_min"], diag["slope_max"]
+    if lo is not None and hi is not None and lo > hi:
+        raise PricerError(f"{where} slope_min {lo!r} > slope_max {hi!r}")
+    n_sc = diag["scan_sign_changes"]
+    if not _is_int(n_sc) or n_sc < 0:
+        raise PricerError(f"{where} 'scan_sign_changes' must be a non-negative integer, got {n_sc!r}")
+    br = diag["scan_root_brackets"]
+    if not isinstance(br, list) or len(br) > 8:
+        raise PricerError(f"{where} 'scan_root_brackets' must be a list of at most 8 brackets")
+    for pair in br:
+        if (not isinstance(pair, list) or len(pair) != 2 or any(not _is_number(x) or not math.isfinite(x) for x in pair)
+                or pair[0] > pair[1]):
+            raise PricerError(f"{where} malformed scan root bracket {pair!r}")
+    if n_sc == 0 and br:
+        raise PricerError(f"{where} scan_sign_changes == 0 but brackets were listed")
+    iv_int = diag["iv_interval"]
+    if not isinstance(iv_int, dict) or set(iv_int) != {"delta", "iv_minus", "reason_minus", "iv_plus", "reason_plus"}:
+        raise PricerError(f"{where} malformed 'iv_interval'")
+    if not _is_number(iv_int["delta"]) or not (iv_int["delta"] > 0 and math.isfinite(iv_int["delta"])):
+        raise PricerError(f"{where} iv_interval.delta must be a positive finite number")
+    for side in ("minus", "plus"):
+        v, r = iv_int[f"iv_{side}"], iv_int[f"reason_{side}"]
+        if r not in IV_REASON_CODES:
+            raise PricerError(f"{where} unknown iv_interval.reason_{side} {r!r}")
+        if (v is None) == (r == "OK") or (v is not None and (not _is_number(v) or not math.isfinite(v) or v <= 0)):
+            raise PricerError(f"{where} iv_interval.iv_{side} {v!r} is inconsistent with reason {r!r}")
 
 
 def parse_batch_output(requests: Sequence[Dict[str, Any]], stdout: str, raise_on_error: bool = True) -> List[Dict[str, Any]]:
@@ -705,4 +841,5 @@ def iv_outcome(resp: Dict[str, Any]) -> Dict[str, Any]:
         raise PricerError(f"not an IV response: {resp!r}")
     return {"ok": resp["reason_code"] == "OK", "iv": resp.get("iv"), "reason_code": resp["reason_code"],
             "iterations": resp.get("iterations"), "residual": resp.get("residual"), "sigma_lo": resp.get("sigma_lo"),
-            "sigma_hi": resp.get("sigma_hi"), "steps_effective": resp.get("steps_effective")}
+            "sigma_hi": resp.get("sigma_hi"), "steps_effective": resp.get("steps_effective"),
+            **({"diagnostics": resp["diagnostics"]} if "diagnostics" in resp else {})}

@@ -706,6 +706,168 @@ void test_batch_framing() {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// OE-10 wiring: opt-in `--iv-diagnostics` / NDJSON `"diagnostics"` (docs/oe10_spec.md section 4.3).
+// ---------------------------------------------------------------------------
+namespace {
+
+const char* const kNamedIvArgs =
+    "--mode iv --exercise american --type put --spot 100 --strike 108 --expiry 1 --rate 0.05 --dividend 0 "
+    "--market-price 8.000676238435329 --steps 500";
+const char* const kV1IvArgs =
+    "--mode iv --exercise american --type put --spot 100 --strike 100 --expiry 1 --rate 0.05 --dividend 0 "
+    "--market-price 6.091294261529497 --steps 500";
+const char* const kEuIvArgs =
+    "--mode iv --exercise european --type put --spot 100 --strike 100 --expiry 1 --rate 0.05 --dividend 0 "
+    "--market-price 5.573526022256971";
+const char* const kSubIntrinsicArgs =
+    "--mode iv --exercise american --type put --spot 80 --strike 100 --expiry 1 --rate 0.05 --dividend 0 "
+    "--market-price 1.0 --steps 500";
+
+std::string iv_request_line(const std::string& id, const std::string& args_json_body, const std::string& extra) {
+    return "{\"id\":\"" + id + "\"," + args_json_body + extra + "}";
+}
+
+const char* const kNamedIvJson =
+    "\"mode\":\"iv\",\"exercise\":\"american\",\"type\":\"put\",\"spot\":100,\"strike\":108,\"expiry\":1,"
+    "\"rate\":0.05,\"dividend\":0,\"market_price\":8.000676238435329,\"steps\":500";
+const char* const kV1IvJson =
+    "\"mode\":\"iv\",\"exercise\":\"american\",\"type\":\"put\",\"spot\":100,\"strike\":100,\"expiry\":1,"
+    "\"rate\":0.05,\"dividend\":0,\"market_price\":6.091294261529497,\"steps\":500";
+const char* const kEuIvJson =
+    "\"mode\":\"iv\",\"exercise\":\"european\",\"type\":\"put\",\"spot\":100,\"strike\":100,\"expiry\":1,"
+    "\"rate\":0.05,\"dividend\":0,\"market_price\":5.573526022256971";
+
+std::string strip_final_brace_newline(const std::string& s) {
+    return s.size() >= 2 && s.compare(s.size() - 2, 2, "}\n") == 0 ? s.substr(0, s.size() - 2) : s;
+}
+
+// Single-shot stdout is a text-mode pipe on Windows (CRLF); batch output is binary (LF). Compare after LF-normalising.
+CliRun run_cli_lf(const std::string& args) {
+    CliRun r = run_cli(args);
+    r.out = normalize_newlines(r.out);
+    return r;
+}
+
+void test_iv_diagnostics_wiring() {
+    // --- Single-shot: mode matrix ---
+    expect_arg_error(std::string("--type put --spot 100 --strike 100 --expiry 1 --rate 0.05 --dividend 0 --vol 0.2 "
+                                 "--iv-diagnostics"),
+                     "--iv-diagnostics without --mode iv (european price)");
+    expect_arg_error(std::string("--mode price --exercise american --type put --spot 100 --strike 100 --expiry 1 "
+                                 "--rate 0.05 --dividend 0 --vol 0.2 --iv-diagnostics"),
+                     "--iv-diagnostics with --mode price (american)");
+    expect_arg_error(std::string(kV1IvArgs) + " --iv-diagnostics true", "--iv-diagnostics takes no value");
+    expect_arg_error(std::string(kV1IvArgs) + " --iv-diagnostics --iv-diagnostics", "duplicate --iv-diagnostics");
+    {
+        const CliRun r = run_cli_lf("--mode price --type put --spot 100 --strike 100 --expiry 1 --rate 0.05 --dividend 0 "
+                                 "--vol 0.2 --iv-diagnostics");
+        CHECK(r.exit_code == 2 && is_error_json(r.out));
+        CHECK(r.out.find("--iv-diagnostics is only allowed with --mode iv") != std::string::npos);
+    }
+    {
+        const CliRun r = run_batch(std::string(kEuPriceReq) + "\n", " --iv-diagnostics");
+        CHECK(r.exit_code == 2 && is_error_json(r.out));
+    }
+
+    // --- Single-shot: default output unchanged, flag appends exactly one key ---
+    struct Case {
+        const char* label;
+        const char* args;
+        const char* json;
+        const char* cls;
+    };
+    const Case cases[] = {{"named K=108", kNamedIvArgs, kNamedIvJson, "unidentified"},
+                          {"M2A V1 control", kV1IvArgs, kV1IvJson, "reliable"},
+                          {"European IV", kEuIvArgs, kEuIvJson, "reliable"},
+                          {"sub-intrinsic", kSubIntrinsicArgs, nullptr, "not_applicable"}};
+    std::string named_diag_single;
+    for (const Case& c : cases) {
+        const CliRun plain = run_cli_lf(c.args);
+        const CliRun diag = run_cli_lf(std::string(c.args) + " --iv-diagnostics");
+        CHECK_MSG(plain.exit_code == 0 && diag.exit_code == 0, c.label);
+        CHECK_MSG(plain.out.find("diagnostics") == std::string::npos, c.label);
+        const std::string prefix = strip_final_brace_newline(plain.out);
+        CHECK_MSG(diag.out.rfind(prefix + ",\"diagnostics\":{\"version\":\"oe10.v1\",\"identifiability\":\"" + c.cls +
+                                     "\",\"flags\":[",
+                                 0) == 0,
+                  c.label << ": " << diag.out);
+        CHECK_MSG(diag.out.size() > 2 && diag.out.compare(diag.out.size() - 3, 3, "}}\n") == 0, c.label);
+        CHECK_MSG(std::count(diag.out.begin(), diag.out.end(), '\n') == 1, c.label);
+        if (std::string(c.cls) == "not_applicable") {
+            CHECK(diag.out.find("\"flags\":[],\"exercise_region_at_iv\":null,\"time_value\":null") != std::string::npos);
+            CHECK(diag.out.find("\"iv_interval\":null,\"fd_vega_at_iv\":null}}") != std::string::npos);
+        }
+        if (std::string(c.label) == "named K=108") named_diag_single = strip_final_brace_newline(diag.out) + "}";
+    }
+    CHECK(named_diag_single.find("\"flags\":[\"EXERCISE_REGION\",\"MULTIPLE_ROOTS\",\"GRID_UNSTABLE\","
+                                 "\"SIGNAL_BELOW_NOISE\"") != std::string::npos);
+    CHECK(named_diag_single.find("\"exercise_region_at_iv\":true") != std::string::npos);
+    {
+        // European: American-only fields are null, class is decided by the shared (slope / interval) diagnostics.
+        const CliRun eu = run_cli_lf(std::string(kEuIvArgs) + " --iv-diagnostics");
+        CHECK(eu.out.find("\"exercise_region_at_iv\":null") != std::string::npos);
+        CHECK(eu.out.find("\"cv_shift_at_iv\":null,\"iv_refined\":null") != std::string::npos);
+    }
+
+    // --- NDJSON: byte parity with single-shot, legacy line when absent/false ---
+    const std::string named_plain = run_cli_lf(kNamedIvArgs).out;
+    const std::string v1_plain = run_cli_lf(kV1IvArgs).out;
+    {
+        const std::string input = iv_request_line("n0", kNamedIvJson, "") + "\n" +
+                                  iv_request_line("n1", kNamedIvJson, ",\"diagnostics\":false") + "\n" +
+                                  iv_request_line("n2", kNamedIvJson, ",\"diagnostics\":true") + "\n" +
+                                  iv_request_line("v2", kV1IvJson, ",\"diagnostics\":true") + "\n" +
+                                  iv_request_line("v3", kV1IvJson, "") + "\n";
+        const CliRun r = run_batch(input);
+        const std::vector<std::string> out = split_lines(r.out);
+        CHECK(r.exit_code == 0 && out.size() == 5);
+        if (out.size() == 5) {
+            // absent / false => exact legacy IV line (header + single-shot body)
+            CHECK_EQ_STR(out[0] + "\n", "{\"id\":\"n0\",\"line\":1," + named_plain.substr(1));
+            CHECK_EQ_STR(out[1] + "\n", "{\"id\":\"n1\",\"line\":2," + named_plain.substr(1));
+            CHECK_EQ_STR(out[4] + "\n", "{\"id\":\"v3\",\"line\":5," + v1_plain.substr(1));
+            // true => byte-identical to the single-shot --iv-diagnostics output
+            CHECK_EQ_STR(out[2] + "\n", "{\"id\":\"n2\",\"line\":3," + run_cli_lf(std::string(kNamedIvArgs) +
+                                                                          " --iv-diagnostics").out.substr(1));
+            CHECK_EQ_STR(out[3] + "\n", "{\"id\":\"v2\",\"line\":4," + run_cli_lf(std::string(kV1IvArgs) +
+                                                                          " --iv-diagnostics").out.substr(1));
+            CHECK(out[2].find("\"identifiability\":\"unidentified\"") != std::string::npos);
+            CHECK(out[3].find("\"identifiability\":\"reliable\"") != std::string::npos);
+        }
+    }
+
+    // --- NDJSON: wrong type / wrong mode => INVALID_REQUEST, framing intact ---
+    {
+        const std::string eu_price =
+            "\"type\":\"put\",\"spot\":100,\"strike\":100,\"expiry\":1,\"rate\":0.05,\"dividend\":0,\"vol\":0.2";
+        const std::string input =
+            iv_request_line("s", kV1IvJson, ",\"diagnostics\":\"yes\"") + "\n" +
+            iv_request_line("i", kV1IvJson, ",\"diagnostics\":1") + "\n" +
+            iv_request_line("z", kV1IvJson, ",\"diagnostics\":null") + "\n" +
+            iv_request_line("a", kV1IvJson, ",\"diagnostics\":[true]") + "\n" +
+            iv_request_line("p", eu_price, ",\"diagnostics\":true") + "\n" +
+            iv_request_line("q", eu_price, ",\"diagnostics\":false") + "\n" +
+            iv_request_line("ok", eu_price, "") + "\n";
+        const CliRun r = run_batch(input);
+        const std::vector<std::string> out = split_lines(r.out);
+        CHECK(r.exit_code == 0 && out.size() == 7);
+        if (out.size() == 7) {
+            for (int i = 0; i < 6; ++i) {
+                CHECK_MSG(out[static_cast<size_t>(i)].find("\"ok\":false,\"error_code\":\"INVALID_REQUEST\"") !=
+                              std::string::npos,
+                          "line " << i + 1 << ": " << out[static_cast<size_t>(i)]);
+                CHECK(out[static_cast<size_t>(i)].find("\"line\":" + std::to_string(i + 1) + ",") != std::string::npos);
+            }
+            CHECK(out[0].find("diagnostics must be a JSON boolean") != std::string::npos);
+            CHECK(out[4].find("diagnostics is only allowed in iv mode") != std::string::npos);
+            CHECK(out[6].find("\"ok\":true") != std::string::npos && out[6].find("diagnostics") == std::string::npos);
+        }
+    }
+}
+
+}  // namespace
+
 int main() {
     try {
         test_legacy_byte_identity();
@@ -713,6 +875,7 @@ int main() {
         test_american_price_json();
         test_iv_json();
         test_batch_framing();
+        test_iv_diagnostics_wiring();
     } catch (const std::exception& e) {
         std::cerr << "unexpected exception: " << e.what() << std::endl;
         ++g_failures;

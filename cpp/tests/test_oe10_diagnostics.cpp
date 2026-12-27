@@ -342,6 +342,7 @@ struct Summary {
     double b0_max_acc_err = 0.0;
     int b0_atm_false_alarms = 0;
     int rw_accepted = 0, rw_false_accepts = 0, rw_false_alarms = 0;  // post-hoc (reliable|weak) view
+    int reliable_rec = 0, weak_rec = 0, unid_rec = 0;                // recoverable points per class (OE-10-WIRE pins)
     double rw_max_acc_err = 0.0;
     double false_accept_rate = 0.0, false_alarm_rate = 0.0, atm_false_alarm_rate = 0.0, reliable_frac = 0.0;
 };
@@ -367,6 +368,11 @@ Summary summarize(const std::vector<Out>& outs, const std::string& title, bool p
         if (o.recoverable && o.near_atm) ++s.atm_recoverable;
         auto& bc = by_class[o.cls];
         (o.recoverable ? bc.first : bc.second) += 1;
+        if (o.recoverable) {
+            if (o.cls == "reliable") ++s.reliable_rec;
+            else if (o.cls == "weak") ++s.weak_rec;
+            else if (o.cls == "unidentified") ++s.unid_rec;
+        }
         for (const auto& f : o.flags) ++flag_hist[f];
         const bool acc = (o.cls == "reliable");
         if (o.cls == "reliable" || o.cls == "weak") {
@@ -497,6 +503,20 @@ void test_stress_grid() {
             }
             CHECK_MSG(s.atm_false_alarm_rate <= 0.01, "T5 near-ATM false-alarm rate " << s.atm_false_alarm_rate);
             CHECK_MSG(s.reliable_frac >= 0.50, "T6 reliable share of recoverable " << s.reliable_frac);
+            // OE-10-WIRE: pin the exact confirmatory counts of the UNTOUCHED oe10.v1 rule on the frozen American
+            // stress grid (docs/oe10_spec.md section 5.3). Any threshold or rule change shows up here; the
+            // T5-overall miss (545/1961 = 27.79% vs the 10% pre-registered limit) stays a disclosed finding:
+            // 434 of the 545 are `weak` (sub-penny QUOTE_SENSITIVE points that still carry iv_interval) and only
+            // 111 = 5.66% are `unidentified` abstentions.
+            CHECK_MSG(s.recoverable == 1961, "recoverable " << s.recoverable);
+            CHECK_MSG(s.reliable_rec == 1416, "reliable (recoverable) " << s.reliable_rec);
+            CHECK_MSG(s.weak_rec == 434, "weak_recoverable " << s.weak_rec);
+            CHECK_MSG(s.unid_rec == 111, "unidentified_recoverable " << s.unid_rec);
+            CHECK_MSG(s.false_alarms == 545, "false_alarms " << s.false_alarms);
+            CHECK_MSG(s.false_accepts == 0, "false_accepts " << s.false_accepts);
+            CHECK_MSG(s.atm_recoverable == 445, "near-ATM recoverable " << s.atm_recoverable);
+            CHECK_MSG(s.atm_false_alarms == 0, "near_atm_false_alarms " << s.atm_false_alarms);
+            CHECK_MSG(s.b0_false_accepts == 23, "naive-vega B0 false accepts " << s.b0_false_accepts);
             std::cout << "[T4] false_accept_rate " << s.false_accept_rate * 100.0 << "% (<=0.5%) max_acc_err " << s.max_acc_err
                       << " (<=1e-2) -> " << ((s.false_accept_rate <= 0.005 && s.max_acc_err <= 1e-2) ? "PASS" : "FAIL") << "\n";
             std::cout << "[T5] false_alarm " << s.false_alarm_rate * 100.0 << "% (<=10%), near-ATM " << s.atm_false_alarm_rate * 100.0

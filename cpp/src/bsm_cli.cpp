@@ -7,6 +7,9 @@
 //   --mode <price|iv> (default price)   --exercise <european|american> (default european)
 //   --steps <N> (American only)         --market-price <P> (iv mode only)
 //   --batch-stdin                       NDJSON request/response over stdin/stdout
+// OE-10 opt-in (docs/oe10_spec.md section 4.3): --iv-diagnostics (no value, --mode iv only) and the NDJSON
+//   key "diagnostics" (JSON boolean, iv mode only) append the oe10.v1 identifiability object to the IV
+//   response; without them the output is byte-identical to M2A / OE-11.
 // Success: one-line JSON on stdout, exit 0.  Failure: {"ok":false,"error":"..."}, exit 2.
 
 #include <algorithm>
@@ -32,6 +35,7 @@
 #include "qtlab/american.hpp"
 #include "qtlab/bsm.hpp"
 #include "qtlab/implied_vol.hpp"
+#include "qtlab/iv_diagnostics.hpp"
 
 namespace {
 
@@ -149,6 +153,7 @@ struct Request {
     double vol = 0.0;           // price mode
     double market_price = 0.0;  // iv mode
     int steps = qtlab::kDefaultSteps;
+    bool diagnostics = false;   // OE-10: append the oe10.v1 object to an IV response (iv mode only)
 };
 
 std::string json_warnings(const std::vector<std::string>& warnings) {
@@ -228,7 +233,14 @@ std::string iv_json(const Request& q) {
             ",\"upper_bound\":" + json_number(r.upper_bound) + ",\"intrinsic\":" + json_number(r.intrinsic) +
             ",\"steps_effective\":" +
             ((q.american && r.steps_effective > 0) ? json_int(r.steps_effective) : std::string("null")) +
-            ",\"warnings\":" + json_warnings(r.warnings) + "}";
+            ",\"warnings\":" + json_warnings(r.warnings);
+    if (q.diagnostics) {
+        // The legacy object is emitted unchanged through "warnings":[...]; one key is appended.
+        json += ",\"diagnostics\":" +
+                qtlab::iv_diagnostics_json(qtlab::implied_vol_diagnostics(
+                    style, q.type, q.spot, q.strike, q.expiry, q.rate, q.dividend, q.market_price, q.steps, r));
+    }
+    json += "}";
     return json;
 }
 
@@ -268,7 +280,7 @@ public:
 
 struct JsonValue {
     enum Kind { Null, Bool, Number, String, Nested } kind = Null;
-    std::string text;  // raw token for Number; decoded UTF-8 for String
+    std::string text;  // raw token for Number; decoded UTF-8 for String; "true"/"false" for Bool
 };
 
 bool valid_utf8(const std::string& s) {
@@ -501,9 +513,11 @@ private:
         } else if (c == 't') {
             if (!consume_literal("true")) throw RequestError("malformed JSON: invalid literal");
             v.kind = JsonValue::Bool;
+            v.text = "true";
         } else if (c == 'f') {
             if (!consume_literal("false")) throw RequestError("malformed JSON: invalid literal");
             v.kind = JsonValue::Bool;
+            v.text = "false";
         } else if (c == 'n') {
             if (!consume_literal("null")) throw RequestError("malformed JSON: invalid literal");
             v.kind = JsonValue::Null;
@@ -670,7 +684,8 @@ std::string handle_batch_line(std::string line, bool too_long, long long lineno)
 
         static const char* const kKeys[] = {"id",     "mode",     "exercise", "type",
                                             "spot",   "strike",   "expiry",   "rate",
-                                            "dividend", "vol",    "market_price", "steps"};
+                                            "dividend", "vol",    "market_price", "steps",
+                                            "diagnostics"};
         std::map<std::string, JsonValue> kv;
         for (const auto& m : members) {
             bool known = false;
@@ -707,6 +722,11 @@ std::string handle_batch_line(std::string line, bool too_long, long long lineno)
         }
         if (kv.count("steps") != 0 && !q.american) {
             throw RequestError("steps is only allowed with exercise \"american\"");
+        }
+        if (kv.count("diagnostics") != 0) {
+            if (kv["diagnostics"].kind != JsonValue::Bool) throw RequestError("diagnostics must be a JSON boolean");
+            if (!q.iv_mode) throw RequestError("diagnostics is only allowed in iv mode");
+            q.diagnostics = (kv["diagnostics"].text == "true");
         }
         for (const char* k : {"type", "spot", "strike", "expiry", "rate", "dividend"}) {
             if (kv.count(k) == 0) throw RequestError(std::string("missing required key: ") + k);
@@ -786,11 +806,17 @@ int main(int argc, char** argv) {
         static const char* const kNewFlags[] = {"--mode", "--exercise", "--steps", "--market-price"};
         std::map<std::string, std::string> values;
         bool batch = false;
+        bool iv_diagnostics = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--batch-stdin") {
                 if (batch) throw std::invalid_argument("duplicate flag: " + arg);
                 batch = true;
+                continue;
+            }
+            if (arg == "--iv-diagnostics") {   // boolean flag: takes no value
+                if (iv_diagnostics) throw std::invalid_argument("duplicate flag: " + arg);
+                iv_diagnostics = true;
                 continue;
             }
             bool known = false;
@@ -804,7 +830,7 @@ int main(int argc, char** argv) {
             values[arg] = argv[++i];
         }
         if (batch) {
-            if (!values.empty()) {
+            if (!values.empty() || iv_diagnostics) {
                 throw std::invalid_argument("--batch-stdin cannot be combined with any other flag");
             }
             return run_batch();
@@ -830,6 +856,10 @@ int main(int argc, char** argv) {
         q.american = (exercise == "american");
 
         // Mode matrix: forbidden flags first, then required flags.
+        if (iv_diagnostics && !q.iv_mode) {
+            throw std::invalid_argument("--iv-diagnostics is only allowed with --mode iv");
+        }
+        q.diagnostics = iv_diagnostics;
         if (q.iv_mode) {
             if (values.count("--vol") != 0) throw std::invalid_argument("--vol is not allowed with --mode iv");
         } else {

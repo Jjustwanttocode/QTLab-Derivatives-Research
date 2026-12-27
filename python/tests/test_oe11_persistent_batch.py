@@ -538,3 +538,157 @@ def test_persistent_detects_swapped_out_of_order_reply(tmp_path):
 def test_persistent_missing_binary_fails_fast():
     with pytest.raises(pb.PricerError, match="not found"):
         pb.PersistentPricerBridge("Z:/definitely/not/here/bsm_pricer_cli.exe")
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# 6. OE-10-WIRE: opt-in ``oe10.v1`` diagnostics through the bridges (real binary)
+# ----------------------------------------------------------------------------------------------------------------
+NAMED_PRICE = 8.000676238435329            # S=100, K=108, T=1, r=5%, q=0, sigma=10%, N=500 (OE-10 named case)
+
+
+def _named_iv(diagnostics: bool = False) -> Dict[str, Any]:
+    return pb.iv_request("american", "put", 100, 108, 1, 0.05, 0, NAMED_PRICE, steps=500, diagnostics=diagnostics)
+
+
+def _v1_iv(diagnostics: bool = False) -> Dict[str, Any]:
+    return pb.iv_request("american", "put", 100, 100, 1, 0.05, 0, AMER_PRICE_500, steps=500, diagnostics=diagnostics)
+
+
+def test_iv_request_diagnostics_flag_and_default_payload_unchanged():
+    base = pb.iv_request("american", "put", 100, 108, 1, 0.05, 0, NAMED_PRICE, steps=500)
+    assert "diagnostics" not in base and pb.iv_request(
+        "american", "put", 100, 108, 1, 0.05, 0, NAMED_PRICE, steps=500, diagnostics=False) == base
+    on = _named_iv(True)
+    assert on == dict(base, diagnostics=True) and pb.request_kind(on) == "iv"
+    for bad in ("yes", 1, 0, None, [True]):
+        with pytest.raises(ValueError, match="diagnostics must be a bool"):
+            pb.iv_request("american", "put", 100, 108, 1, 0.05, 0, NAMED_PRICE, steps=500, diagnostics=bad)
+        with pytest.raises(ValueError, match="diagnostics must be a bool"):
+            pb.request_kind(dict(base, diagnostics=bad))
+    with pytest.raises(ValueError, match="only allowed for IV"):
+        pb.request_kind(dict(pb.european_price_request("put", 100, 100, 1, 0.05, 0, 0.2), diagnostics=True))
+    with pytest.raises(ValueError, match="only allowed for IV"):
+        pb.request_kind(dict(pb.american_price_request("put", 100, 100, 1, 0.05, 0, 0.2), diagnostics=False))
+    # the batch encoder sends the key only when it was asked for
+    assert '"diagnostics"' not in pb.BatchPricerBridge.encode([base]) and '"diagnostics":true' in pb.BatchPricerBridge.encode([on])
+
+
+@pytest.fixture(scope="module")
+def diag_replies(real_pricer):
+    """Real-binary replies: (named, v1, european, sub_intrinsic) each as (legacy reply, diagnostics reply)."""
+    eu = pb.iv_request("european", "put", 100, 100, 1, 0.05, 0, EURO_PRICE)
+    eu_d = dict(eu, diagnostics=True)
+    sub = pb.iv_request("american", "put", 80, 100, 1, 0.05, 0, 1.0, steps=500)
+    sub_d = dict(sub, diagnostics=True)
+    reqs = [_named_iv(False), _named_iv(True), _v1_iv(False), _v1_iv(True), eu, eu_d, sub, sub_d]
+    got = pb.BatchPricerBridge(real_pricer).run(reqs)
+    return {"named": (got[0], got[1]), "v1": (got[2], got[3]), "euro": (got[4], got[5]), "sub": (got[6], got[7]),
+            "reqs": reqs}
+
+
+def test_real_binary_diagnostics_named_case_and_controls_via_batch_bridge(diag_replies):
+    legacy, diag = diag_replies["named"]
+    d = diag["diagnostics"]
+    assert d["version"] == "oe10.v1" and d["identifiability"] == "unidentified"
+    assert "EXERCISE_REGION" in d["flags"] and "GRID_UNSTABLE" in d["flags"] and d["exercise_region_at_iv"] is True
+    assert "diagnostics" not in legacy
+    # the legacy reply is reproduced byte-for-byte (same dict) with exactly one appended key
+    assert {k: v for k, v in diag.items() if k not in ("diagnostics", "id", "line")} == \
+           {k: v for k, v in legacy.items() if k not in ("id", "line")}
+    assert list(diag)[-1] == "diagnostics"
+    assert diag_replies["v1"][1]["diagnostics"]["identifiability"] == "reliable" and \
+           diag_replies["v1"][1]["diagnostics"]["flags"] == []
+    out = pb.iv_outcome(diag)
+    assert out["diagnostics"] is d and out["iv"] == legacy["iv"]
+    assert "diagnostics" not in pb.iv_outcome(legacy)
+
+
+def test_real_binary_diagnostics_european_and_not_applicable(diag_replies):
+    eu = diag_replies["euro"][1]["diagnostics"]
+    assert eu["identifiability"] in ("reliable", "weak") and eu["exercise_region_at_iv"] is None
+    assert eu["cv_shift_at_iv"] is None and eu["iv_refined"] is None and eu["iv_refined_steps"] is None
+    sub_legacy, sub = diag_replies["sub"]
+    assert sub_legacy["reason_code"] == "SUB_INTRINSIC" and sub["reason_code"] == "SUB_INTRINSIC"
+    na = sub["diagnostics"]
+    assert na["identifiability"] == "not_applicable" and na["flags"] == []
+    assert all(na[k] is None for k in pb._DIAG_KEYS[3:])
+
+
+def test_persistent_and_batch_bridges_return_identical_diagnostics(real_pricer, diag_replies):
+    with pb.PersistentPricerBridge(real_pricer) as persistent:
+        got = persistent.run(diag_replies["reqs"])
+    batch = pb.BatchPricerBridge(real_pricer).run(diag_replies["reqs"])
+    assert got == batch
+    assert got[1]["diagnostics"]["identifiability"] == "unidentified"
+    assert got[3]["diagnostics"]["identifiability"] == "reliable"
+
+
+@pytest.mark.parametrize("mutate,match", [
+    (lambda d: d.pop("fd_vega_at_iv"), "keys differ"),
+    (lambda d: d.update(extra=1), "keys differ"),
+    (lambda d: d.update(version="oe10.v2"), "version"),
+    (lambda d: d.update(identifiability="maybe"), "unknown identifiability"),
+    (lambda d: d.update(identifiability="reliable"), "inconsistent with flags"),
+    (lambda d: d.update(identifiability="not_applicable"), "inconsistent with the legacy reason_code"),
+    (lambda d: d.update(flags="EXERCISE_REGION"), "flags must be a list"),
+    (lambda d: d.update(flags=["EXERCISE_REGION", "EXERCISE_REGION"]), "unique known"),
+    (lambda d: d.update(flags=["NOT_A_FLAG"]), "unique known"),
+    (lambda d: d.update(flags=[1]), "list of strings"),
+    (lambda d: d.update(time_value=float("inf")), None),
+    (lambda d: d.update(time_value="0.1"), "finite number"),
+    (lambda d: d.update(scan_roots_spread=-1.0), "finite number >= 0.0"),
+    (lambda d: d.update(iv_refined_steps=1000.0), "positive integer"),
+    (lambda d: d.update(iv_refined_reason="BOGUS"), "iv_refined_reason"),
+    (lambda d: d.update(scan_sign_changes=-1), "scan_sign_changes"),
+    (lambda d: d.update(scan_root_brackets=[[0.2, 0.1]]), "malformed scan root bracket"),
+    (lambda d: d.update(scan_root_brackets=[[0.1, 0.2]] * 9), "at most 8"),
+    (lambda d: d.update(slope_min=1.0, slope_max=0.5), "slope_min"),
+    (lambda d: d.update(slopes_per_volpt={"h_1e-4": 1.0}), "slopes_per_volpt"),
+    (lambda d: d["iv_interval"].update(iv_minus=0.1), "inconsistent with reason"),
+    (lambda d: d["iv_interval"].update(reason_plus="BOGUS"), "unknown iv_interval"),
+    (lambda d: d["iv_interval"].pop("delta"), "malformed 'iv_interval'"),
+    (lambda d: d.update(exercise_region_at_iv="yes"), "exercise_region_at_iv"),
+])
+def test_malformed_diagnostics_responses_rejected(diag_replies, mutate, match):
+    req = diag_replies["reqs"][1]
+    good = json.loads(json.dumps(diag_replies["named"][1]))
+    assert pb.parse_batch_line(1, req, json.dumps(good))["diagnostics"]["identifiability"] == "unidentified"  # control
+    bad = json.loads(json.dumps(good))
+    mutate(bad["diagnostics"])
+    text = json.dumps(bad, allow_nan=True)
+    with pytest.raises(pb.PricerError, match=match) if match else pytest.raises(pb.PricerError):
+        pb.parse_batch_line(1, req, text)
+
+
+def test_diagnostics_presence_must_match_the_request(diag_replies):
+    req_plain, req_diag = diag_replies["reqs"][0], diag_replies["reqs"][1]
+    legacy, diag = diag_replies["named"]
+    assert pb.parse_batch_line(0, req_plain, json.dumps(legacy))["ok"] is True
+    with pytest.raises(pb.PricerError, match="unexpected 'diagnostics'"):
+        pb.parse_batch_line(1, req_plain, json.dumps(diag))          # legacy strictness: key not asked for
+    with pytest.raises(pb.PricerError, match="no 'diagnostics'"):
+        pb.parse_batch_line(0, req_diag, json.dumps(legacy))         # asked for but missing
+    # diagnostics on non-IV replies are rejected wherever they appear
+    euro = pb.european_price_request("put", 100, 100, 1, 0.05, 0, 0.2)
+    amer = pb.american_price_request("put", 100, 100, 1, 0.05, 0, 0.2, steps=500)
+    for req in (euro, amer):
+        with pytest.raises(pb.PricerError, match="diagnostics"):
+            pb.parse_batch_line(0, req, json.dumps(dict(_resp(req), diagnostics=diag["diagnostics"])))
+
+
+def test_not_applicable_requires_a_non_ok_legacy_reason_and_vice_versa(diag_replies):
+    req = diag_replies["reqs"][7]
+    sub = json.loads(json.dumps(diag_replies["sub"][1]))
+    assert pb.parse_batch_line(7, req, json.dumps(sub))["diagnostics"]["identifiability"] == "not_applicable"
+    leaked = json.loads(json.dumps(sub))
+    leaked["diagnostics"]["time_value"] = 0.1
+    with pytest.raises(pb.PricerError, match="null D-fields"):
+        pb.parse_batch_line(7, req, json.dumps(leaked))
+    flagged = json.loads(json.dumps(sub))
+    flagged["diagnostics"]["flags"] = ["LOW_VEGA"]
+    with pytest.raises(pb.PricerError, match="inconsistent with flags"):
+        pb.parse_batch_line(7, req, json.dumps(flagged))
+    ok_req, ok_reply = diag_replies["reqs"][3], json.loads(json.dumps(diag_replies["v1"][1]))
+    ok_reply["diagnostics"] = sub["diagnostics"]                      # not_applicable on an OK legacy reply
+    with pytest.raises(pb.PricerError, match="inconsistent with the legacy reason_code"):
+        pb.parse_batch_line(3, ok_req, json.dumps(ok_reply))
