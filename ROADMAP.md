@@ -2,35 +2,37 @@
 
 This roadmap organizes the repository's two connected workstreams — `options-pricing` (C++17 numerical & analytical engines) and `trading-research` (Python empirical market-data research) — across four core quantitative capability pillars.
 
-**Active Milestone:** **Milestone 2A (M2A)** extends the validated M1/M1B–M1D baseline with a C++17 American CRR binomial pricer, a bracketed Brent implied-volatility solver (European & American) with `--batch-stdin` NDJSON support, and a `$0`-budget empirical pricing-gap decomposition (early-exercise premium + IV − RV60 spread) on the cached M1B–M1D option legs. Detailed interfaces, invariants, and pre-registered hypotheses live in [docs/m2a_spec.md](docs/m2a_spec.md) (M1 baseline spec in [docs/m1_spec.md](docs/m1_spec.md)).
+**Active Release Candidate (`RC1`):** **`M1/M1B–M1D + M2A + OE-11 + OE-10`** extends the merged `main` (`7c39619`) baseline with the completed M2A C++17 American CRR binomial pricer, European & American bracketed Brent implied-volatility solver, `$0`-budget M1B–M1D empirical pricing-gap decomposition ([docs/m2a_spec.md](docs/m2a_spec.md), [docs/m2a_study_report.md](docs/m2a_study_report.md), [PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)), `OE-11` non-blocking open-pipe `--batch-stdin` / `PersistentPricerBridge` / strict zero-tolerance bridge validation ([docs/oe11_batch_benchmark.md](docs/oe11_batch_benchmark.md)), and `OE-10` opt-in `oe10.v1` IV identifiability diagnostics ([docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md)). **`M2B` and `OE-20..OE-60` are NOT included in RC1** and are sequenced as subsequent releases in [docs/release_replay_plan.md](docs/release_replay_plan.md).
 
 ---
 
 ## Capability Pillars
 
 ### 1. Pricing Models (`options-pricing`)
-- **[M1 — ACTIVE / CURRENT] European Analytical Pricing**
+- **[M1 — MERGED ON `main`] European Analytical Pricing**
   - C++17 Black-Scholes-Merton (BSM) library and `bsm_pricer_cli` supporting European calls and puts with continuous dividend yield $q$, strict domain validation, exact boundary handling ($T = 0$, $\sigma = 0$), and JSON stdout interface.
-- **[M2A — ACTIVE / IN PROGRESS] American Binomial Trees**
-  - Cox-Ross-Rubinstein (CRR) lattice with odd/even `(N, N+1)` smoothing, BSM control variate, ultra-low-vol stability guard, exact `T = 0` / `sigma = 0` boundaries, convergence analysis (`N in {100, 200, 500, 1000}`), and American vs. European boundary checks ([docs/m2a_spec.md](docs/m2a_spec.md) §1).
-- **[Backlog] Monte Carlo Pricing**
-  - Path simulation, variance reduction (antithetic variates, control variates), path-dependent payoffs, and standard-error reporting.
+- **[M2A + OE-11 — INCLUDED IN RC1] American Binomial Trees & Persistent Batch Engine**
+  - Cox-Ross-Rubinstein (CRR) lattice with odd/even `(N, N+1)` smoothing, BSM control variate, ultra-low-vol stability guard, exact `T = 0` / `sigma = 0` boundaries, convergence analysis (`N in {100, 200, 500, 1000}`), and American vs. European boundary checks ([docs/m2a_spec.md](docs/m2a_spec.md) §1), plus `OE-11` non-blocking open-pipe `--batch-stdin`, `PersistentPricerBridge`, style-mismatch rejection, and zero-tolerance lower-bound validation ([docs/oe11_batch_benchmark.md](docs/oe11_batch_benchmark.md)).
+- **[Subsequent Release — Not in RC1] Independent FD Reference (`OE-20`), Discrete Dividends (`OE-50`), & Monte Carlo Pricing (`OE-51`)**
+  - Independent finite-difference reference solver, event-aligned discrete cash-dividend FD solver, and deterministic European/Asian Monte Carlo engine are excluded from RC1 and tracked in [docs/release_replay_plan.md](docs/release_replay_plan.md).
 
 ### 2. Risk (`options-pricing` & `shared`)
-- **[M1 — ACTIVE / CURRENT] Single-Option Greeks & Volatility Scenarios**
+- **[M1 — MERGED ON `main`] Single-Option Greeks & Volatility Scenarios**
   - Analytical Delta, Gamma, and Vega (scaled per $+0.01$ volatility point) for single European options, plus integrated volatility-scenario repricing comparing exact $\Delta C$ against first-order Vega approximation and second-order Vomma convexity.
-- **[Backlog] Portfolio Exposure**
-  - Multi-position aggregation across strikes, expiries, and underlyings; net Greek profiles and stress-grid scenario tables.
-- **[Backlog] Hedging & P&L Attribution**
-  - Discrete delta/gamma hedging simulations, transaction-cost impact, and Taylor-expansion P&L attribution (delta, gamma, vega, theta, residual).
+- **[Subsequent Release — Not in RC1] Portfolio Exposure (`OE-40`) & Smile-Mark Hook (`OE-31`/`OE-40`)**
+  - Multi-position aggregation across strikes, expiries, and underlyings, 35-scenario spot×vol stress grid, and Taylor P&L attribution are excluded from RC1 (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+- **[Backlog] Dynamic Hedging & Transaction-Cost Attribution**
+  - Discrete delta/gamma hedging simulations and transaction-cost impact remain backlog.
 
 ### 3. Volatility (`trading-research` & `options-pricing`)
-- **[M1 — ACTIVE / CURRENT] Historical Volatility Estimates**
+- **[M1 — MERGED ON `main`] Historical Volatility Estimates**
   - Chronological evaluation of 20-day vs. 60-day trailing close-to-close log-return volatility (`ddof=1`, annualised by $\sqrt{252}$) against subsequent 20-day realised volatility on `SPY` (monthly forecast dates Jan 2022 – Dec 2025, scored by MAE in annualised volatility percentage points).
-- **[Queued / Backlog — M2B] EWMA Volatility**
-  - Exponentially weighted moving average (RiskMetrics / decay-factor sensitivity) forecasts benchmarked against rolling-window baselines.
-- **[M2A — ACTIVE / IN PROGRESS] Single-Strike Implied Volatility (Smiles/Surfaces Remain Backlog)**
-  - Bracketed Brent root-finding inversion from European BSM and American CRR option prices with exact no-arbitrage bounds and deterministic 12-code rejection semantics ([docs/m2a_spec.md](docs/m2a_spec.md) §2); smile/skew parameterization and term-structure surfaces remain backlog.
+- **[Subsequent Release — Not in RC1] EWMA Volatility (`M2B`) & Exercise/Vol 2×2 (`OE-21`)**
+  - Causal EWMA volatility forecasting benchmark (`M2B`) and matched 2×2 exploratory reanalysis (`OE-21`) are excluded from RC1 (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+- **[M2A + OE-10 — INCLUDED IN RC1] Single-Strike Implied Volatility & Identifiability Diagnostics**
+  - Bracketed Brent root-finding inversion from European BSM and American CRR option prices with exact no-arbitrage bounds and deterministic 12-code rejection semantics ([docs/m2a_spec.md](docs/m2a_spec.md) §2), plus opt-in `oe10.v1` IV identifiability diagnostics (`implied_vol_diagnostics`, `--iv-diagnostics`, `"diagnostics": true`, [docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md)).
+- **[Subsequent Release — Not in RC1] Chain Eligibility (`OE-30`) & Single-Expiry Smiles (`OE-31`)**
+  - Option-chain eligibility census and single-expiry smile fitting (`FLAT`, `QTV`, `SVI`) are excluded from RC1 (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
 
 ### 4. Trading Research (`trading-research`)
 - **[M1 — ACTIVE / CURRENT] Dated Market-Data Pipeline & Chronological Evaluation Conventions**
@@ -44,22 +46,25 @@ This roadmap organizes the repository's two connected workstreams — `options-p
 
 ---
 
-## Milestone 1 (M1) Summary
+## Milestone & Release Candidate Summary
 
-| Deliverable | Owner Workstream | Status | Specification |
+| Deliverable | Owner Workstream | Status | Specification / Docs |
 | :--- | :--- | :--- | :--- |
-| Roadmap & M1 Shared Interface Spec | `shared` | Active (M1-SPEC) | `ROADMAP.md`, `docs/m1_spec.md` |
-| C++17 BSM Library & `bsm_pricer_cli` | `options-pricing` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §2 |
-| SPY 20d vs. 60d Historical Vol Study | `trading-research` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §3 |
-| Integrated Volatility Scenario Demo | `shared` | Planned in M1 | [docs/m1_spec.md](docs/m1_spec.md) §4 |
-| **M1B** EOD SPY option quotes vs 20d/60d-vol European BSM benchmark (96 weekly dates, block-bootstrap inference; NYSE missing-session fix) | `shared` | Implemented (`qtlab_research.m1b_quotes_study`) | `docs/m1b_study_report.md`; reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1b_quotes_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1b` |
-| **M1C** Nine stocks (Technology NVDA/MSFT/AAPL, Consumer Staples PG/KO/PEP, Healthcare JNJ/MRK/ABBV) + SPY M1B-regression reference: EOD option quotes vs 20d/60d-vol European BSM benchmark; does the 20d-vs-60d ranking depend on each stock's own 120d-vol regime vs its frozen 2022-03..2024-02 median? (split-safe inputs, joint calendar-week block bootstrap, equal-ticker weights) | `shared` | Implemented (`qtlab_research.m1c_stocks_study`); real-data run and `docs/m1c_study_report.md` owned by the research workstream | reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1c_stocks_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1c`; see README §5 |
-| **M1D** Extreme-volatility extension: M1C's 9 stocks + 6 `Extension` equities (AMD, TSLA, COIN, PLTR, MSTR, MARA; `combined_15`) + SPY reference. Does the 20d-vs-60d ranking change when a stock's causal trailing 120d volatility is `>= 60%`? Fixed buckets `<20%`/`20-40%`/`40-60%`/`>=60%`, equal-stock weights, joint calendar-week block bootstrap, within-stock `40-60%` to `>=60%` step contrast, leave-one-stock-out influence, split + stock-dividend safe inputs, M1B (SPY) and M1C (`original_9`) regressions | `shared` | Completed (`qtlab_research.m1d_extreme_vol_study`, `docs/m1d_study_report.md`) | reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m1d_extreme_vol_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m1d`; see README section 6 |
-| **M2A** American CRR binomial tree (`N = 500`, `(N, N+1)` smoothing + BSM control variate), European & American Brent IV solver (`--batch-stdin` NDJSON, legacy M1 CLI preserved byte-for-byte), and `$0`-budget cached M1B–M1D pricing-gap decomposition (EEP + IV − RV60 spread proxy, H1–H3 Holm-Bonferroni `m = 3`, mandatory M1A–M1D regressions) | `shared` | In progress (`M2A-CPP` C++ engine + `M2A-PY` `BatchPricerBridge` & `qtlab_research.m2a_vrp_study`; empirical cached run & `docs/m2a_study_report.md` next) | [docs/m2a_spec.md](docs/m2a_spec.md); reproduce from cache (Windows): `$env:PYTHONPATH="$PWD\python"; .\.venv\Scripts\python.exe -m qtlab_research.m2a_vrp_study --use-cache --data-dir .\data\raw --output-dir .\outputs\m2a`; see README §7 |
-| **M2B** EWMA volatility forecasting benchmark (RiskMetrics / decay-factor sensitivity vs rolling 20d/60d) | `trading-research` | Queued / Backlog (not started) | TBD after M2A |
-| **M2C** SPY post-shock short-horizon reversal after trading costs (backlog candidate below) | `trading-research` | Queued / Backlog (not started) | TBD after M2A/M2B |
+| Roadmap & M1 Shared Interface Spec | `shared` | Completed on `main` (`7c39619`) | `ROADMAP.md`, [docs/m1_spec.md](docs/m1_spec.md) |
+| C++17 BSM Library & `bsm_pricer_cli` | `options-pricing` | Completed on `main` (`7c39619`) | [docs/m1_spec.md](docs/m1_spec.md) §2 |
+| SPY 20d vs. 60d Historical Vol Study | `trading-research` | Completed on `main` (`7c39619`) | [docs/m1_spec.md](docs/m1_spec.md) §3, [docs/m1_study_report.md](docs/m1_study_report.md) |
+| Integrated Volatility Scenario Demo | `shared` | Completed on `main` (`7c39619`) | [docs/m1_spec.md](docs/m1_spec.md) §4 |
+| **M1B** EOD SPY option quotes vs 20d/60d-vol European BSM benchmark (96 weekly dates, block-bootstrap inference; NYSE missing-session fix) | `shared` | Completed on `main` (`7c39619`) | [docs/m1b_study_report.md](docs/m1b_study_report.md); see README §4 |
+| **M1C** Nine stocks + SPY M1B-regression reference: EOD option quotes vs 20d/60d-vol European BSM benchmark (split-safe inputs, joint calendar-week block bootstrap, equal-ticker weights) | `shared` | Completed on `main` (`7c39619`, PR #6) | [docs/m1c_study_report.md](docs/m1c_study_report.md); see README §5 |
+| **M1D** Extreme-volatility extension (`combined_15` + SPY reference, fixed trailing-120d vol buckets, step contrast, leave-one-stock-out) | `shared` | Completed on `main` (`7c39619`, PR #7) | [docs/m1d_spec.md](docs/m1d_spec.md), [docs/m1d_study_report.md](docs/m1d_study_report.md); see README §6 |
+| **M2A** American CRR binomial tree (`N = 500`, `(N, N+1)` smoothing + BSM control variate), European & American Brent IV solver (`--batch-stdin` NDJSON, legacy M1 CLI preserved byte-for-byte), and `$0`-budget cached M1B–M1D pricing-gap decomposition (EEP + IV − RV60 spread proxy, H1–H3 Holm-Bonferroni `m = 3`, mandatory M1A–M1D regressions) | `shared` | **Included in RC1** (base `c08d53c`; `docs/m2a_study_report.md` + PDF; local release candidate pending exact-head `REV-RC1-*` review) | [docs/m2a_spec.md](docs/m2a_spec.md), [docs/m2a_study_report.md](docs/m2a_study_report.md), [PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf); see README §7 |
+| **OE-11** Non-blocking open-pipe `--batch-stdin`, strict bridge validation (style mismatch, true-integer `steps`, zero-tolerance American lower bounds) & `PersistentPricerBridge` | `options-pricing` | **Included in RC1** (replayed `e70e68f` + `ea65f1e` on `c08d53c`; pending exact-head `REV-RC1-*` review) | [docs/oe11_batch_benchmark.md](docs/oe11_batch_benchmark.md); see README §8 |
+| **OE-10** Opt-in `oe10.v1` IV identifiability diagnostics (`implied_vol_diagnostics`, `--iv-diagnostics`, `"diagnostics": true`), M2A audit & §2.6 erratum pins | `options-pricing` | **Included in RC1** (replayed `3f8b467` + `cbea38a` on `c08d53c`; pending exact-head `REV-RC1-*` review) | [docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md); see README §8 |
+| **M2B** Causal EWMA historical volatility forecasting benchmark vs rolling 20d/60d | `trading-research` | **Subsequent release / not included in RC1** | [docs/release_replay_plan.md](docs/release_replay_plan.md) |
+| **OE-20..OE-60** Independent FD benchmark, exercise/vol 2×2, chain eligibility, single-expiry smiles, portfolio risk, discrete cash-dividend FD solver, European/Asian Monte Carlo, offline demo | `shared` / `options-pricing` / `trading-research` | **Subsequent releases / not included in RC1** | [docs/release_replay_plan.md](docs/release_replay_plan.md) |
+| **M2C** SPY post-shock short-horizon reversal after trading costs (backlog candidate below) | `trading-research` | Queued / Backlog (not started) | TBD; not authorized |
 
-> **M2B (EWMA) and M2C (SPY post-shock reversal) remain queued/backlog** while M2A is completed and reviewed; neither is started.
+> **`RC1` packages `M1/M1B–M1D + M2A + OE-11 + OE-10` only.** `M2B` and `OE-20..OE-60` are **not** included in RC1 and follow the dependency-checked replay sequence in [docs/release_replay_plan.md](docs/release_replay_plan.md). **M2C (SPY post-shock reversal) remains queued/backlog and is not started.**
 
 ---
 

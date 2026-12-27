@@ -1,11 +1,18 @@
 # QTLab-Derivatives-Research
 
-Derivatives pricing & trading research: a C++17 Black-Scholes-Merton pricer (`options-pricing`) and a Python SPY
-volatility study (`trading-research`), joined by a subprocess/JSON demo. See [ROADMAP.md](ROADMAP.md) and the
-[M1 spec](docs/m1_spec.md) / [math reference](docs/m1_math_reference.md); empirical results are in the
-[M1 study report](docs/m1_study_report.md).
+Derivatives pricing & trading research: a C++17 Black-Scholes-Merton / American CRR pricer with implied-volatility
+identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatility & pricing-gap study suite
+(`trading-research`), joined by subprocess/NDJSON bridges. See [ROADMAP.md](ROADMAP.md), the
+[M1 spec](docs/m1_spec.md) / [math reference](docs/m1_math_reference.md), the [M2A study report](docs/m2a_study_report.md)
+([PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)), and the
+[release replay plan](docs/release_replay_plan.md).
 
-## Milestone 1 features
+> **Release Candidate 1 (`RC1`) scope:** This branch packages **`M1/M1B–M1D + M2A + OE-11 + OE-10`** cleanly on top of
+> `main` (`7c39619`). **`M2B` (EWMA volatility) and `OE-20..OE-60` (FD benchmark, exercise 2×2, chain eligibility, smile
+> fitting, portfolio risk, discrete dividends, Monte Carlo, offline demo) are NOT included in RC1** and remain subsequent
+> releases (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+
+## Milestone 1 & RC1 (`M2A + OE-11 + OE-10`) features
 
 | Area | What it does |
 | :-- | :-- |
@@ -15,21 +22,22 @@ volatility study (`trading-research`), joined by a subprocess/JSON demo. See [RO
 | `qtlab_research.nyse_calendar` | NYSE full-day closures, scheduled **13:00 ET early closes** (July 3, day after Thanksgiving, Dec 24; `2026-07-03` is a full closure), `last_expected_session_of_month`, preceding-full-session helpers. `volatility_study.compute_study(enforce_calendar=True)` now marks a forecast date ineligible when the archive misses the true month-end session or any expected session inside the 60-return trailing / 20-return forward window (`missing_month_end_session`, `missing_expected_trailing_session`, `missing_expected_forward_session`). |
 | `qtlab_research.m1b_quotes_study` (M1B) | **European BSM benchmark for American-style SPY options**: 96 weekly dates (2024-03-01..2025-12-31, Wednesdays, holiday/early-close moved to the preceding full session), deterministic 21-45 DTE contract selection nearest 30 DTE and strike nearest the unadjusted close, bid/ask quality filters, causal inputs (lagged 1M Treasury rate, TTM dividend yield, 20d/60d adjusted-close vol through the previous session), pricing by the C++ CLI with *only* `--vol` varied, spread-aware scoring, date-level paired comparison with circular block bootstrap + Newey-West. A separate Cboe 2023-08-25 15:45 ET example is never pooled. |
 | `qtlab_research.m1c_stocks_study` (M1C) | **European BSM benchmark for American-style equity/ETF options** on nine stocks (Technology NVDA/MSFT/AAPL, Consumer Staples PG/KO/PEP, Healthcare JNJ/MRK/ABBV) with SPY as an M1B-regression reference (excluded from pooled metrics): same 96 weekly dates, contract selection and quote filters as M1B (standard-root contracts only), split-safe inputs (raw spot, `adjustment=all` vols, split-normalised TTM dividends, ATM/put-call-parity basis check), a causal 120d-vol yardstick vs each stock's frozen 2022-03..2024-02 median, per-contract `D = 1e4(\|e20\|-\|e60\|)/S` bps, equal-ticker-weight high-vs-low-vol contrast with a joint calendar-week block bootstrap. |
-| `qtlab_research.pricer_bridge` | Subprocess wrapper for `bsm_pricer_cli` (`PricerBridge` single-call legacy mode + `BatchPricerBridge` NDJSON `--batch-stdin` mode for European/American pricing and IV) with binary discovery, strict JSON parsing, 1:1 `line`/`id` validation, and descriptive errors. |
-| `qtlab_research.m2a_vrp_study` (M2A) | **American CRR early-exercise premium, implied volatility, and IV - RV60 spread (VRP proxy)** on the cached M1B–M1D legs (15 equities + SPY reference, zero network calls): mandatory M1A/M1B/M1C/M1D/legacy-CLI regression guards (`max_abs_diff = 0.0`), CRR odd/even smoothed control-variate American pricing (`N = 500`, convergence `N in {100,200,500,1000}`), European & American Brent IV with full 12-code exclusion audit, fixed dividend-class & ex-dividend splits, joint calendar-week moving-block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), and Holm-Bonferroni (`m = 3`) H1–H3 tests. |
+| `qtlab_research.pricer_bridge` | Subprocess wrappers for `bsm_pricer_cli`: `PricerBridge` (legacy single-call), `BatchPricerBridge` (whole-batch NDJSON `--batch-stdin`), and opt-in `PersistentPricerBridge` (`OE-11`: long-lived open-pipe `--batch-stdin`, ~63× faster than process-per-call). Enforces strict JSON parsing, 1:1 `line`/`id` ordering, true-integer `steps`, style-mismatch rejection, zero-tolerance American lower bounds (`price >= bsm`, `price >= intrinsic`), and opt-in `oe10.v1` `diagnostics` passthrough ([docs/oe11_batch_benchmark.md](docs/oe11_batch_benchmark.md)). |
+| `implied_vol_diagnostics` (`OE-10`) | Opt-in `oe10.v1` IV identifiability diagnostics in C++ (`cpp/src/iv_diagnostics.cpp`), CLI (`--iv-diagnostics` with `--mode iv`), NDJSON (`"diagnostics": true`), and Python bridges. Flags flat exercise-region / multi-root American IV artifacts (e.g., named `K=108` put) as `unidentified` (`0 / 1,416` stress false accepts vs `23` for naive vega gate B0) while keeping legacy M1/M2A default output byte-identical ([docs/oe10_spec.md](docs/oe10_spec.md), [docs/oe10_iv_quality_note.md](docs/oe10_iv_quality_note.md)). |
+| `qtlab_research.m2a_vrp_study` (M2A) | **American CRR early-exercise premium, implied volatility, and IV - RV60 spread (VRP proxy)** on the cached M1B–M1D legs (15 equities + SPY reference, zero network calls): mandatory M1A/M1B/M1C/M1D/legacy-CLI regression guards (`max_abs_diff = 0.0`), CRR odd/even smoothed control-variate American pricing (`N = 500`, convergence `N in {100,200,500,1000}`), European & American Brent IV with full 12-code exclusion audit, fixed dividend-class & ex-dividend splits, joint calendar-week moving-block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), and Holm-Bonferroni (`m = 3`) H1–H3 tests ([docs/m2a_study_report.md](docs/m2a_study_report.md), [PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
 
 ```
-CMakeLists.txt            C++17 build (library, bsm_pricer_cli, test_bsm)
-cpp/                      include/qtlab/bsm.hpp, src/{bsm.cpp,bsm_cli.cpp}, tests/test_bsm.cpp
+CMakeLists.txt            C++17 build (library, bsm_pricer_cli, 5 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics)
+cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
 python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_quotes_study, m1b_data, m1b_fetch, m1b_fixture, m1c_stocks_study, m1c_data, m1c_fixture, m1d_extreme_vol_study, m1d_data, m1d_fixture, m2a_vrp_study, m2a_fixture, fixtures/
-python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, real-binary integration)
+python/tests/             pytest suite (unit, no-lookahead, stub-CLI demo, M1B–M1D, M2A batch/study, OE-11 persistent open-pipe & OE-10 diagnostics, real-binary integration)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
-docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md
-data/raw/                 cached Alpaca bars (git-ignored)
+docs/                     m1_spec.md, m1_math_reference.md, m1_study_report.md, m1b/m1c/m1d specs & reports, m2a_spec.md, m2a_study_report.md, oe11_batch_benchmark.md, oe10_spec.md, oe10_iv_quality_note.md, release_replay_plan.md, reports/*.pdf
+data/raw/                 cached Alpaca bars & option archives (git-ignored)
 outputs/                  generated tables/charts (never commit)
 .workflow/, .agents/      multi-agent workflow state and rules (see AGENTS.md)
 ```
@@ -220,12 +228,43 @@ volatility buckets, option types, fixed dividend classes, and ex-dividend call s
 Important disclosures: the spread is an **"IV - RV60 spread (VRP proxy)"** (backward-looking, not the forward variance risk
 premium); dividends use continuous TTM yield `q` (so call EEP is under-stated when a discrete ex-date falls inside the
 option's life and over-stated otherwise — see the ex-dividend split); and quotes are EOD mids of unknown freshness.
+Empirical findings are documented in [docs/m2a_study_report.md](docs/m2a_study_report.md)
+([PDF](docs/reports/2026-12-22_m2a_american_tree_iv_vrp_report.pdf)).
+
+### 8. OE-11 persistent open-pipe batch bridge & OE-10 opt-in IV diagnostics (`RC1`)
+
+`RC1` adds two hardened `options-pricing` capabilities on top of M2A while preserving legacy M1/M2A default output
+byte-for-byte:
+
+- **`OE-11` (`docs/oe11_batch_benchmark.md`):** Non-blocking open-pipe `--batch-stdin` reader (`_read`/`read`), strict
+  response validation (style-mismatch rejection, true-integer `steps`, zero-tolerance American bounds `price >= bsm` and
+  `price >= intrinsic`), and opt-in `PersistentPricerBridge` (~63× faster than process-per-call for serial callers).
+- **`OE-10` (`docs/oe10_spec.md`, `docs/oe10_iv_quality_note.md`):** Opt-in `oe10.v1` IV identifiability diagnostics
+  (`implied_vol_diagnostics`) exposed via `--iv-diagnostics` (only with `--mode iv`) and NDJSON `"diagnostics": true`
+  (only when `mode == "iv"`), plus `docs/m2a_spec.md` §2.6 erratum pins in `test_iv`.
+
+```powershell
+# Single-call CLI with opt-in oe10.v1 IV diagnostics (named K=108 American put -> identifiability: "unidentified")
+.\build\Release\bsm_pricer_cli.exe --mode iv --exercise american --type put --spot 100 --strike 108 --expiry 1 --rate 0.05 --dividend 0 --market-price 8.000676238435329 --steps 500 --iv-diagnostics
+
+# NDJSON batch request with opt-in diagnostics
+'{"id":"1","mode":"iv","exercise":"american","type":"put","spot":100,"strike":108,"expiry":1,"rate":0.05,"dividend":0,"market_price":8.000676238435329,"steps":500,"diagnostics":true}' | .\build\Release\bsm_pricer_cli.exe --batch-stdin
+
+# Targeted RC1 bridge, open-pipe, diagnostics, and real-binary pytest checks
+$env:PYTHONPATH = "$PWD\python"
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"
+$env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
+.\.venv\Scripts\python.exe -m pytest python\tests\test_oe11_persistent_batch.py python\tests\test_m2a_batch_bridge.py python\tests\test_real_pricer_integration.py -v
+```
 
 ## Safety and scope notes
 
 - `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be
   reported as SPY results.
 - Demo option prices are *theoretical scenario values* from historical volatility, not market quotes or implied vols.
-- BSM assumes constant volatility/rates and lognormal dynamics; M2A adds a continuous-`q` CRR American tree and single-strike
-  Brent implied volatility, while discrete-dividend lattices, volatility smiles/surfaces, EWMA volatility (M2B), and
-  SPY post-shock reversal (M2C) remain later milestones.
+- BSM assumes constant volatility/rates and lognormal dynamics; `RC1` includes `M1/M1B–M1D + M2A + OE-11 + OE-10`
+  (continuous-`q` CRR American tree, single-strike Brent IV, persistent open-pipe batch bridge, and opt-in `oe10.v1` IV
+  identifiability diagnostics). **`M2B` (EWMA volatility), `OE-20..OE-60` (independent FD reference, exercise 2×2, chain
+  eligibility, single-expiry smiles, portfolio risk, discrete cash dividends, European/Asian Monte Carlo, offline demo),
+  and `M2C` (SPY post-shock reversal) are NOT included in RC1** and remain subsequent releases (see
+  [docs/release_replay_plan.md](docs/release_replay_plan.md)).
