@@ -6,7 +6,7 @@
     "is_dynamic":  false,
     "helper_class":  "lead",
     "run_id":  "",
-    "status":  "running",
+    "status":  "completed",
     "correction_round":  0,
     "title":  "RC6: OE-60 integrated offline demo and final release documentation",
     "inputs":  [
@@ -45,5 +45,5 @@
                  ],
     "next_action":  "",
     "created_at":  "2026-12-28T13:05:50Z",
-    "updated_at":  "2026-12-28T13:05:54Z"
+    "updated_at":  "2026-12-28T13:36:38Z"
 }

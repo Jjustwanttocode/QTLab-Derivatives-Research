@@ -1,0 +1,66 @@
+{
+    "review_id":  "REV-RC6-DOM",
+    "task_id":  "RC6-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "6de40103-01fb-42d8-abf7-2b2f2491a73b",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "CHECK 1 PASS (Docs \u0026 .workflow reconciliation on shared/RC6-oe60-offline-demo-release @ 89537f22a4a2e679ea3ad177ad6e6db9b86caed7 vs origin/main @ 1ef11c07a15007e3d04953ea2f0af8f307420ecd): Verified docs/oe60_release_report.md, docs/oe00_release_map.md, README.md, ROADMAP.md, docs/release_replay_plan.md, and PROP-OE60-RC6 (accepted as MEM-PROP-OE60-RC6 with HIST-20261228-130740-PROP-OE60-RC6-accept.json in .workflow/memory/canonical/shared.json). Confirmed closed REV-OE-60-DOM-R1 (pass, 0 defects on d886908, resolving DEF-OE60-DOM-1/2 and moving [^oe10-w4-note] to bottom of docs/oe10_spec.md:257 leaving W1..W6 contiguous), exact RC1-RC5 main merge ledger (5db560f PR #8, 06dbcd4 PR #9, 97f74b6 PR #10, d6dd556 PR #11, 1ef11c0 PR #12), exact parity of all REV-OE-* and REV-RC1..5* verdicts, separation of historical d7ad4bc clean-build rehearsal audit from RC6 exact-head verification, and preservation of shared/OE-00-local-integration @ d886908 as local-only/unpublished.",
+                     "CHECK 2 PASS (26-file Intentional Delta Classification table vs d886908): Programmatic comparison of docs/oe60_release_report.md lines 97-112 against git diff --name-status d886908 HEAD -- :!.workflow confirmed an exact 26/26 match (25 M, 1 A docs/release_replay_plan.md) with 0 unintended omissions and 0 duplicates; python/qtlab_research/oe60_release_demo.py and python/tests/test_oe60_release_demo.py are byte-for-byte identical to d886908.",
+                     "CHECK 3 PASS (Mandatory methodological disclosures preserved intact): Verified across docs/oe60_release_report.md, README.md, ROADMAP.md, PROP-OE60-RC6, and module notes: (1) OE-10 untuned T5 (27.79% \u003e 10%, 0/445 near-ATM, 79.6% weak with iv_interval, unidentified abstains) and T8 (36 American false accepts, worst 0.1212 on K=115 put); (2) continuous dividend-yield q convention (M1/M2A/M2B/OE-10/OE-20/OE-21/OE-30/OE-31/OE-40/OE-51, separate from opt-in OE-50 discrete cash dividends, call EEP under/over-statement caveat); (3) OE-21 strictly exploratory (exploratory=true, promotion_of_097_authorized=false) and runtime-verified docs/oe21_spec.md s8 UTF-8 LF seal feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 (status=pending_data); (4) OE-31 single-expiry only (max 2 expiries/ticker-date), dates_previously_inspected=true, wing extrapolation hazard outside [k_min, k_max], SVI=222 (39 dense-grid g\u003c-1e-10 + 183 SVI-OK wing-mono across 967 evaluated) + 2 w_nonpositive -\u003e 224 affected on fcfb5a7 snapshot plus RC5 8645c0c MSFT_2025-05-21_2025-06-20 recovery (ok=True, min_w=0.001329, min_g=0.1360, cross-checked against REV-RC5-DOM); (5) OE-50 verbatim non-PIT warning (\"Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result.\", retrospective=true, exploratory=true); (6) OE-51 explicit NO American MC simulation claim (T10 rejects exercise=\"american\"), RC3 CLI/uniform01_from_u64 hardening, and per-binary replay boundary; (7) MSTR no_data (0 cached option rows across M1D-OE-31), unknown quote_size and last_quote_time, constant-parameter GBM scope, and strict research-only framing (theoretical/offline outputs never executable quotes; empirical gaps never a validated trading edge).",
+                     "CHECK 4 PASS (outputs/rc6_verified_demo/ provenance, separation \u0026 verification): Audited demo_summary.json, demo_report.md, oe31_offline_slice_registry.json, and oe40_risk_table.md. Confirmed demo_summary.json and demo_report.md prominently stamp data_provenance=\"synthetic_offline_only\" and SYNTHETIC OFFLINE DEMO ONLY banner, tag all core blocks synthetic_fixture with synthetic tickers SYN_A/SYN_B, mix zero cached empirical outputs, and show all 3 optional engines status=\"checked\" (oe20_fd_reference, oe50_discrete_div, oe51_monte_carlo with american_rejected_correctly=true). Independent \u003cTEMP\u003e clean CMake/Ninja MSVC 19.52.37029.0 build (19/19 targets) passed pytest python/tests/test_oe60_release_demo.py (2/2 passed in 55.62s, QTLAB_REQUIRE_REAL_PRICER=1) and fresh oe60_release_demo run reproduced all 3 optional engines checked plus bitwise-identical oe40_risk_table.md (SHA-256 6963C51C89F7CE30453BFE07F949F1D41D2F9F4FAF724897D5BF52B6FE41363D) and oe31_offline_slice_registry.json (SHA-256 FF0698D6D6A654FF5556475017D09C34404DF7CF7C53E0EDC008231DD4D37FC3); demo_summary.json and demo_report.md differ only in embedded \u003cTEMP\u003e EXE binary_sha256 metadata.",
+                     "CHECK 5 PASS (Outgoing history 1ef11c0..89537f2 identity, privacy, secrets \u0026 setup): Verified both outgoing commits (5bbb3ff4b55b11201236334be05ddcc0d20ac675 and 89537f22a4a2e679ea3ad177ad6e6db9b86caed7) use Johann Ng Yan Han \u003c168192744+Jjustwanttocode@users.noreply.github.com\u003e for both Author and Committer; 0 secrets, restricted data (outputs/, data/raw/, .env gitignored), private emails, or personal local paths (Users|AppData|OneDrive) in 1ef11c0..HEAD; .workflow/scripts/verify-setup.ps1 exited 0 (ALL WORKFLOW SETUP CHECKS PASSED.).",
+                     "NON-BLOCKING NOTE 1 (Archival tense in docs/oe00_release_map.md): Lines 18-19 and 36 retain historical OE-00 wording (\"Not pushed, no PR (release hold).\" for the unpushed local M2A/M2B branches c08d53c/a51d3e8, and \"while release approval is pending\" for why the OE-00 rehearsal was originally created); this is clearly framed as superseded/archival by the 2026-12-28 RC6 Release status update (lines 6-11) and s3 Executed public release series (lines 38-47).",
+                     "NON-BLOCKING NOTE 2 (Standalone sub-artifact banner scope): outputs/rc6_verified_demo/oe40_risk_table.md (labeled oe60_synthetic_offline_demo_book with SYN_A/SYN_B) and oe31_offline_slice_registry.json (SYN_A/SYN_B flat slice dict matching oe40.load_smile_slices schema) rely on demo_summary.json/demo_report.md and synthetic ticker/valuation labels rather than carrying an additional embedded synthetic_offline_only banner inside those two sub-artifacts."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "branch:shared/RC6-oe60-offline-demo-release",
+                          "head:89537f22a4a2e679ea3ad177ad6e6db9b86caed7",
+                          "base:1ef11c07a15007e3d04953ea2f0af8f307420ecd",
+                          "docs/oe60_release_report.md",
+                          "docs/oe00_release_map.md",
+                          "docs/release_replay_plan.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/oe10_spec.md",
+                          "docs/oe21_spec.md",
+                          "docs/oe50_note.md",
+                          "docs/oe51_note.md",
+                          "docs/oe31_note.md",
+                          "docs/oe40_note.md",
+                          "python/qtlab_research/oe60_release_demo.py",
+                          "python/tests/test_oe60_release_demo.py",
+                          "outputs/rc6_verified_demo/demo_summary.json",
+                          "outputs/rc6_verified_demo/demo_report.md",
+                          "outputs/rc6_verified_demo/oe31_offline_slice_registry.json",
+                          "outputs/rc6_verified_demo/oe40_risk_table.md",
+                          ".workflow/memory/proposals/PROP-OE60-RC6.json",
+                          ".workflow/memory/canonical/shared.json",
+                          ".workflow/memory/history/HIST-20261228-130740-PROP-OE60-RC6-accept.json",
+                          "d886908:.workflow/memory/reviews/REV-OE-60-DOM-R1.json",
+                          ".workflow/memory/reviews/REV-RC5-DOM.json"
+                      ],
+    "commands_executed":  [
+                              "git branch --show-current; git rev-parse HEAD; git log --format=fuller 1ef11c07a15007e3d04953ea2f0af8f307420ecd..HEAD",
+                              "git diff --name-status d886908 HEAD -- :!.workflow (compared programmatically against docs/oe60_release_report.md: 26/26 exact, 0 duplicates)",
+                              "git diff 1ef11c07a15007e3d04953ea2f0af8f307420ecd..HEAD | Select-String Users|AppData|OneDrive|@gmail (0 matches)",
+                              "git show d886908:.workflow/memory/reviews/REV-OE-60-DOM-R1.json \u0026 audit of all non-RC6 REV-* records",
+                              "python -c verify_sealed_protocol_s8(Path(\"docs/oe21_spec.md\")) -\u003e feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1 -\u003e ALL WORKFLOW SETUP CHECKS PASSED.",
+                              "cmake -S . -B \u003cTEMP\u003e\\rc6_rev_dom_build -G Ninja -DCMAKE_BUILD_TYPE=Release \u0026\u0026 cmake --build \u003cTEMP\u003e\\rc6_rev_dom_build --target bsm_pricer_cli test_oe20_benchmark test_oe50_discrete_div oe51_mc_cli (19/19 targets)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\rc6_rev_dom_build\\bsm_pricer_cli.exe pytest python/tests/test_oe60_release_demo.py -v -o cache_dir=\u003cTEMP\u003e\\rc6_rev_dom_pcache --basetemp=\u003cTEMP\u003e\\rc6_rev_dom_ptmp -\u003e 2 passed in 55.62s",
+                              "python -B -m qtlab_research.oe60_release_demo --output-dir \u003cTEMP\u003e\\rc6_rev_dom_demo -\u003e 3/3 optional engines checked; bitwise SHA-256 parity on oe40_risk_table.md \u0026 oe31_offline_slice_registry.json"
+                          ],
+    "assumptions":  [
+                        "Independent initial review submitted strictly prior to reading REV-RC6-IMPL.json or any sibling RC6 review.",
+                        "Temp CMake build, pytest cache/basetemp, and fresh demo output were placed under \u003cTEMP\u003e and deleted afterwards; repo-oe git branches/HEAD, working tree, and build/ were never mutated.",
+                        "Aggregate d7ad4bc rehearsal metrics (8/8 CTest, 431/431 pytest, 31/31 MSVC targets) are cited as historical rehearsal evidence per docs/oe60_release_report.md while RC6 exact-head verification covered verify-setup.ps1, 2/2 OE-60 pytest with fresh 4-binary Ninja build, and fresh oe60_release_demo execution (full 8-suite CTest and 431+ pytest on 89537f2 remain outside this targeted domain/evidence run)."
+                    ],
+    "timestamp":  "2026-12-28T13:35:08Z",
+    "version":  1
+}
