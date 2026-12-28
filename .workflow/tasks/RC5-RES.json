@@ -1,0 +1,37 @@
+{
+    "task_id":  "RC5-RES",
+    "parent_id":  "RC5-001",
+    "workstream":  "shared",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC5 Researcher: propose clean OE-40 and OE-31 canonical memory",
+    "inputs":  [
+                   "708a3cc",
+                   "fcfb5a7"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/proposals/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-28T12:22:16Z",
+    "updated_at":  "2026-12-28T12:24:26Z"
+}
