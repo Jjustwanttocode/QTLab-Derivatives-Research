@@ -581,6 +581,67 @@ class BoundSurface:
         object.__setattr__(self, "T_grid", tuple(float(t) for t in self.T_grid))
         object.__setattr__(self, "x_grid", tuple(float(x) for x in self.x_grid))
         object.__setattr__(self, "c_grid", tuple(tuple(float(v) for v in row) for row in self.c_grid))
+        self._verify_internal_consistency()
+
+    def _verify_internal_consistency(self) -> Any:
+        """Verify SHA-256 and exact parity of EVERY public field against ``_raw_surface_json``."""
+        if not isinstance(self._raw_surface_json, str) or not self._raw_surface_json.strip():
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} missing _raw_surface_json payload"
+            )
+        try:
+            cal = self.to_calibrated_surface()
+        except Exception as exc:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} payload invalid ({exc})"
+            ) from None
+        if cal.sha256 != self.sha256:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} sha256 {self.sha256!r} != recomputed {cal.sha256!r}"
+            )
+        if not cal.expiries:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} payload has empty expiries"
+            )
+        e0 = cal.expiries[0]
+        expected_fields: Dict[str, Any] = {
+            "surface_id": cal.surface_id,
+            "model": cal.model,
+            "ticker": cal.ticker,
+            "valuation_date": cal.valuation_date,
+            "day_count": cal.day_count,
+            "exercise": cal.exercise,
+            "dividend_model": cal.dividend_model,
+            "split_basis_status": cal.split_basis_status,
+            "spot": float(cal.spot),
+            "rate": float(e0["rate"]),
+            "dividend": float(e0["dividend"]),
+            "T_grid": tuple(float(e["T_years"]) for e in cal.expiries),
+            "x_grid": tuple(float(x) for x in cal.x_grid),
+            "c_grid": tuple(tuple(float(v) for v in row) for row in cal.c_grid),
+            "interpolation_method": cal.interpolation_method,
+            "repair_applied": bool(cal.repair_applied),
+        }
+        for fname, expected in expected_fields.items():
+            actual = getattr(self, fname)
+            if actual != expected:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} field {fname!r} disagrees with "
+                    f"verified _raw_surface_json payload"
+                )
+        try:
+            sup_actual = json.dumps(dict(self.support), sort_keys=True, separators=(",", ":"), allow_nan=False)
+            sup_expected = json.dumps(dict(cal.support), sort_keys=True, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} support non-canonical ({exc})"
+            ) from None
+        if sup_actual != sup_expected:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} field 'support' disagrees with "
+                f"verified _raw_surface_json payload"
+            )
+        return cal
 
     def to_dict(self) -> Dict[str, Any]:
         return json.loads(self._raw_surface_json)
@@ -1089,15 +1150,16 @@ def _verify_book_surface_bindings(
             raise SurfaceBindingMismatchError(
                 f"SURFACE_BINDING_MISMATCH: book.bound_surfaces[{sid!r}] is not a BoundSurface"
             )
+        bs._verify_internal_consistency()
         try:
             reval = BoundSurface.from_surface_entry(sid, bs.to_dict())
         except (InvalidBookError, ValueError, TypeError, KeyError) as exc:
             raise SurfaceBindingMismatchError(
                 f"SURFACE_BINDING_MISMATCH: bound surface {sid!r} failed domain validation ({exc})"
             ) from None
-        if bs.sha256 != reval.sha256:
+        if bs.sha256 != reval.sha256 or bs != reval:
             raise SurfaceBindingMismatchError(
-                f"SURFACE_BINDING_MISMATCH: bound surface {sid!r} sha256 {bs.sha256!r} != recomputed {reval.sha256!r}"
+                f"SURFACE_BINDING_MISMATCH: bound surface {sid!r} disagrees with revalidated snapshot"
             )
         if book.valuation_date is not None and reval.valuation_date != book.valuation_date:
             raise SurfaceBindingMismatchError(
@@ -1125,6 +1187,9 @@ def _verify_book_surface_bindings(
                 )
         validated_surfaces[sid] = reval
 
+    from . import oe80_surface as oe80
+    cal_cache: Dict[str, Any] = {}
+
     for pos in book.positions:
         if pos.instrument != "option" or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:")):
             if pos.bound_surface is not None:
@@ -1142,9 +1207,14 @@ def _verify_book_surface_bindings(
             raise SurfaceBindingMismatchError(
                 f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} lacks matching BoundSurface {sid!r}"
             )
-        if sid not in validated_surfaces or validated_surfaces[sid].sha256 != bs.sha256:
+        bs._verify_internal_consistency()
+        if sid not in validated_surfaces or validated_surfaces[sid].sha256 != bs.sha256 or validated_surfaces[sid] != bs:
             raise SurfaceBindingMismatchError(
                 f"SURFACE_BINDING_MISMATCH: position {pos.id!r} bound_surface disagrees with book.bound_surfaces[{sid!r}]"
+            )
+        if pos.underlying not in book.markets:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} underlying {pos.underlying!r} missing from book.markets"
             )
         mkt = book.markets[pos.underlying]
         if bs.ticker != pos.underlying:
@@ -1155,6 +1225,77 @@ def _verify_book_surface_bindings(
             raise SurfaceBindingMismatchError(
                 f"SURFACE_BINDING_MISMATCH: position {pos.id!r} spot {mkt.spot} != surface spot {bs.spot}"
             )
+        if (
+            pos.expiry is None or not _is_finite_number(pos.expiry) or float(pos.expiry) <= 0.0
+            or pos.strike is None or not _is_finite_number(pos.strike) or float(pos.strike) <= 0.0
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} requires positive finite strike and expiry"
+            )
+        if sid not in cal_cache:
+            cal_cache[sid] = validated_surfaces[sid].to_calibrated_surface()
+        cal_surf = cal_cache[sid]
+        q_base = oe80.query_surface(
+            cal_surf, float(pos.strike), float(pos.expiry), option_type=str(pos.option_type), compute_iv=True
+        )
+        if q_base["abstained"] or q_base["price_usd"] is None:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} outside bound surface {sid!r} support ({q_base.get('reason')})"
+            )
+        if (
+            abs(mkt.rate - float(q_base["rate"])) > SMILE_RATE_ABS_TOL
+            or abs(mkt.dividend - float(q_base["dividend"])) > SMILE_RATE_ABS_TOL
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} carry ({mkt.rate}, {mkt.dividend}) inconsistent with "
+                f"surface carry ({q_base['rate']}, {q_base['dividend']})"
+            )
+        exp_k = math.log(float(q_base["x"]))
+        if pos.base_k is None or not _is_finite_number(pos.base_k) or abs(float(pos.base_k) - exp_k) > 1e-12 * max(1.0, abs(exp_k)):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_k={pos.base_k!r} != expected {exp_k!r}"
+            )
+        exp_status = str(q_base["domain_status"])
+        if pos.base_curve_status != exp_status:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_curve_status={pos.base_curve_status!r} != expected {exp_status!r}"
+            )
+        exp_reason = str(q_base.get("reason", ""))
+        if pos.base_curve_reason != exp_reason:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_curve_reason={pos.base_curve_reason!r} != expected {exp_reason!r}"
+            )
+        if bool(pos.smile_extrapolated):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} must have smile_extrapolated=False"
+            )
+        exp_price = float(q_base["price_usd"])
+        if (
+            pos.base_surface_price_usd is None
+            or not _is_finite_number(pos.base_surface_price_usd)
+            or abs(float(pos.base_surface_price_usd) - exp_price) > 1e-12 * max(1.0, abs(exp_price))
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_surface_price_usd={pos.base_surface_price_usd!r} "
+                f"!= expected {exp_price!r}"
+            )
+        exp_iv_status = str(q_base["iv_status"])
+        if pos.base_surface_iv_status != exp_iv_status:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_surface_iv_status={pos.base_surface_iv_status!r} "
+                f"!= expected {exp_iv_status!r}"
+            )
+        exp_iv = None if q_base["iv"] is None else float(q_base["iv"])
+        if exp_iv is None:
+            if pos.vol is not None:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: price_only position {pos.id!r} must have vol=None, got {pos.vol!r}"
+                )
+        else:
+            if pos.vol is None or not _is_finite_number(pos.vol) or abs(float(pos.vol) - exp_iv) > 1e-12 * max(1.0, abs(exp_iv)):
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: position {pos.id!r} vol={pos.vol!r} != expected {exp_iv!r}"
+                )
 
 
 def _audit_stressed_surface(bound_surf: BoundSurface, vol_pts: int) -> Tuple[bool, str]:

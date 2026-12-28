@@ -7,6 +7,7 @@ Pure NumPy + Python stdlib (zero SciPy / zero CVXPY).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import math
 import os
@@ -244,6 +245,10 @@ def test_signed_2_underlying_portfolio_stress_inv1_to_9_and_edge_cases() -> None
         m = pf["modes"][mode_name]
         assert m["schema_version"] == oe40.SURFACE_BOOK_SCHEMA_VERSION
         assert m["n_joint_scenarios"] == 35
+        assert m["n_complete_joint_scenarios"] == 21
+        assert m["n_incomplete_joint_scenarios"] == 14
+        assert m["n_ok_joint_scenarios"] == 21
+        assert m["n_flagged_joint_scenarios"] == 0
         assert m["all_invariants_passed"], f"{mode_name} invariants failed: {m['invariants_passed']}"
         for i in range(1, 10):
             assert m["invariants_passed"][f"INV-{i}"] is True
@@ -363,12 +368,19 @@ def test_benchmark_explorer_offline_html_determinism_and_cli(tmp_path: Path) -> 
     ):
         assert dom_id in html_text
 
-    # Embedded JSON parses cleanly
+    # Embedded JSON parses cleanly and reflects 21/35 complete joint shocks (DEF-OE80-IMPL-01)
     m = re.search(r'<script id="oe80-data" type="application/json">(.*?)</script>', html_text, re.DOTALL)
     assert m is not None
     embedded = json.loads(m.group(1))
     assert embedded["schema_version"] == explorer.EXPLORER_SCHEMA_VERSION
     assert embedded["data_provenance"] == "synthetic_offline_only"
+    for mode_name in ("sticky_strike", "sticky_moneyness"):
+        pf_m = embedded["portfolio_stress"]["modes"][mode_name]
+        assert pf_m["n_complete_joint_scenarios"] == 21
+        assert pf_m["n_incomplete_joint_scenarios"] == 14
+        assert pf_m["n_joint_scenarios"] == 35
+        assert pf_m["n_ok_joint_scenarios"] == 21
+        assert pf_m["n_flagged_joint_scenarios"] == 0
 
     # CLI wiring through oe80_surface.main for explorer & calibrate/query/explain/portfolio
     ui_cli = tmp_path / "ui_cli"
@@ -386,3 +398,75 @@ def test_benchmark_explorer_offline_html_determinism_and_cli(tmp_path: Path) -> 
     assert surf.main(["explain", "--surface", str(s_path), "--strike", "100", "--T", str(tiny_b["expiries"][0]["T_years"])]) == 0
     h_path.write_text(json.dumps([{"id": "c1", "strike": 100.0, "T": tiny_b["expiries"][0]["T_years"], "option_type": "call", "quantity": 1, "multiplier": 100}]), encoding="utf-8")
     assert surf.main(["portfolio", "--surface", str(s_path), "--holdings", str(h_path)]) == 0
+
+
+# --------------------------------------------------------------------------------------
+# 7. DEF-OE80-IMPL-02 Regression Tests: Forged BoundSurface / PositionSpec (0 Pricer Calls)
+# --------------------------------------------------------------------------------------
+class _SpyBridge:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def run(self, requests, raise_on_error: bool = False):  # type: ignore[no-untyped-def]
+        self.calls += 1
+        raise AssertionError(f"_SpyBridge.run should never be invoked on forged bindings (called with {len(requests)} reqs)")
+
+
+def test_forged_bound_surface_split_brain_rejected_with_zero_pricer_calls() -> None:
+    raw_book, surfaces_map, smile_reg, _ = bench.build_portfolio_stress_book_and_artifacts("sticky_strike")
+    book = oe40.validate_book(raw_book, smile_slices=smile_reg, surfaces=surfaces_map)
+    bs = book.bound_surfaces["SYN_A_CNCS_DEV"]
+
+    bad_c = tuple(
+        tuple(v + (0.02 if (m == 0 and j == 0) else 0.0) for j, v in enumerate(row))
+        for m, row in enumerate(bs.c_grid)
+    )
+
+    # (a) dataclasses.replace(bs, c_grid=bad_c) fails immediately in BoundSurface.__post_init__
+    with pytest.raises(oe40.SurfaceBindingMismatchError, match="c_grid"):
+        dataclasses.replace(bs, c_grid=bad_c)
+
+    # (b) Even bypassing __post_init__ via object.__setattr__ on a forged BookSpec is blocked with 0 pricer calls
+    bs_forged = oe40.BoundSurface.from_surface_entry("SYN_A_CNCS_DEV", bs.to_dict())
+    object.__setattr__(bs_forged, "c_grid", bad_c)
+    forged_positions = tuple(
+        dataclasses.replace(p, bound_surface=bs_forged) if p.bound_surface is not None else p
+        for p in book.positions
+    )
+    forged_book = dataclasses.replace(
+        book,
+        bound_surfaces={"SYN_A_CNCS_DEV": bs_forged},
+        positions=forged_positions,
+    )
+    spy = _SpyBridge()
+    with pytest.raises(oe40.SurfaceBindingMismatchError):
+        oe40.evaluate_book(forged_book, spy, run_invariants=False)
+    assert spy.calls == 0
+
+
+@pytest.mark.parametrize(
+    "field_name,bad_value",
+    [
+        ("base_curve_status", "outside_bracket_support"),
+        ("base_surface_price_usd", 999.99),
+        ("vol", 0.55),
+        ("base_k", 0.12345),
+        ("smile_extrapolated", True),
+        ("base_surface_iv_status", "price_only"),
+    ],
+)
+def test_forged_position_surface_metadata_rejected_with_zero_pricer_calls(
+    field_name: str, bad_value: object
+) -> None:
+    raw_book, surfaces_map, smile_reg, _ = bench.build_portfolio_stress_book_and_artifacts("sticky_strike")
+    book = oe40.validate_book(raw_book, smile_slices=smile_reg, surfaces=surfaces_map)
+
+    idx_surf = next(i for i, p in enumerate(book.positions) if p.vol_source.startswith("surface:"))
+    pos_list = list(book.positions)
+    pos_list[idx_surf] = dataclasses.replace(pos_list[idx_surf], **{field_name: bad_value})
+    forged_book = dataclasses.replace(book, positions=tuple(pos_list))
+
+    spy = _SpyBridge()
+    with pytest.raises(oe40.SurfaceBindingMismatchError):
+        oe40.evaluate_book(forged_book, spy, run_invariants=False)
+    assert spy.calls == 0

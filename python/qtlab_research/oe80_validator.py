@@ -1717,12 +1717,12 @@ def build_interpolation_counterexamples() -> Dict[str, Any]:
             "linear_w_max_butterfly_viol": float(mid_lin_w_audit["max_butterfly_viol"]),
             "linear_price_mid_ok": bool(mid_lin_c_audit["ok"]),
             "mechanism_note": (
-                "Exact identity w_m*g_m = 0.5*(w1*g1+w2*g2) + (w2'-w1')^2/64 "
-                "- ((k^2-1)/8)*(w1*w2/(w1+w2))*(w2'/w2 - w1'/w1)^2 - (w2-w1)*(w2''-w1'')/8: "
-                "when a strictly arbitrage-free slice with localized negative total-variance curvature "
-                "w1''(k) < 0 (exact bimodal lognormal mixture) is blended linearly in total variance "
-                "with a smoother calendar-ordered slice w2 > w1, -(w2-w1)*(w2''-w1'')/8 drives "
-                "g_mid(k) < 0 and violates call convexity, whereas linear call-price interpolation stays arbitrage-free."
+                "Qualitative mixing convexity gap: Gatheral & Jacquier's butterfly density g(k) "
+                "is non-concave in (w, w', w''). When a strictly arbitrage-free slice with localized "
+                "negative total-variance curvature w1''(k) < 0 (exact bimodal lognormal mixture) is "
+                "blended linearly in total variance with a smoother calendar-ordered slice w2 > w1, "
+                "the midpoint total variance can drive g_mid(k) < 0 and violate call convexity, "
+                "whereas linear call-price interpolation stays arbitrage-free."
             ),
         },
     }

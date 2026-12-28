@@ -1123,8 +1123,10 @@ def run_portfolio_stress_benchmark(pricer_bin: Optional[Path | str] = None) -> D
             "all_invariants_passed": bool(out.invariants["all_passed"]),
             "invariants_passed": inv_flags,
             "n_joint_scenarios": len(shock_rows),
-            "n_complete_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] == "complete"),
-            "n_incomplete_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] != "complete"),
+            "n_complete_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] != "incomplete"),
+            "n_incomplete_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] == "incomplete"),
+            "n_ok_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] == "ok"),
+            "n_flagged_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] == "flagged"),
             "n_unusable_position_scenarios": len(unusable_rows),
             "unusable_examples": unusable_preview,
             "risk_table": [
