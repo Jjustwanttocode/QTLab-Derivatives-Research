@@ -225,3 +225,172 @@ def test_s9_offline_determinism_and_plots(tmp_path, real_pricer):
     assert len(plots1) >= 2 and plots1 == plots2
     for pname in plots1:
         assert (out1 / "plots" / pname).read_bytes() == (out2 / "plots" / pname).read_bytes()
+
+
+# ======================================================================================
+# RC5 Solver Hardening: strict Nelder-Mead eval budget & Zeliade boundary optimality
+# ======================================================================================
+def test_nelder_mead_2d_strict_eval_budget():
+    # max_evals <= 0 raises ValueError loudly
+    with pytest.raises(ValueError, match="max_evals must be >= 1"):
+        oe31._nelder_mead_2d(lambda x: float(x[0] ** 2 + x[1] ** 2), np.array([1.0, 1.0]), np.array([0.2, 0.2]), max_evals=0)
+    with pytest.raises(ValueError, match="max_evals must be >= 1"):
+        oe31._nelder_mead_2d(lambda x: float(x[0] ** 2 + x[1] ** 2), np.array([1.0, 1.0]), np.array([0.2, 0.2]), max_evals=-5)
+
+    # Rosenbrock triggers reflection, expansion, contraction, and shrink branches across small budgets
+    for budget in range(1, 26):
+        calls = 0
+
+        def obj(x: np.ndarray) -> float:
+            nonlocal calls
+            calls += 1
+            return float((1.0 - x[0]) ** 2 + 100.0 * (x[1] - x[0] ** 2) ** 2)
+
+        x_best, f_best, reported_evals, converged = oe31._nelder_mead_2d(
+            obj, np.array([-1.2, 1.0]), np.array([0.5, 0.5]), max_evals=budget,
+        )
+        assert calls == reported_evals <= budget, f"budget={budget}: calls={calls}, reported={reported_evals}"
+        assert math.isfinite(f_best) and np.all(np.isfinite(x_best))
+        if budget < 3:
+            assert converged is False
+
+
+def _pure_numpy_zeliade_reference(
+    k: np.ndarray, w_obs: np.ndarray, ww: np.ndarray, m: float, sigma: float,
+) -> tuple[float, float, float, float]:
+    """Independent pure-NumPy dense feasible-set reference (zero scipy) for KKT comparison."""
+    y = (k - m) / sigma
+    z = np.sqrt(y * y + 1.0)
+    sw = np.sqrt(ww)
+    lee_cap = 2.0 * sigma
+    w_sum = float(np.sum(ww))
+
+    def eval_pt(rho_v: float, g_v: float) -> tuple[float, float, float, float]:
+        b_v = rho_v * g_v
+        a_wls = float(np.sum(ww * (w_obs - b_v * y - g_v * z))) / w_sum
+        a_v = max(a_wls, -math.sqrt(max(g_v * g_v - b_v * b_v, 0.0)))
+        resid = (a_v + b_v * y + g_v * z - w_obs) * sw
+        return float(np.dot(resid, resid)), a_v, g_v / sigma, rho_v
+
+    # Coarse 101x61 scan over feasible (rho, gamma) + local refinement around best cell
+    best = eval_pt(0.0, 0.0)
+    best_rg = (0.0, 0.0)
+    rhos = np.linspace(-oe31.SVI_RHO_CAP, oe31.SVI_RHO_CAP, 101)
+    for rv in rhos:
+        g_max = lee_cap / (1.0 + abs(float(rv)))
+        for gv in np.linspace(0.0, g_max, 61):
+            cand = eval_pt(float(rv), float(gv))
+            if cand[0] < best[0]:
+                best = cand
+                best_rg = (float(rv), float(gv))
+
+    # Multi-scale pure-NumPy coordinate zoom around best_rg
+    dr = 2.0 * oe31.SVI_RHO_CAP / 100.0
+    dg = lee_cap / 60.0
+    for _ in range(10):
+        r0, g0 = best_rg
+        for rv in np.linspace(max(-oe31.SVI_RHO_CAP, r0 - dr), min(oe31.SVI_RHO_CAP, r0 + dr), 15):
+            g_max = lee_cap / (1.0 + abs(float(rv)))
+            for gv in np.linspace(max(0.0, g0 - dg), min(g_max, g0 + dg), 15):
+                cand = eval_pt(float(rv), float(gv))
+                if cand[0] < best[0]:
+                    best = cand
+                    best_rg = (float(rv), float(gv))
+        dr *= 0.25
+        dg *= 0.25
+    return best
+
+
+def test_zeliade_inner_solve_boundary_vs_kkt_reference():
+    k = np.linspace(-0.25, 0.25, 11)
+    ww = np.linspace(0.5, 1.5, len(k))
+
+    # (a) Cone boundary / near-zero variance (alpha = -sqrt(gamma^2 - beta^2))
+    m_a, s_a = 0.02, 0.12
+    y_a = (k - m_a) / s_a
+    z_a = np.sqrt(y_a * y_a + 1.0)
+    g_a, r_a = 0.08, -0.65
+    b_a = r_a * g_a
+    w_a = np.maximum(-math.sqrt(g_a * g_a - b_a * b_a) - 0.004 + b_a * y_a + g_a * z_a, 1e-6)
+
+    # (b) Tiny-m / tiny-sigma boundary face
+    m_b, s_b = 1e-4, 1e-3
+    w_b = 0.002 + 0.015 * np.abs(k - 0.01) + 0.01 * k * k
+
+    # (c) Steep skew pushing |rho| -> SVI_RHO_CAP
+    m_c, s_c = 0.0, 0.10
+    w_c = np.maximum(0.04 - 0.14 * k + 0.12 * np.sqrt((k / s_c) ** 2 + 1.0) * s_c, 1e-4)
+
+    # (d) Lee-cap corner (gamma + |beta| = 2*sigma)
+    m_d, s_d = 0.0, 0.04
+    w_d = 0.01 + 0.25 * np.abs(k) + 0.15 * np.maximum(-k, 0.0)
+
+    # (e) Clamped face where unconstrained alpha was deeply negative/stale on |rho| = RHO_CAP
+    m_e, s_e = -0.05, 0.08
+    w_e = np.maximum(0.003 - 0.12 * (k - m_e) + 0.18 * (k - m_e) ** 2, 1e-5)
+
+    cases = [
+        ("cone_boundary", k, w_a, ww, m_a, s_a),
+        ("tiny_m_sigma", k, w_b, ww, m_b, s_b),
+        ("steep_skew", k, w_c, ww, m_c, s_c),
+        ("lee_cap_corner", k, w_d, ww, m_d, s_d),
+        ("clamped_face_stale_alpha", k, w_e, ww, m_e, s_e),
+    ]
+    for label, kk, w_obs, weights, mv, sv in cases:
+        sse_s, a_s, b_s, rho_s = oe31._zeliade_inner_solve(kk, w_obs, weights, mv, sv)
+        sse_ref, _, _, _ = _pure_numpy_zeliade_reference(kk, w_obs, weights, mv, sv)
+        # Strict feasibility checks
+        assert math.isfinite(sse_s) and sse_s >= 0.0, label
+        assert b_s >= -1e-15, label
+        assert abs(rho_s) <= oe31.SVI_RHO_CAP + 1e-12, label
+        assert b_s * (1.0 + abs(rho_s)) <= 2.0 + 1e-12, label
+        assert a_s + b_s * sv * math.sqrt(max(1.0 - rho_s * rho_s, 0.0)) >= -1e-12, label
+        # Optimality vs independent reference
+        assert sse_s <= sse_ref + 1e-11, f"{label}: sse_solver={sse_s:.15e} > sse_ref={sse_ref:.15e}"
+
+        # Local KKT first-order sanity: no small feasible perturbation improves SSE beyond tolerance
+        y_l = (kk - mv) / sv
+        z_l = np.sqrt(y_l * y_l + 1.0)
+        sw_l = np.sqrt(weights)
+        gamma_s = b_s * sv
+        beta_s = rho_s * gamma_s
+        lee_cap = 2.0 * sv
+        for da, db, dg in (
+            (1e-6, 0.0, 0.0), (-1e-6, 0.0, 0.0),
+            (0.0, 1e-6, 0.0), (0.0, -1e-6, 0.0),
+            (0.0, 0.0, 1e-6), (0.0, 0.0, -1e-6),
+        ):
+            aa, bb, gg = a_s + da, beta_s + db, gamma_s + dg
+            if (
+                gg >= 0.0
+                and abs(bb) <= oe31.SVI_RHO_CAP * gg + 1e-15
+                and gg + abs(bb) <= lee_cap + 1e-15
+                and aa + math.sqrt(max(gg * gg - bb * bb, 0.0)) >= -1e-15
+            ):
+                resid = (aa + bb * y_l + gg * z_l - w_obs) * sw_l
+                sse_p = float(np.dot(resid, resid))
+                assert sse_p >= sse_s - 1e-10, f"{label} KKT violation: {sse_p} < {sse_s}"
+
+
+def test_fit_svi_boundary_cases_feasible():
+    k = np.linspace(-0.20, 0.20, 9)
+    weights = np.ones_like(k)
+    T = 0.25
+    scenarios = [
+        ("low_variance", np.full_like(k, 0.05) + 0.005 * k * k),
+        ("tiny_sigma_cusp", np.sqrt(np.maximum(0.004 + 0.06 * np.sqrt((k / 0.005) ** 2 + 1.0) * 0.005, 1e-5) / T)),
+        ("steep_skew", np.clip(0.32 - 0.55 * k + 0.65 * k * k, 0.08, 1.50)),
+    ]
+    for label, sigs in scenarios:
+        fit = oe31.fit_svi(k, sigs, weights, T)
+        assert 0 < fit["nm_evals"] <= oe31.SVI_NM_MAX_EVALS, label
+        qtv = oe31.fit_qtv(k, sigs, weights, T)
+        assert qtv["ok"] is True, label
+        if fit["ok"]:
+            assert all(math.isfinite(fit[p]) for p in ("a", "b", "rho", "m", "sigma", "min_g", "min_w")), label
+            assert fit["b"] >= 0.0 and abs(fit["rho"]) < 1.0 and fit["sigma"] > 0.0, label
+            assert fit["b"] * (1.0 + abs(fit["rho"])) <= 2.0 + 1e-12, label
+            assert fit["min_w"] > 0.0 and fit["min_g"] >= oe31.BUTTERFLY_TOL, label
+        else:
+            # BEST fallback cleanly selects QTV whenever SVI fails a post-fit arbitrage/positivity gate
+            assert fit["failure_reason"] in ("butterfly_violation", "w_nonpositive", "constraint_violation", "nonconvergence"), label

@@ -82,6 +82,19 @@ As expected without vanna/volga cross-terms, 2nd-order Taylor residuals are smal
 ## 5. Limitations
 
 1. Instantaneous shocks only: no theta decay, interest-rate shocks, or dividend shocks.
-2. Parallel volatility shocks only: no skew/smile dynamics until `OE-31` enables `vol_source = "smile:<slice_id>"`.
+2. Parallel volatility shocks only: no skew/smile dynamics until `OE-31` enables `vol_source = "smile:<slice_id>"` (see §6 Addendum below).
 3. American CRR Greeks inherit $N=500$ lattice noise and `OE-10` exercise-region caveats.
 4. Continuous dividend yield ($q$) only; discrete ex-dividend schedules are not modelled.
+
+---
+
+## 6. Addendum (2026-12-27, OE-31 Integration at `fcfb5a7`, cherry-picked from `cf8b9ad`): Optional §7 Smile-Mark Hook
+
+Following completion of `OE-31` (`python/qtlab_research/oe31_smile.py`, commit `fcfb5a7`, cherry-picked from `cf8b9ad`), the pre-specified optional §7 smile-mark hook in `python/qtlab_research/oe40_risk.py` is active on a strictly opt-in basis while keeping default `"flat"` books 100% unchanged:
+
+- **Opt-in activation & backward-compatible guard:** Passing `--smile-slices <oe31_slice_registry.json>` on the CLI (or `smile_slices = load_smile_slices(path)` to `load_book` / `validate_book` / `evaluate_book`) unlocks option positions with `vol_source = "smile:<slice_id>"` (where `vol` may be omitted in the input JSON and resolved directly from the OE-31 slice curve at $k = \ln(K / (S e^{(r-q)T}))$). When `--smile-slices` / `smile_slices` is omitted (`None`), any `"smile:<slice_id>"` position continues to raise `SmileHookDisabledError` verbatim; referencing a missing `<slice_id>` raises `InvalidBookError`.
+- **Stickiness dynamics (`smile_stickiness`):**
+  - `"sticky_strike"` *(default)*: resolves base $\sigma_0(K)$ at base forward $F_0 = S_0 e^{(r-q)T}$ and holds $\sigma_0(K)$ fixed across spot shocks while applying parallel `vol_shock_pts` ($\sigma_{\text{shock}} = \sigma_0(K) + \Delta\sigma$).
+  - `"sticky_moneyness"`: under each spot shock $S_{\text{shock}} > 0$, re-evaluates the slice curve at shocked log-moneyness $k_{\text{shock}} = \ln(K / (S_{\text{shock}} e^{(r-q)T}))$ before adding parallel `vol_shock_pts`.
+- **Extrapolation & thin-slice disclosure (`smile_extrapolated`):** `oe40_positions.csv` exports `vol_source`, `smile_stickiness`, and `smile_extrapolated`, setting `smile_extrapolated = true` whenever the referenced OE-31 slice has `feasibility == "thin"` (FLAT-only fallback) or base $k \notin [k_{\min}, k_{\max}]$ of the slice's training strikes.
+- **Invariants & verification:** All five mandatory invariants (`INV-1..5`) propagate `smile_slices` and `smile_stickiness` across both `"sticky_strike"` and `"sticky_moneyness"` positions. Verified with `QTLAB_REQUIRE_REAL_PRICER=1` across `python/tests/test_oe40_risk.py` and `python/tests/test_oe31_smile.py`, including loading the full real-cache `outputs/oe31/oe31_slice_registry.json` (`1,504` entries: `969` `feasible` + `535` `thin`).

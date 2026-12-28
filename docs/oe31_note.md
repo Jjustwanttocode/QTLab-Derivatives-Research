@@ -130,3 +130,12 @@ On the 1,001-point dense grid $[k_{\min}-0.5\Delta, k_{\max}+0.5\Delta]$, all `9
 2. **EOD quotes of unknown timestamp & continuous $q$:** As documented in `OE-30`, the DoltHub cache lacks quote timestamps/sizes and uses trailing continuous dividend yield $q$; asynchronous EOD bid/ask snapshots and unmodeled discrete ex-dividend jumps contribute to the `40` `robust` observed quote violations and parity residuals.
 3. **De-Americanised $C^E(K)$ convention:** Mapping American OTM CRR IVs into European BSM call prices is a standard single-slice diagnostic convention rather than directly traded European equity option quotes.
 4. **Wing extrapolation hazard:** Raw SVI and quadratic total-variance curves fit to bounded training ranges $[k_{\min}, k_{\max}]$ can violate wing density/slope bounds outside the observed strike window (§3.2) and must not be extrapolated unflagged into far wings.
+
+---
+
+## 6. RC5 Solver-Hardening Note (2026-12-28)
+
+Two carried-forward non-blocking reviewer notes in `python/qtlab_research/oe31_smile.py` were resolved in `RC5` (pure NumPy, zero external optimizer dependencies):
+
+1. **Strict `_nelder_mead_2d` evaluation budget:** Rejects `max_evals <= 0` with `ValueError`, evaluates initial simplex vertices one by one up to `max_evals`, and guards every reflection, expansion, contraction, and shrink evaluation with `evals >= max_evals` so `actual_calls == reported_evals <= max_evals` holds strictly for all `max_evals >= 1`.
+2. **`_zeliade_inner_solve` exact boundary optimality:** Uses closed-form `_opt_alpha(beta, gamma)` on all clamped faces and feasible triangle vertices `(0, 0)` and `(±SVI_RHO_CAP * g_v, g_v)`, and replaces the single-ray non-negativity step with a deterministic 65-point 1-D profile scan + golden-section refinement (`1e-13`) over `rho in [-SVI_RHO_CAP, +SVI_RHO_CAP]` for both the cone boundary (`alpha = -gamma * sqrt(1 - rho^2)`) and the general feasible ray. Verified by pure-NumPy KKT and boundary-case regression tests in `python/tests/test_oe31_smile.py`.

@@ -409,6 +409,19 @@ def _zeliade_inner_solve(
     sw = np.sqrt(ww)
     ys = w_obs * sw
     lee_cap = 2.0 * sigma
+    w_sum = max(float(np.sum(ww)), 1e-15)
+    sw_wobs = float(np.dot(ww, w_obs))
+    sy = float(np.dot(ww, y))
+    sz = float(np.dot(ww, z))
+    syy = float(np.dot(ww * y, y))
+    syz = float(np.dot(ww * y, z))
+    szz = float(np.dot(ww * z, z))
+    syw = float(np.dot(ww * y, w_obs))
+    szw = float(np.dot(ww * z, w_obs))
+
+    def _opt_alpha(beta: float, gamma: float) -> float:
+        a_wls = (sw_wobs - beta * sy - gamma * sz) / w_sum
+        return max(a_wls, -math.sqrt(max(gamma * gamma - beta * beta, 0.0)))
 
     def _eval_abg(alpha: float, beta: float, gamma: float) -> Tuple[float, float, float, float]:
         if gamma < 0.0:
@@ -451,46 +464,138 @@ def _zeliade_inner_solve(
 
     # Active-set boundary candidates when unconstrained violates a constraint:
     # (i) Flat wing (gamma = 0, beta = 0): optimal constant alpha >= 0
-    a_flat = max(float(np.sum(ww * w_obs) / max(float(np.sum(ww)), 1e-15)), 0.0)
+    a_flat = _opt_alpha(0.0, 0.0)
     cand = _eval_abg(a_flat, 0.0, 0.0)
     if cand[0] < best[0]:
         best = cand
 
-    # (ii) |rho| = RHO_CAP faces: beta = s * RHO_CAP * gamma -> 2-param WLS in (alpha, gamma)
+    # Polygon vertices of the feasible (beta, gamma) triangle: (0, 0) and (±RHO_CAP * g_v, g_v)
+    g_vertex = lee_cap / (1.0 + SVI_RHO_CAP)
+    for sgn in (-1.0, 1.0):
+        bv = sgn * SVI_RHO_CAP * g_vertex
+        cand = _eval_abg(_opt_alpha(bv, g_vertex), bv, g_vertex)
+        if cand[0] < best[0]:
+            best = cand
+
+    # (ii) |rho| = RHO_CAP faces: beta = s * RHO_CAP * gamma -> 2-param WLS in (alpha, gamma) + exact _opt_alpha
     for sgn in (-1.0, 1.0):
         col_g = (sgn * SVI_RHO_CAP * y + z) * sw
         X2 = np.column_stack([ones * sw, col_g])
         c2, _, _, _ = np.linalg.lstsq(X2, ys, rcond=None)
-        g_c = max(0.0, min(float(c2[1]), lee_cap / (1.0 + SVI_RHO_CAP)))
-        cand = _eval_abg(float(c2[0]), sgn * SVI_RHO_CAP * g_c, g_c)
+        g_c = max(0.0, min(float(c2[1]), g_vertex))
+        b_c = sgn * SVI_RHO_CAP * g_c
+        cand = _eval_abg(_opt_alpha(b_c, g_c), b_c, g_c)
         if cand[0] < best[0]:
             best = cand
 
-    # (iii) Lee boundary faces: gamma + s*beta = lee_cap -> gamma = lee_cap - s*beta -> 2-param WLS in (alpha, beta)
+    # (iii) Lee boundary faces: gamma + s*beta = lee_cap -> gamma = lee_cap - s*beta -> 2-param WLS + exact _opt_alpha
+    b_hi = SVI_RHO_CAP * lee_cap / (1.0 + SVI_RHO_CAP)
     for sgn in (-1.0, 1.0):
         rhs = (w_obs - lee_cap * z) * sw
         X2 = np.column_stack([ones * sw, (y - sgn * z) * sw])
         c2, _, _, _ = np.linalg.lstsq(X2, rhs, rcond=None)
         b_c = float(c2[1])
-        # Need sgn*b_c >= 0 and |b_c| <= RHO_CAP*(lee_cap - |b_c|) => |b_c| <= RHO_CAP*lee_cap/(1+RHO_CAP)
-        b_hi = SVI_RHO_CAP * lee_cap / (1.0 + SVI_RHO_CAP)
         b_c = max(0.0, min(b_c, b_hi)) if sgn > 0 else min(0.0, max(b_c, -b_hi))
         g_c = lee_cap - abs(b_c)
-        cand = _eval_abg(float(c2[0]), b_c, g_c)
+        cand = _eval_abg(_opt_alpha(b_c, g_c), b_c, g_c)
         if cand[0] < best[0]:
             best = cand
 
-    # (iv) Non-negativity boundary alpha = -sqrt(gamma^2 - beta^2) along unconstrained rho direction
-    rho_dir = max(-SVI_RHO_CAP, min(SVI_RHO_CAP, b0 / g0)) if g0 > 1e-12 else 0.0
-    phi = rho_dir * y + z - math.sqrt(max(1.0 - rho_dir * rho_dir, 0.0))
-    den = float(np.dot(ww * phi, phi))
-    if den > 1e-15:
-        g_c = max(0.0, min(float(np.dot(ww * phi, w_obs) / den), lee_cap / (1.0 + abs(rho_dir))))
-        b_c = rho_dir * g_c
+    # (iv) Deterministic 1-D profile minimization over rho in [-SVI_RHO_CAP, +SVI_RHO_CAP]
+    #      evaluating both (1) exact cone boundary alpha = -gamma * sqrt(1 - rho^2) and
+    #      (2) general feasible ray 2-param WLS in (alpha, gamma) with exact _opt_alpha.
+    def _eval_cone_rho(rho_v: float) -> Tuple[float, float, float, float]:
+        c_cone = math.sqrt(max(1.0 - rho_v * rho_v, 0.0))
+        phi = rho_v * y + z - c_cone
+        den = float(np.dot(ww * phi, phi))
+        g_max = lee_cap / (1.0 + abs(rho_v))
+        if den > 1e-15:
+            g_c = max(0.0, min(float(np.dot(ww * phi, w_obs) / den), g_max))
+        else:
+            g_c = 0.0
+        b_c = rho_v * g_c
         a_c = -math.sqrt(max(g_c * g_c - b_c * b_c, 0.0))
-        cand = _eval_abg(a_c, b_c, g_c)
-        if cand[0] < best[0]:
-            best = cand
+        return _eval_abg(a_c, b_c, g_c)
+
+    def _eval_ray_rho(rho_v: float) -> Tuple[float, float, float, float]:
+        sv = rho_v * sy + sz
+        svv = rho_v * rho_v * syy + 2.0 * rho_v * syz + szz
+        svw = rho_v * syw + szw
+        den = svv - (sv * sv) / w_sum
+        g_max = lee_cap / (1.0 + abs(rho_v))
+        if den > 1e-15:
+            g_c = max(0.0, min((svw - (sv * sw_wobs) / w_sum) / den, g_max))
+        else:
+            g_c = 0.0
+        b_c = rho_v * g_c
+        return _eval_abg(_opt_alpha(b_c, g_c), b_c, g_c)
+
+    def _golden_refine(eval_fn, lo: float, hi: float) -> Tuple[float, float, float, float]:
+        inv_phi = 0.5 * (math.sqrt(5.0) - 1.0)
+        inv_phi2 = 1.0 - inv_phi
+        a_l, b_r = lo, hi
+        c_pt = a_l + inv_phi2 * (b_r - a_l)
+        d_pt = a_l + inv_phi * (b_r - a_l)
+        fc = eval_fn(c_pt)
+        fd = eval_fn(d_pt)
+        best_loc = fc if fc[0] <= fd[0] else fd
+        for _ in range(70):
+            if b_r - a_l <= 1e-13:
+                break
+            if fc[0] <= fd[0]:
+                b_r = d_pt
+                d_pt, fd = c_pt, fc
+                c_pt = a_l + inv_phi2 * (b_r - a_l)
+                fc = eval_fn(c_pt)
+                if fc[0] < best_loc[0]:
+                    best_loc = fc
+            else:
+                a_l = c_pt
+                c_pt, fc = d_pt, fd
+                d_pt = a_l + inv_phi * (b_r - a_l)
+                fd = eval_fn(d_pt)
+                if fd[0] < best_loc[0]:
+                    best_loc = fd
+        fm = eval_fn(0.5 * (a_l + b_r))
+        return fm if fm[0] < best_loc[0] else best_loc
+
+    rho_dir = max(-SVI_RHO_CAP, min(SVI_RHO_CAP, b0 / g0)) if g0 > 1e-12 else 0.0
+    rho_grid = np.unique(
+        np.concatenate([
+            np.linspace(-SVI_RHO_CAP, SVI_RHO_CAP, 65),
+            np.array([-SVI_RHO_CAP, 0.0, rho_dir, SVI_RHO_CAP], dtype=float),
+        ])
+    )
+    n_g = len(rho_grid)
+    for eval_fn in (_eval_cone_rho, _eval_ray_rho):
+        vals = [eval_fn(float(rv)) for rv in rho_grid]
+        sses = [v[0] for v in vals]
+        # Track best grid sample directly
+        for v in vals:
+            if v[0] < best[0]:
+                best = v
+        # Identify local minima indices (including endpoints) and refine top 2 distinct brackets
+        loc_min = []
+        for idx in range(n_g):
+            left_ok = (idx == 0) or (sses[idx] <= sses[idx - 1])
+            right_ok = (idx == n_g - 1) or (sses[idx] <= sses[idx + 1])
+            if left_ok and right_ok:
+                loc_min.append(idx)
+        loc_min.sort(key=lambda i: (sses[i], i))
+        chosen_brackets: List[Tuple[int, int]] = []
+        for idx in loc_min:
+            lo_i = max(0, idx - 1)
+            hi_i = min(n_g - 1, idx + 1)
+            if any(not (hi_i <= b_lo or lo_i >= b_hi) for b_lo, b_hi in chosen_brackets):
+                continue
+            chosen_brackets.append((lo_i, hi_i))
+            if len(chosen_brackets) >= 2:
+                break
+        for lo_i, hi_i in chosen_brackets:
+            if hi_i > lo_i:
+                ref = _golden_refine(eval_fn, float(rho_grid[lo_i]), float(rho_grid[hi_i]))
+                if ref[0] < best[0]:
+                    best = ref
 
     return best
 
@@ -503,14 +608,29 @@ def _nelder_mead_2d(
     x_tol: float = 1e-12,
     f_tol: float = 1e-15,
 ) -> Tuple[np.ndarray, float, int, bool]:
-    """Deterministic 2-D Nelder-Mead optimizer (pure NumPy, zero external dependencies)."""
-    simplex = np.array([
-        x0.copy(),
-        x0 + np.array([step[0], 0.0]),
-        x0 + np.array([0.0, step[1]]),
-    ], dtype=float)
-    fvals = np.array([func(simplex[0]), func(simplex[1]), func(simplex[2])], dtype=float)
-    evals = 3
+    """Deterministic 2-D Nelder-Mead optimizer (pure NumPy, strict eval budget)."""
+    if max_evals <= 0:
+        raise ValueError("max_evals must be >= 1")
+
+    verts = [
+        np.asarray(x0, dtype=float).copy(),
+        np.asarray(x0, dtype=float) + np.array([float(step[0]), 0.0], dtype=float),
+        np.asarray(x0, dtype=float) + np.array([0.0, float(step[1])], dtype=float),
+    ]
+    f_init: List[float] = []
+    evals = 0
+    for v in verts:
+        if evals >= max_evals:
+            break
+        f_init.append(float(func(v)))
+        evals += 1
+
+    if len(f_init) < 3:
+        best_i = int(np.argmin(f_init))
+        return verts[best_i].copy(), float(f_init[best_i]), evals, False
+
+    simplex = np.array(verts, dtype=float)
+    fvals = np.array(f_init, dtype=float)
 
     converged = False
     while evals < max_evals:
@@ -525,14 +645,19 @@ def _nelder_mead_2d(
             break
         centroid = 0.5 * (simplex[0] + simplex[1])
         xr = centroid + (centroid - simplex[2])
-        fr = func(xr)
+        if evals >= max_evals:
+            break
+        fr = float(func(xr))
         evals += 1
         if fvals[0] <= fr < fvals[1]:
             simplex[2], fvals[2] = xr, fr
             continue
         if fr < fvals[0]:
+            if evals >= max_evals:
+                simplex[2], fvals[2] = xr, fr
+                break
             xe = centroid + 2.0 * (xr - centroid)
-            fe = func(xe)
+            fe = float(func(xe))
             evals += 1
             if fe < fr:
                 simplex[2], fvals[2] = xe, fe
@@ -540,25 +665,34 @@ def _nelder_mead_2d(
                 simplex[2], fvals[2] = xr, fr
             continue
         # Contraction
+        if evals >= max_evals:
+            break
         if fr < fvals[2]:
             xc = centroid + 0.5 * (xr - centroid)
-            fc = func(xc)
+            fc = float(func(xc))
             evals += 1
             if fc <= fr:
                 simplex[2], fvals[2] = xc, fc
                 continue
         else:
             xc = centroid + 0.5 * (simplex[2] - centroid)
-            fc = func(xc)
+            fc = float(func(xc))
             evals += 1
             if fc < fvals[2]:
                 simplex[2], fvals[2] = xc, fc
                 continue
         # Shrink
+        shrunk_all = True
         for i in (1, 2):
-            simplex[i] = simplex[0] + 0.5 * (simplex[i] - simplex[0])
-            fvals[i] = func(simplex[i])
+            if evals >= max_evals:
+                shrunk_all = False
+                break
+            xs = simplex[0] + 0.5 * (simplex[i] - simplex[0])
+            fs = float(func(xs))
             evals += 1
+            simplex[i], fvals[i] = xs, fs
+        if not shrunk_all:
+            break
 
     order = np.argsort(fvals, kind="mergesort")
     return simplex[order[0]], float(fvals[order[0]]), evals, converged
