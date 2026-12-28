@@ -356,3 +356,122 @@ def test_bitwise_determinism_and_batch_vs_persistent_parity(tmp_path, real_price
         p1 = (out_p1 / fname).read_bytes()
         assert b1 == b2, f"non-deterministic across 2 batch runs: {fname}"
         assert b1 == p1, f"BatchPricerBridge != PersistentPricerBridge in {fname}"
+
+
+# ======================================================================================
+# 7. OE-40 §7 Smile-Mark Hook (enabled ONLY when OE-31 slice registry is supplied)
+# ======================================================================================
+def test_oe40_smile_hook_sticky_strike_vs_moneyness_and_extrapolation(tmp_path, persistent_bridge, real_pricer):
+    # Synthetic OE-31 slice registry with one skewed feasible SVI slice and one thin FLAT slice
+    registry = {
+        "SYN_A_2025-01-08_2025-04-09": {
+            "slice_id": "SYN_A_2025-01-08_2025-04-09",
+            "ticker": "SYN_A",
+            "date": "2025-01-08",
+            "expiry": "2025-04-09",
+            "spot": 100.0,
+            "rate": 0.05,
+            "dividend": 0.0,
+            "T_years": 0.25,
+            "F": 100.0 * np.exp(0.05 * 0.25),
+            "k_min": -0.15,
+            "k_max": 0.15,
+            "feasibility": "feasible",
+            "model_selected": "SVI",
+            "flat_sigma": 0.36,
+            "qtv_params": None,
+            "svi_params": {"a": 0.02, "b": 0.10, "rho": -0.5, "m": 0.0, "sigma": 0.15},
+        },
+        "SYN_A_THIN": {
+            "slice_id": "SYN_A_THIN",
+            "ticker": "SYN_A",
+            "date": "2025-01-08",
+            "expiry": "2025-04-09",
+            "spot": 100.0,
+            "rate": 0.05,
+            "dividend": 0.0,
+            "T_years": 0.25,
+            "F": 100.0 * np.exp(0.05 * 0.25),
+            "k_min": -0.05,
+            "k_max": 0.05,
+            "feasibility": "thin",
+            "model_selected": "FLAT",
+            "flat_sigma": 0.30,
+            "qtv_params": None,
+            "svi_params": None,
+        },
+    }
+
+    raw_smile_book = {
+        "valuation_label": "SMILE-HOOK-TEST",
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": 100.0, "rate": 0.05, "dividend": 0.0}},
+        "positions": [
+            {
+                "id": "p_sticky_strike", "underlying": "SYN_A", "instrument": "option", "type": "put",
+                "exercise": "european", "strike": 95.0, "expiry": 0.25,
+                "vol_source": "smile:SYN_A_2025-01-08_2025-04-09", "quantity": 5, "multiplier": 100,
+            },
+            {
+                "id": "p_sticky_moneyness", "underlying": "SYN_A", "instrument": "option", "type": "put",
+                "exercise": "european", "strike": 95.0, "expiry": 0.25,
+                "vol_source": "smile:SYN_A_2025-01-08_2025-04-09", "smile_stickiness": "sticky_moneyness",
+                "quantity": 5, "multiplier": 100,
+            },
+            {
+                "id": "p_extrap_wing", "underlying": "SYN_A", "instrument": "option", "type": "call",
+                "exercise": "european", "strike": 130.0, "expiry": 0.25,
+                "vol_source": "smile:SYN_A_2025-01-08_2025-04-09", "quantity": 2, "multiplier": 100,
+            },
+            {
+                "id": "p_thin_slice", "underlying": "SYN_A", "instrument": "option", "type": "call",
+                "exercise": "european", "strike": 100.0, "expiry": 0.25,
+                "vol_source": "smile:SYN_A_THIN", "quantity": 2, "multiplier": 100,
+            },
+        ],
+    }
+
+    # Without smile_slices registry, smile:<slice_id> MUST STILL be rejected!
+    with pytest.raises(oe40.SmileHookDisabledError, match="disabled"):
+        oe40.validate_book(raw_smile_book)
+
+    # Missing slice_id in provided registry raises InvalidBookError
+    bad_id = copy.deepcopy(raw_smile_book)
+    bad_id["positions"][0]["vol_source"] = "smile:DOES_NOT_EXIST"
+    with pytest.raises(oe40.InvalidBookError, match="not found in smile_slices"):
+        oe40.validate_book(bad_id, smile_slices=registry)
+
+    # With registry supplied, validates and evaluates cleanly
+    book = oe40.validate_book(raw_smile_book, smile_slices=registry)
+    out = oe40.evaluate_book(book, persistent_bridge, run_invariants=True, smile_slices=registry)
+    pos = out.positions.set_index("id")
+    assert bool(pos.loc["p_sticky_strike", "smile_extrapolated"]) is False
+    assert bool(pos.loc["p_sticky_moneyness", "smile_extrapolated"]) is False
+    assert bool(pos.loc["p_extrap_wing", "smile_extrapolated"]) is True   # K=130 -> k > k_max=0.15
+    assert bool(pos.loc["p_thin_slice", "smile_extrapolated"]) is True    # thin slice -> extrapolated=True
+
+    # Sticky-strike and sticky-moneyness have identical base price, but DIFFER under spot shock (due to negative skew!)
+    assert float(pos.loc["p_sticky_strike", "value_usd"]) == float(pos.loc["p_sticky_moneyness", "value_usd"])
+    _, scen_pos = oe40.run_scenarios(book, oe40._evaluate_positions_batch(book, persistent_bridge, {"SYN_A": 0}, {"SYN_A": 0}), persistent_bridge, smile_slices=registry)
+    row_ss = [r for r in scen_pos[(-10, 0)] if r["id"] == "p_sticky_strike"][0]
+    row_sm = [r for r in scen_pos[(-10, 0)] if r["id"] == "p_sticky_moneyness"][0]
+    assert row_ss["vol_shocked"] != row_sm["vol_shocked"]
+    assert row_ss["value_usd"] != row_sm["value_usd"]
+
+    # Invariants INV-1, INV-2, INV-3, INV-5 pass on smile-marked book
+    assert out.invariants["INV-1"]["passed"] is True
+    assert out.invariants["INV-2"]["passed"] is True
+    assert out.invariants["INV-3"]["passed"] is True
+    assert out.invariants["INV-5"]["passed"] is True
+
+    # CLI --smile-slices end-to-end check
+    book_p = tmp_path / "smile_book.json"
+    reg_p = tmp_path / "slices.json"
+    out_p = tmp_path / "cli_out"
+    book_p.write_text(json.dumps(raw_smile_book), encoding="utf-8")
+    reg_p.write_text(json.dumps(registry), encoding="utf-8")
+    assert oe40.main([
+        "--book", str(book_p), "--out", str(out_p), "--pricer-bin", str(real_pricer),
+        "--bridge", "persistent", "--smile-slices", str(reg_p),
+    ]) == 0
+    assert (out_p / "oe40_positions.csv").is_file()
