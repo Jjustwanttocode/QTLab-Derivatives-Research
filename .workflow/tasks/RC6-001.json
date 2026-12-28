@@ -1,0 +1,49 @@
+{
+    "task_id":  "RC6-001",
+    "parent_id":  "",
+    "workstream":  "shared",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "running",
+    "correction_round":  0,
+    "title":  "RC6: OE-60 integrated offline demo and final release documentation",
+    "inputs":  [
+                   "origin/main:1ef11c0",
+                   "d7ad4bc",
+                   "bd3ba23",
+                   "d886908:.workflow/memory/reviews/REV-OE-60-DOM-R1.json"
+               ],
+    "file_ownership":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "docs/release_replay_plan.md",
+                           "docs/oe00_release_map.md",
+                           "docs/oe10_spec.md",
+                           "docs/oe10_iv_quality_note.md",
+                           "docs/oe11_batch_benchmark.md",
+                           "docs/oe60_release_report.md",
+                           "python/qtlab_research/oe60_release_demo.py",
+                           "python/tests/test_oe60_release_demo.py",
+                           ".workflow/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-28T13:05:50Z",
+    "updated_at":  "2026-12-28T13:05:54Z"
+}
