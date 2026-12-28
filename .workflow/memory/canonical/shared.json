@@ -1,6 +1,6 @@
 {
     "workstream":  "shared",
-    "updated_at":  "2026-12-27T17:51:25Z",
+    "updated_at":  "2026-12-28T13:07:40Z",
     "records":  [
                     {
                         "id":  "MEM-PROP-VERIFY-001",
@@ -397,6 +397,35 @@
                         "supersedes":  "",
                         "resolution_note":  "Accepted owner-scoped RC2-RC6 autonomous publication authorization for this run; policy files and GitHub protections unchanged.",
                         "timestamp":  "2026-12-27T17:51:25Z",
+                        "version":  1
+                    },
+                    {
+                        "id":  "MEM-PROP-OE60-RC6",
+                        "proposal_id":  "PROP-OE60-RC6",
+                        "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC6-RES",
+                        "accepted_by":  "lead",
+                        "workstream":  "shared",
+                        "record_type":  "verified_finding",
+                        "status":  "accepted",
+                        "title":  "OE-60 integrated offline end-to-end release demo, RC1-RC6 release reconciliation, closed REV-OE-60-DOM-R1, and mandatory methodological disclosures",
+                        "content":  "Final release-series consolidation for RC6 (branch shared/RC6-oe60-offline-demo-release onto main@1ef11c0; docs/oe60_release_report.md, docs/oe00_release_map.md, docs/release_replay_plan.md). Integrated offline end-to-end release demo (python/qtlab_research/oe60_release_demo.py, python/tests/test_oe60_release_demo.py): runs from one command with zero network calls, zero credentials, zero paid data, and zero scipy imports; stamps data_provenance=\"synthetic_offline_only\" and SYNTHETIC_BANNER across all outputs; bitwise-deterministic across runs on all 4 offline outputs (demo_summary.json, demo_report.md, oe40_risk_table.md, oe31_offline_slice_registry.json); assembles OE-11 (BatchPricerBridge==PersistentPricerBridge, max_abs_diff=0.0), OE-10 (named K=108 put unidentified with 6 flags vs reliable V1 ATM control), OE-30 (23=7+16 row conservation across injected defect states), OE-31 (5 feasible + 1 thin offline slices, FLAT/QTV/SVI/BEST), OE-40 (4-position 35-scenario smile-marked book with INV-1..5 all_passed=true and Taylor residuals), and auto-discovered OE-20/OE-50/OE-51 optional engine spot checks (all 3 checked when sibling binaries exist, including OE-51 \"no American simulation\" guard, reporting binary_not_supplied honestly when absent); optional --compare-cache mode writes strictly separated empirical_cache_summary.json/md (data_provenance=\"cached_market_outputs_separate\", mixed_with_offline_fixture=false). Reconciled review \u0026 public release ledger: closed REV-OE-60-DOM-R1 (verdict=pass, 0 defects; resolving DEF-OE60-DOM-1/2 and REV-OE-60-IMPL NOTE-1 moving [^oe10-w4-note] to bottom of docs/oe10_spec.md) and REV-OE-60-IMPL (pass_with_notes, 0 defects); full RC1-RC5 merged baseline on main: RC1 PR #8 (5db560f: M2A + OE-11 + OE-10 + .gitattributes *.pdf binary), RC2 PR #9 (06dbcd4: M2B causal EWMA study), RC3 PR #10 (97f74b6: OE-20 + OE-50 + OE-51 + uniform01_from_u64 \u0026 strict oe51_mc_cli hardening), RC4 PR #11 (d6dd556: OE-21 + OE-30 + opt-in env-var cache tests \u0026 offline enforce_census=True), RC5 PR #12 (1ef11c0: OE-40 + OE-31 + single opt-in s7 smile hook + pure-numpy Nelder-Mead/Zeliade hardening), with RC6 finalizing OE-60 and preserving the original local-only rehearsal branch shared/OE-00-local-integration @ d886908 untouched and unpublished (historical d7ad4bc clean-build audit: MSVC 19.52.37029.0 /W4 /fp:precise 31/31 targets 0 warnings, 8/8 CTest, 431/431 pytest). Mandatory methodological disclosures \u0026 non-claims preserved intact: (1) OE-10 untuned T5 overall false-alarm miss (27.79% \u003e 10%, 0/445 near-ATM) and T8 quote-noise blind spot (deep-ITM low-vol K=115 put err 0.1212); (2) continuous dividend-yield q convention in M1/M2A/OE-10/OE-20/OE-31/OE-40; (3) OE-21 strictly exploratory (exploratory=True, promotion_of_097_authorized=False) with runtime-verified LF UTF-8 s8 seal feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 (status=pending_data); (4) OE-31 single-expiry only (max 2 expiries/date), dates_previously_inspected=true, wing extrapolation hazard, SVI=222 (39+183) across 967 evaluated + 2 pre-failed w_nonpositive -\u003e 224 affected; (5) OE-50 mandatory non-PIT warning verbatim (\"Ex-dates and amounts are taken from the cache after the fact; announcement timing is unverified; not a point-in-time result.\", retrospective=true, exploratory=true); (6) OE-51 explicit NO American Monte Carlo simulation claim (T10 rejects exercise=\"american\"), per-binary replay only; (7) MSTR no_data (0 cached option rows), unknown DoltHub quote_size and EOD last_quote_time, constant-parameter GBM throughout, and strict non-claim that theoretical model outputs are never executable quotes and research results are never promoted to a validated trading edge.",
+                        "evidence_refs":  [
+                                              "python/qtlab_research/oe60_release_demo.py",
+                                              "python/tests/test_oe60_release_demo.py",
+                                              "docs/oe60_release_report.md",
+                                              "docs/oe00_release_map.md",
+                                              "docs/release_replay_plan.md",
+                                              "README.md",
+                                              "ROADMAP.md"
+                                          ],
+                        "assumptions":  [
+                                            "Offline release demo carries data_provenance=\"synthetic_offline_only\" and is never presented as a market result",
+                                            "Original rehearsal branch shared/OE-00-local-integration @ d886908 remains local-only and unpublished while RC1-RC6 form the clean public release series on main",
+                                            "All mandatory methodological disclosures (OE-10 T5/T8, continuous q, OE-21 exploratory/s8 seal, OE-31 single-expiry/prior-dates, OE-50 non-PIT, OE-51 no-American-MC, MSTR no_data, unknown sizes/timestamps, no trading-edge claim) remain binding"
+                                        ],
+                        "supersedes":  "",
+                        "resolution_note":  "Accepted final OE-60 RC6 consolidated release finding with all mandatory disclosures.",
+                        "timestamp":  "2026-12-28T13:07:40Z",
                         "version":  1
                     }
                 ]

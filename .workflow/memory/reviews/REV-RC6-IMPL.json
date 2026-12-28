@@ -1,0 +1,54 @@
+{
+    "review_id":  "REV-RC6-IMPL",
+    "task_id":  "RC6-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "b59d789a-cc7e-4f29-b04d-33e60b119c6d",
+    "independent_initial":  true,
+    "verdict":  "pass",
+    "findings":  [
+                     "Diff and scope verified on shared/RC6-oe60-offline-demo-release @ 89537f22a4a2e679ea3ad177ad6e6db9b86caed7 over origin/main @ 1ef11c07a15007e3d04953ea2f0af8f307420ecd: exactly 7 non-.workflow files changed/added (README.md, ROADMAP.md, docs/release_replay_plan.md, docs/oe00_release_map.md, docs/oe60_release_report.md, python/qtlab_research/oe60_release_demo.py, python/tests/test_oe60_release_demo.py); zero edits to cpp/, CMakeLists.txt, .gitattributes, or docs/reports/*.pdf.",
+                     "26-file intentional delta classification table in docs/oe60_release_report.md matches git diff --name-status d886908 HEAD -- \u0027:!.workflow\u0027 26/26 with zero omissions, zero duplicates, and zero A/M status mismatches; oe60_release_demo.py and test_oe60_release_demo.py are byte-identical to d886908.",
+                     "AST import and static guard audit confirmed zero scipy imports across python/qtlab_research/*.py and python/tests/*.py (scipy not installed in venv), zero pytest.skip/skipif in test_oe60_release_demo.py, and zero network imports in oe60_release_demo.py and test_oe60_release_demo.py; all 3 PDFs have valid %PDF- headers, all 6 tests/fixtures/oe20/* files are LF-only, and OE-21 s8 UTF-8 LF seal verified as feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88.",
+                     "outputs/rc6_verified_demo/{demo_summary.json,demo_report.md,oe31_offline_slice_registry.json,oe40_risk_table.md} verified programmatically: data_provenance==synthetic_offline_only, oe11 bitwise_identical==true (max_abs_diff=0.0), K108 identifiability==unidentified (6 flags, exact refinement gap), oe30 row_conservation_exact==true (23=7+16), oe31 5 feasible + 1 thin slices, oe40 INV-1..5 all_passed==true with exact underlying sums and Taylor residuals, and all 3 optional engines checked (incl. oe51 american_rejected_correctly==true).",
+                     "Clean MSVC 19.52.37029.0 / Ninja Multi-Config Release build in \u003cTEMP\u003e\\rc6_rev_impl built all 4 executables (bsm_pricer_cli, test_oe20_benchmark, test_oe50_discrete_div, oe51_mc_cli) with 0 compiler warnings; pytest python/tests/test_oe60_release_demo.py with QTLAB_REQUIRE_REAL_PRICER=1 passed 2/2 (0 skipped) both with all 4 binaries present and with optional sibling binaries omitted (reporting binary_not_supplied cleanly).",
+                     "Independent CLI demo replay in \u003cTEMP\u003e\\rc6_rev_impl_demo matched outputs/rc6_verified_demo/demo_summary.json across all oe11/oe10/oe30/oe31/oe40/optional_engines metrics (excluding fresh build binary SHA-256s) and produced byte-identical oe31_offline_slice_registry.json and oe40_risk_table.md; adversarial checks verified FileNotFoundError on missing QTLAB_OE20_REF_BIN and pytest.fail (2 errors, 0 skipped) when bsm_pricer_cli is missing under QTLAB_REQUIRE_REAL_PRICER=1.",
+                     "Outgoing history 1ef11c0..HEAD (5bbb3ff, 89537f2) uses GitHub no-reply author/committer identity and has zero personal paths, emails, or credentials across both code/docs and .workflow/ diffs; verify-setup.ps1 passed all checks; \u003cTEMP\u003e\\rc6_rev_impl* directories deleted and repo-oe kept free of build/."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/oe60_release_demo.py",
+                          "python/tests/test_oe60_release_demo.py",
+                          "docs/oe60_release_report.md",
+                          "docs/oe00_release_map.md",
+                          "docs/release_replay_plan.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          "outputs/rc6_verified_demo/demo_summary.json",
+                          "outputs/rc6_verified_demo/demo_report.md",
+                          "outputs/rc6_verified_demo/oe31_offline_slice_registry.json",
+                          "outputs/rc6_verified_demo/oe40_risk_table.md"
+                      ],
+    "commands_executed":  [
+                              "git log --format=\"%H %an \u003c%ae\u003e %cn \u003c%ce\u003e %s\" 1ef11c07a15007e3d04953ea2f0af8f307420ecd..HEAD",
+                              "git diff --name-status 1ef11c07a15007e3d04953ea2f0af8f307420ecd..HEAD",
+                              "git diff --name-status d886908 HEAD -- \u0027:!.workflow\u0027",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1",
+                              "..\\repo\\.venv\\Scripts\\python.exe -c \u003c26-file classification, OE-21 s8 seal, AST import, and arithmetic invariant audit\u003e",
+                              "VsDevCmd.bat (VS 18) \u0026\u0026 cmake -S . -B \u003cTEMP\u003e\\rc6_rev_impl -G \"Ninja Multi-Config\" \u0026\u0026 cmake --build \u003cTEMP\u003e\\rc6_rev_impl --config Release --target bsm_pricer_cli test_oe20_benchmark test_oe50_discrete_div oe51_mc_cli",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\rc6_rev_impl\\Release\\bsm_pricer_cli.exe ..\\repo\\.venv\\Scripts\\python.exe -m pytest python/tests/test_oe60_release_demo.py -v -ra",
+                              "..\\repo\\.venv\\Scripts\\python.exe -B -m qtlab_research.oe60_release_demo --output-dir \u003cTEMP\u003e\\rc6_rev_impl_demo --pricer-bin \u003cTEMP\u003e\\rc6_rev_impl\\Release\\bsm_pricer_cli.exe",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\rc6_rev_impl_only_bsm\\bsm_pricer_cli.exe ..\\repo\\.venv\\Scripts\\python.exe -m pytest python/tests/test_oe60_release_demo.py -v -ra",
+                              "..\\repo\\.venv\\Scripts\\python.exe -B -m qtlab_research.oe60_release_demo --output-dir \u003cTEMP\u003e\\rc6_rev_impl_demo_missing --pricer-bin \u003cTEMP\u003e\\rc6_rev_impl_only_bsm\\bsm_pricer_cli.exe",
+                              "QTLAB_OE20_REF_BIN=\u003cTEMP\u003e\\rc6_rev_impl_only_bsm\\nonexistent_oe20.exe ..\\repo\\.venv\\Scripts\\python.exe -c \u003coe60.run_offline_demo FileNotFoundError check\u003e",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\nonexistent_rc6_bsm.exe ..\\repo\\.venv\\Scripts\\python.exe -m pytest python/tests/test_oe60_release_demo.py -v -ra"
+                          ],
+    "assumptions":  [
+                        "Independent build/runtime verification covered the 4 Release executables and test_oe60_release_demo.py plus demo CLI parity; full 8/8 CTest and 434-test pytest suite were not re-executed by this reviewer because 1ef11c0..HEAD makes zero changes to cpp/, CMakeLists.txt, or pre-RC6 python/ modules (PR CI runs the full matrix).",
+                        "Populated --compare-cache output against cached empirical outputs/oe20..oe51 was not run locally because outputs/ contains only rc6_verified_demo/; absent-outputs --compare-cache separation was verified via test_compare_cache_writes_strictly_separate_files."
+                    ],
+    "timestamp":  "2026-12-28T13:36:06Z",
+    "version":  1
+}
