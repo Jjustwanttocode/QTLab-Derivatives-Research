@@ -1,0 +1,123 @@
+{
+  "valuation_label": "SYN-2026-12-27",
+  "currency": "USD",
+  "markets": {
+    "SYN_A": {
+      "spot": 100.0,
+      "rate": 0.05,
+      "dividend": 0.0
+    },
+    "SYN_B": {
+      "spot": 250.0,
+      "rate": 0.05,
+      "dividend": 0.02
+    }
+  },
+  "positions": [
+    {
+      "id": "a_call_eur",
+      "underlying": "SYN_A",
+      "instrument": "option",
+      "type": "call",
+      "exercise": "european",
+      "strike": 100.0,
+      "expiry": 0.25,
+      "vol": 0.25,
+      "quantity": 10,
+      "multiplier": 100
+    },
+    {
+      "id": "a_put_amer",
+      "underlying": "SYN_A",
+      "instrument": "option",
+      "type": "put",
+      "exercise": "american",
+      "strike": 95.0,
+      "expiry": 0.5,
+      "vol": 0.25,
+      "steps": 500,
+      "quantity": -8,
+      "multiplier": 100
+    },
+    {
+      "id": "a_straddle_call",
+      "underlying": "SYN_A",
+      "instrument": "option",
+      "type": "call",
+      "exercise": "european",
+      "strike": 100.0,
+      "expiry": 0.5,
+      "vol": 0.22,
+      "quantity": -5,
+      "multiplier": 100
+    },
+    {
+      "id": "a_straddle_put",
+      "underlying": "SYN_A",
+      "instrument": "option",
+      "type": "put",
+      "exercise": "european",
+      "strike": 100.0,
+      "expiry": 0.5,
+      "vol": 0.22,
+      "quantity": -5,
+      "multiplier": 100
+    },
+    {
+      "id": "a_stock_hedge",
+      "underlying": "SYN_A",
+      "instrument": "stock",
+      "quantity": -350
+    },
+    {
+      "id": "b_call_amer",
+      "underlying": "SYN_B",
+      "instrument": "option",
+      "type": "call",
+      "exercise": "american",
+      "strike": 260.0,
+      "expiry": 0.5,
+      "vol": 0.30,
+      "steps": 500,
+      "quantity": 6,
+      "multiplier": 100
+    },
+    {
+      "id": "b_put_eur",
+      "underlying": "SYN_B",
+      "instrument": "option",
+      "type": "put",
+      "exercise": "european",
+      "strike": 230.0,
+      "expiry": 0.25,
+      "vol": 0.28,
+      "quantity": -4,
+      "multiplier": 100
+    },
+    {
+      "id": "a_expired_call",
+      "underlying": "SYN_A",
+      "instrument": "option",
+      "type": "call",
+      "exercise": "european",
+      "strike": 100.0,
+      "expiry": 0.0,
+      "vol": 0.20,
+      "quantity": 2,
+      "multiplier": 100
+    },
+    {
+      "id": "b_zero_vol_put",
+      "underlying": "SYN_B",
+      "instrument": "option",
+      "type": "put",
+      "exercise": "american",
+      "strike": 240.0,
+      "expiry": 0.25,
+      "vol": 0.0,
+      "steps": 500,
+      "quantity": 3,
+      "multiplier": 100
+    }
+  ]
+}
