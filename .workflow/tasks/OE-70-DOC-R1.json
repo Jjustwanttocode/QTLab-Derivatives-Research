@@ -1,0 +1,37 @@
+{
+    "task_id":  "OE-70-DOC-R1",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "f0581531-0fdb-4bcd-8096-cf2f29537320",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-70 R1 Spec Label Sync",
+    "inputs":  [
+                   ".workflow/memory/reviews/REV-OE-70-IMPL.json",
+                   ".workflow/memory/reviews/REV-OE-70-DOM.json"
+               ],
+    "file_ownership":  [
+                           "docs/oe70_spec.md"
+                       ],
+    "artifact_paths":  "docs/oe70_spec.md",
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Reconciled docs/oe70_spec.md sections 5.1, 5.2, and 6 with runtime enums/keys: priceable_status in {\"priceable\",\"unusable_model_input\",\"invalid_vol_shock\",\"invalid_spot\",\"pricing_failure\"}, scenario_status in {\"ok\",\"flagged\",\"incomplete\"}, invariants.curve_status_summary.n_bound_slices, and oe60_release_demo invariants.INV-6.",
+                             "Added transparent note in section 5.1 clarifying base-extrapolated sticky_moneyness positions moving into support under shock (n_base_smile_extrapolated / base_smile_extrapolated_ids vs shocked scenario_status / flags).",
+                             "Verified 0 private path/email/handoff-filename hits and clean git diff --check on docs/oe70_spec.md."
+                         ],
+    "findings":  [
+                     "DEF-OE70-IMPL-04 and REV-OE-70-DOM doc label notes resolved strictly within owned file docs/oe70_spec.md."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead reviews docs/oe70_spec.md alongside OE-70-CORR-R1 before R1 re-review.",
+    "created_at":  "2026-12-28T15:18:46Z",
+    "updated_at":  "2026-12-28T15:20:43Z"
+}

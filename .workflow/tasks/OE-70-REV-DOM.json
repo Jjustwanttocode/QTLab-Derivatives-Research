@@ -1,0 +1,54 @@
+{
+    "task_id":  "OE-70-REV-DOM",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "455a94ec-b6aa-4dce-b4ff-e0e79bcce8f2",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-70 Independent Domain \u0026 Evidence Audit",
+    "inputs":  [
+                   "docs/oe70_spec.md",
+                   "docs/oe40_spec.md",
+                   "docs/oe31_note.md",
+                   "docs/oe60_release_report.md",
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe60_release_demo.py"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-70-DOM.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-70-DOM.json",
+    "commands_executed":  [
+                              "git diff --name-only 67a749e2069b21878193d6de861ab9cf81652594..94aade6d2cf59892282282bd03d223c86d24b13a",
+                              "git diff 67a749e2069b21878193d6de861ab9cf81652594..94aade6d2cf59892282282bd03d223c86d24b13a -- cpp/ CMakeLists.txt python/qtlab_research/oe31_smile.py (0 diff) + privacy Select-String scan (0 hits)",
+                              "\u003cVENV_PYTHON\u003e -m pytest python/tests/test_oe70_reliability.py python/tests/test_oe40_risk.py python/tests/test_oe60_release_demo.py python/tests/test_oe31_smile.py -v (QTLAB_REQUIRE_REAL_PRICER=1 -\u003e 52 passed in 162.00s)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_dom_audit.py (independent math.erf BSM vs bsm_pricer_cli.exe across RC6 probe, 105 multi-slice European evaluations, SYN_B isolation, w(k)\u003c=0 partial result, and oe60_release_demo)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_edge_audit.py (offsetting zero-PnL risk_table+scenarios, base-outside-shock-in edge case, CSV empty-string null check, taxonomy verification)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_compat_audit.py (oe40_sample_book INV-1..6, oe70_multi_slice INV-1..6 maxima, oe60 optional engines)"
+                          ],
+    "observed_results":  [
+                             "52/52 pytest checks passed in 162.00s with QTLAB_REQUIRE_REAL_PRICER=1.",
+                             "RC6 probe (+10%/0): analytic +$727.6677063148229 vs engine +$727.6677063148243 (diff 1.364e-12; 0.0 diff with smile_slices omitted), flags=\"smile_extrapolated\", scenario_status=\"flagged\".",
+                             "Multi-slice 35-scenario European BSM audit (105 checks): max_unit_price_err=1.421e-14, max_pnl_err=4.093e-12; INV-1..6 all_passed=True; SYN_B warning isolation verified across all 35 scenarios.",
+                             "Raw w(k)\u003c=0 under shock produces unusable_model_input (no 1e-12 clamping), empty-string CSV null, scenario_status=\"incomplete\", and separate Taylor totals; oe60_release_demo preserves all prior keys and reports INV-6=True."
+                         ],
+    "findings":  [
+                     "PASS_MATHEMATICS_RC6_PROBE: Independent stdlib math.erf closed-form European BSM matches compiled build/Release/bsm_pricer_cli.exe via oe40_risk.evaluate_book at +10%/0 shock: k1 = -0.0953101798043249, w(k1) = 0.012360405114803135, sigma1 = 0.22235471764550566, analytic sticky_moneyness PnL = +$727.6677063148229 vs engine +$727.6677063148243 (diff 1.364e-12; 0.0 diff between smile_slices=registry and smile_slices=None; NOT sticky-strike +$696.6186224182750), flags=\"smile_extrapolated\", scenario_status=\"flagged\", INV-1..6 all_passed=True.",
+                     "PASS_MULTI_SLICE_35_SCENARIOS: Across all 3 European smile legs x 35 scenarios (105 checks) in python/tests/fixtures/oe70_multi_slice_book.json + oe70_multi_slice_registry.json, independent math.erf recalculation matches real bsm_pricer_cli.exe within max_unit_price_err = 1.421e-14 and max_pnl_err = 4.093e-12 (base Greek errs: delta=0.0, gamma=0.0, vega=5.551e-17). Independent single-expiry slices for SYN_A (T=0.25 QTV, T=0.50 SVI) use exact T_years parity with zero multi-expiry surface fitting or calendar interpolation.",
+                     "PASS_INRANGE_CROSSING_ISOLATION_AND_OFFSET: syn_a_6m_inrange_sm stays strictly in_support across all 35 scenarios (at +10%/0: k1=-0.11031018 in [-0.18, 0.18], sigma rises 0.28397910-\u003e0.31785690, PnL=-$757.002043 vs sticky-strike -$1015.054551, drift -$258.052509); syn_a_3m_cross_sm starts in_support at base (k0=-0.0075) and crosses outside_support only at +/-10% spot shocks; SYN_B (flat) joint_underlying and isolated_total carry n_shocked_smile_extrapolated=0, flags=\"\", scenario_status=\"ok\" across all 35 scenarios; offsetting zero-PnL books propagate n_smile_extrapolated=4, n_thin_slice=2, n_unreliable_marks=4, and sorted affected IDs across risk_table and scenarios.",
+                     "PASS_PARTIAL_RESULTS_TAYLOR_AND_OE60: Raw w(k)\u003c=0 under shock (QTV w(k)=0.0025+0.05k at +10% -\u003e w=-0.00226551) triggers unusable_model_input with zero 1e-12 clamping, ok=False, value_usd=None, exact_pnl_usd=None (serialized as empty CSV cell \"\", never zero-filled), scenario_status=\"incomplete\", and strictly separate Taylor totals (exact_pnl_taylor_eligible_usd=100.0, taylor1_pnl_usd=100.0 on clean stock leg; option in taylor_excluded_ids). Taxonomy distinguishes outside_support, thin_slice, thin_slice_outside_support, unusable_model_input, invalid_vol_shock, invalid_spot, and pricing_failure; valuation_label alone leaves valuation_date_verified=False. oe60_release_demo preserves all historical keys and data_provenance=\"synthetic_offline_only\" while surfacing base_curve_status=\"in_support\", valuation_date_verified=True, model_binding_verified=True, invariants.INV-6=True, and extreme scenario diagnostics in demo_summary.json and demo_report.md (oe20/oe50/oe51 all checked).",
+                     "PASS_SCOPE_BOUNDARY_AND_HYGIENE: git diff --name-only 67a749e..94aade6 touches exactly 12 expected files with zero changes to cpp/, CMakeLists.txt, python/qtlab_research/oe31_smile.py, or prior study specifications; OE-10 T5/T8 disclosures, OE-31 single-expiry/prior-inspection limits, OE-21 s8 seal, OE-50 non-PIT warning, and OE-51 no-American-MC guard remain untouched; regex privacy scan across all 12 files returned 0 hits.",
+                     "NOTE_SPEC_LABEL_DRIFT (non-blocking): docs/oe70_spec.md ss5.1-5.2 lists priceable_status as \"ok\"/\"flagged_stress_estimate\" and scenario_status as \"complete\"/\"flagged_stress_estimate\", whereas oe40_risk.py, test_oe70_reliability.py, and oe60_release_demo.py emit priceable_status=\"priceable\" (with flagged_stress_estimate_ids/n_flagged_stress_estimates) and scenario_status=\"ok\"|\"flagged\"|\"incomplete\"; docs/oe70_spec.md s6 also writes n_bound_smile_slices vs runtime n_bound_slices in curve_status_summary, and s5.2 lists INV-6 directly under oe40_portfolio_risk whereas oe60_release_demo.py nests it under invariants.INV-6 (accurately documented in docs/oe60_release_report.md s6).",
+                     "NOTE_BASE_EXTRAP_SHOCK_IN_SUPPORT_EDGE (non-blocking): If a sticky_moneyness position starts outside_support at base (e.g. K=115, k0=+0.13976) and moves in_support under +10% spot shock (k1=+0.04445), oe40_risk._aggregate_scenario_slice correctly sets n_base_smile_extrapolated=1 and base_smile_extrapolated_ids, but sets scenario_status=\"ok\" and flags=\"\" because flagged_stress_ids checks shocked-state sr_flags only; consumers should inspect n_base_smile_extrapolated alongside scenario_status.",
+                     "NOTE_WORKFLOW_BOOKKEEPING (non-blocking): ROADMAP.md references active worktree label oe70-build rather than branch options-pricing/OE-70-portfolio-risk-reliability, and .workflow/tasks/OE-70-BLD.json remained status=\"running\" at audit start."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Return REV-OE-70-DOM verdict and audit summary to Lead",
+    "created_at":  "2026-12-28T15:11:12Z",
+    "updated_at":  "2026-12-28T15:18:01Z"
+}

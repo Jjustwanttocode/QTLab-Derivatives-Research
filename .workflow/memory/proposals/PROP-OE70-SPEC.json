@@ -1,0 +1,29 @@
+{
+    "id":  "PROP-OE70-SPEC",
+    "origin":  "OE-70-RES",
+    "workstream":  "options-pricing",
+    "record_type":  "decision",
+    "status":  "accepted",
+    "title":  "OE-70 Frozen Pre-Analysis Spec: Durable Smile Binding, Shocked Extrapolation Visibility, and INV-6",
+    "content":  "Frozen OE-70 specification (docs/oe70_spec.md) amending docs/oe40_spec.md section 7 on base 67a749e2069b21878193d6de861ab9cf81652594 to fix three reproduced RC6 reliability defects: (1) silent sticky_moneyness-to-sticky_strike downgrade when smile_slices=None (+$727.6677063148243 vs +$696.618622418275, -$31.0490838965493 drift with INV-1..5 all passing); (2) discarded shocked extrapolation status at k=-0.0953101798043249 outside [-0.05, 0.05] plus silent max(w, 1e-12) clamping in oe31_smile.eval_slice_sigma; (3) missing cross-underlying, cross-maturity, date, market, and parameter validation. Freezes BoundSmileSlice (canonical SHA-256 fingerprint, direct raw w(k) evaluation with no clamping), MappingProxyType views on BookSpec.markets and BookSpec.bound_smile_slices, SmileBindingMismatchError(InvalidBookError), authoritative bound-slice evaluation with _verify_book_smile_bindings pre-pricing guard, tolerances (SMILE_T_ABS_TOL=1e-6, SMILE_DATE_T_TOL=1/365, SMILE_SPOT_REL_TOL=1e-8, SMILE_RATE_ABS_TOL=1e-8, SMILE_F_REL_TOL=1e-6, SMILE_QTV_C2_TOL=-1e-12, SMILE_SVI_LEE_TOL=1e-9), strict ISO dates and valuation_date vs purely descriptive valuation_label, BOOK_SCHEMA_VERSION=\"oe40.book.v2\" serialization with digest checks, precedence (SmileHookDisabledError before explicit-vol conflict), separate base/shocked curve-status and failure taxonomy (in_support, outside_support, thin_slice, thin_slice_outside_support, unusable_model_input -\u003e exact_pnl_usd=None and scenario_status=\"incomplete\"), OE40Output.scenario_positions and selective-isolation/non-cancellation propagation across joint_total/joint_underlying/isolated_total/oe60_release_demo, and INV-6 model-consistency verification. Single-expiry scope only (no multi-expiry surface fitting); C++ engine, oe31_smile.py, and all prior OE-10/OE-21/OE-30/OE-31/OE-50/OE-51 disclosures remain untouched.",
+    "evidence_refs":  [
+                          "docs/oe70_spec.md",
+                          "docs/oe40_spec.md",
+                          "docs/oe40_note.md",
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/qtlab_research/oe31_smile.py"
+                      ],
+    "assumptions":  [
+                        "Single-expiry slices only; multiple independent expiry slices may coexist for one underlying without calendar interpolation or multi-expiry surface fitting.",
+                        "C++17 bsm_pricer_cli, python/qtlab_research/oe31_smile.py, and prior OE-10/OE-21/OE-30/OE-31/OE-50/OE-51 study locks remain unchanged; zero scipy dependency.",
+                        "All OE-70 test fixtures and release-demo checks remain synthetic and offline with zero network calls or credentials."
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-28T14:35:31Z",
+    "version":  1,
+    "resolved_at":  "2026-12-28T14:36:22Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE70-SPEC",
+    "resolution_note":  "Lead scrutinized docs/oe70_spec.md (independent closed-form BSM verification matches compiled RC6 CLI probe), privacy scan clean (0 hits), accepted as canonical OE-70 specification."
+}

@@ -1,0 +1,43 @@
+{
+    "review_id":  "REV-OE-70-IMPL",
+    "task_id":  "OE-70-REV-IMPL",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "8454840c-d96a-45d2-adca-2a518f31c932",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "Verified against commit 94aade6d2cf59892282282bd03d223c86d24b13a (base 67a749e2069b21878193d6de861ab9cf81652594): all 27 existing and OE-70 tests pass against real build/Release/bsm_pricer_cli.exe.",
+                     "Passed checks: MappingProxyType immutability on BoundSmileSlice and BookSpec; canonical SHA-256 (-0.0/0.0/int normalization, 1-ULP sensitivity); Error precedence (SmileHookDisabledError before explicit vol, flat + sticky_moneyness, T=0 smile vs T=0 flat, thin + FLAT vs QTV/SVI, empty); strict date/ACT365/market/forward/QTV/SVI tolerance boundaries; no-clamping w(k)==0.0 and w(k)\u003c0.0 -\u003e unusable_model_input; explicit_spot_override with sticky_moneyness; isolated_total non-leakage; v2 round-trip and tamper detection; Batch vs Persistent CLI parity and default 5-file output set; temp-copy mutation testing catches injected clamping and sticky-strike regressions.",
+                     "Reproducible Defect 1 (High): _verify_book_smile_bindings (oe40_risk.py:607-717) and _check_inv6_model_binding (oe40_risk.py:2436-2494) do not verify pos.base_k, pos.base_curve_status, pos.smile_extrapolated, or manually constructed BoundSmileSlice domain validity. Forged base_k=0.99 corrupts sticky_moneyness shocked vol while INV-6 still passes; forged base_curve_status=in_support hides wing extrapolation on sticky_strike while INV-1..6 all pass.",
+                     "Reproducible Defect 2 (Medium): _verify_book_smile_bindings skips stock positions (oe40_risk.py:629-630) allowing stock PositionSpec with bound_smile, and fails to check unreferenced keys in book.bound_smile_slices against external smile_slices (docs/oe70_spec.md §2.4 items 1 and 3); validate_book also drops unused embedded v2 slices before binding verification.",
+                     "Reproducible Defect 3 (Medium): BoundSmileSlice.evaluate_at_k (oe40_risk.py:449-478) omits the T_years \u003c= 0.0 / non-finite guard specified in docs/oe70_spec.md §2.2 step 1, raising ZeroDivisionError on direct T_years=0.0 slices instead of returning (None, unusable_model_input, True, ...).",
+                     "Reproducible Defect 4 (Low/Contract Sync): docs/oe70_spec.md §5.1-5.2 specify scenario_status in {complete, flagged_stress_estimate, incomplete} and priceable_status in {ok, flagged_stress_estimate, ...}, whereas oe40_risk.py, oe60_release_demo.py, and tests emit and assert scenario_status in {ok, flagged, incomplete} and priceable_status=priceable."
+                 ],
+    "reproducible_defects":  [
+                                 "DEF-OE70-IMPL-01 [High] oe40_risk.py:607-717,1264-1275,2436-2494: _verify_book_smile_bindings does not validate pos.base_k, pos.base_curve_status, pos.smile_extrapolated, or BoundSmileSlice domain invariants. Repro in \u003cTEMP\u003e/probe_oe70_impl.py \u0026 \u003cTEMP\u003e/probe2_oe70_impl.py: (a) dataclasses.replace(p_opt, base_k=0.99) passes guard, evaluates (0%, +5pt) sticky_moneyness vol_shocked=0.44600505047284433 instead of 0.25, and INV-6 passes=True; (b) dataclasses.replace(p_wing, base_k=0.0, base_curve_status=\"in_support\", smile_extrapolated=False, base_curve_reason=\"\") passes all INV-1..6 (all_passed=True) while reporting base_curve_status=in_support and scenario_status=ok; (c) direct BoundSmileSlice(k_min=0.05, k_max=-0.05, feasibility=\"empty\", qtv_params={c0:0.01,c1:0.0,c2:-10.0}) passes _verify_book_smile_bindings.",
+                                 "DEF-OE70-IMPL-02 [Medium] oe40_risk.py:623-717,1055-1062: _verify_book_smile_bindings skips stock positions (line 629: if pos.instrument != \"option\": continue) and ignores book.bound_smile_slices keys not referenced by any position. Repro with SpyBridge: (a) stock PositionSpec carrying bound_smile reaches pricer (SpyBridge.calls=1) instead of raising SmileBindingMismatchError; (b) BookSpec with unused key SLICE_B in bound_smile_slices evaluated with external smile_slices missing SLICE_B reaches pricer (SpyBridge.calls=1) instead of raising SmileBindingMismatchError.",
+                                 "DEF-OE70-IMPL-03 [Medium] oe40_risk.py:449-478: BoundSmileSlice.evaluate_at_k does not check self.T_years \u003c= 0.0 or non-finite T_years (docs/oe70_spec.md §2.2 step 1). Repro: BoundSmileSlice(..., T_years=0.0, model_selected=\"QTV\", qtv_params={c0:0.01,c1:0.0,c2:0.05}).evaluate_at_k(0.0) raises ZeroDivisionError instead of returning (None, \"unusable_model_input\", True, ...).",
+                                 "DEF-OE70-IMPL-04 [Low] docs/oe70_spec.md §5.1-5.2 vs oe40_risk.py:1363,1465,1699-1704,1894 \u0026 oe60_release_demo.py:308,321: Frozen spec defines scenario_status in {\"complete\", \"flagged_stress_estimate\", \"incomplete\"} and priceable_status in {\"ok\", \"flagged_stress_estimate\", ...}, whereas implementation and tests emit scenario_status in {\"ok\", \"flagged\", \"incomplete\"} and priceable_status=\"priceable\"."
+                             ],
+    "evidence_refs":  [
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/qtlab_research/oe60_release_demo.py",
+                          "python/tests/test_oe70_reliability.py",
+                          "python/tests/test_oe60_release_demo.py",
+                          "python/tests/test_oe40_risk.py",
+                          "docs/oe70_spec.md"
+                      ],
+    "commands_executed":  [
+                              "\u003cVENV_PYTHON\u003e -m pytest -q python/tests/test_oe40_risk.py python/tests/test_oe70_reliability.py python/tests/test_oe60_release_demo.py -\u003e 27 passed in 113.59s",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/probe_oe70_impl.py -\u003e reproduced DEF-OE70-IMPL-01(a), DEF-OE70-IMPL-02, DEF-OE70-IMPL-03 and verified w(k)==0.0/explicit_spot_override/isolated_total/SHA-256",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/probe2_oe70_impl.py -\u003e reproduced DEF-OE70-IMPL-01(b)(c) and verified tolerance bounds/risk_table mixed incomplete counts",
+                              "Temp-copy mutation tests in \u003cTEMP\u003e/oe70_mut_probe (with cwd inside \u003cTEMP\u003e/oe70_mut_probe) -\u003e MUT1_EXIT=1 MUT2_EXIT=1"
+                          ],
+    "assumptions":  [
+                        "Executed offline with QTLAB_REQUIRE_REAL_PRICER=1 and QTLAB_PRICER_BIN=build/Release/bsm_pricer_cli.exe; QTLAB_DATA_DIR, QTLAB_CACHE_DIR, and ALPACA_* unset.",
+                        "Did not read .workflow/memory/reviews/REV-OE-70-DOM.json or any sibling review prior to submission."
+                    ],
+    "timestamp":  "2026-12-28T15:17:44Z",
+    "version":  1
+}
