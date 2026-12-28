@@ -1,0 +1,61 @@
+{
+    "review_id":  "REV-RC4-DOM",
+    "task_id":  "RC4-REV-DOM",
+    "workstream":  "trading-research",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "474330de-a6d8-4f02-852e-463ccd5d7761",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "OE-21 methodology \u0026 s8 seal (PASS): docs/oe21_spec.md s8 (lines 107-115, LF UTF-8) SHA-256 independently verified as feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 and runtime-enforced by verify_sealed_protocol_s8 across LF/CRLF checkouts. exploratory=True, promotion_of_097_authorized=False, and status=pending_data are preserved across docs/oe21_spec.md, docs/oe21_note.md, python/qtlab_research/oe21_matched_study.py (every CSV row \u0026 summary_metrics.json), and PROP-OE21-RC4. Two-sided centered block bootstrap only (p_two_sided, no directional p-values; informational Holm m=5 explicitly non-confirmatory). AMD (\u003e=60%: 3 wks) and COIN (40-60%: 1 wk) sparse cells explicitly flagged; MSTR always no_data; SPY strictly separate (is_reference=True). M2A/M2B CSV SHA-256s (0ac353be...8525 and c13de29c...b2fe) verified exact.",
+                     "OE-30 methodology \u0026 disclosures (PASS): 11-stage row conservation waterfall (63,362 = 45,185 retained + 18,177 excluded on 48,135 frozen pass-quote base with separate would-exclude counters), all 16 bad-row/flag states verified with rows_in == rows_out, held-out strike feasibility (|P|\u003e=7, \u003e=2 strictly below/above spot, 4 wing strikes trained, interior indices 2,5,8,... giving n_holdout=(|P|-4)//3\u003e=1 and n_train\u003e=6; thin\u003c7 -\u003e FLAT), MSTR no_data, unknown quote_size/last_quote_time/quote_freshness_status (never 0), and zero vendor IV/Greeks leakage (vol, delta, gamma, theta, vega, rho dropped at load_options) verified offline and against real cache.",
+                     "Clean-machine test hygiene \u0026 opt-in env vars (PASS at HEAD c80ed64): python/tests/test_oe21_matched_study.py (QTLAB_OE21_M2A_CSV, QTLAB_OE21_M2B_CSV, QTLAB_PRIVATE_DATA_DIR) and python/tests/test_oe30_chain_report.py (QTLAB_PRIVATE_DATA_DIR + offline enforce_census=True pass/mismatch tests) contain zero local Windows paths at HEAD c80ed64 and enforce pytest.fail when QTLAB_REQUIRE_REAL_PRICER=1 and bsm_pricer_cli is missing.",
+                     "Top-level doc reconciliation \u0026 workflow records (PASS): README.md, ROADMAP.md, and docs/release_replay_plan.md preserve all merged RC1 (5db560f), RC2 (06dbcd4), and RC3 (97f74b6) content, fix the RC3 branch name to options-pricing/RC3-oe20-oe50-oe51-solvers, mark RC4 (OE-21 + OE-30) active on trading-research/RC4-oe21-oe30-exercise-chains, and keep OE-40, OE-31, OE-60, and M2C out of scope. PROP-OE21-RC4 and PROP-OE30-RC4 accurately reflect accepted canonical state, with zero rehearsal REV-OE-* JSONs ported in 97f74b6..c80ed64.",
+                     "Non-blocking Note 1 (Commit history vs HEAD diff): All 5 outgoing commits on 97f74b6..c80ed64 use GitHub no-reply identity for author and committer, and git diff 97f74b6..c80ed64 contains zero secrets, restricted datasets, private emails, or local Windows paths. However, intermediate replay commits 719d87e and 1ff5f94 introduced local Windows cache paths in python/tests/test_oe21_matched_study.py and python/tests/test_oe30_chain_report.py prior to their scrubbing in c80ed64; squash-merging the PR keeps main clean, or folding c80ed64 into those commits before push cleans branch commit history too.",
+                     "Non-blocking Note 2 (Task ledger bookkeeping \u0026 verbatim pre-analysis spec wording): RC4-BLD.json and RC4-RES.json were marked completed with empty commands_executed/observed_results/artifact_paths arrays (independently verified on c80ed64 by this review). Preserved pre-analysis docs/oe30_spec.md s6 line 87 states \u0027\u003e= 2 held-out and \u003e= 5 training strikes\u0027, whereas docs/oe30_note.md, oe30_chain_report.py, and PROP-OE30-RC4 accurately clarify the exact arithmetic (\u003e= 1 held-out strike = \u003e= 2 legs and \u003e= 6 training strikes for |P| \u003e= 7); docs/oe21_spec.md retains its original pre-analysis header to preserve exact s8 seal bytes."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/oe21_spec.md",
+                          "docs/oe21_note.md",
+                          "docs/oe30_spec.md",
+                          "docs/oe30_note.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/release_replay_plan.md",
+                          "python/qtlab_research/oe21_matched_study.py",
+                          "python/qtlab_research/oe21_fixture.py",
+                          "python/qtlab_research/fixtures/oe21_offline_fixture.json",
+                          "python/tests/test_oe21_matched_study.py",
+                          "python/qtlab_research/oe30_chain_report.py",
+                          "python/qtlab_research/oe30_fixture.py",
+                          "python/tests/test_oe30_chain_report.py",
+                          ".workflow/memory/proposals/PROP-OE21-RC4.json",
+                          ".workflow/memory/proposals/PROP-OE30-RC4.json",
+                          ".workflow/memory/canonical/trading-research.json",
+                          ".workflow/tasks/RC4-001.json",
+                          ".workflow/tasks/RC4-BLD.json",
+                          ".workflow/tasks/RC4-RES.json"
+                      ],
+    "commands_executed":  [
+                              "git log --format=\u0027%H | %an \u003c%ae\u003e | %cn \u003c%ce\u003e | %s\u0027 97f74b69d15cce5cf0bf2e1489a88211dd90b154..c80ed6432aa7cc787798152cc8013b41cac03a0b",
+                              "git diff --name-status 97f74b69d15cce5cf0bf2e1489a88211dd90b154..c80ed6432aa7cc787798152cc8013b41cac03a0b",
+                              "python -B -c \u0027verify docs/oe21_spec.md s8 lines 107-115 LF UTF-8 SHA-256 == feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88\u0027",
+                              "pytest python/tests/test_oe21_matched_study.py python/tests/test_oe30_chain_report.py -v (no real pricer -\u003e 10 passed, 30 skipped)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 pytest python/tests/test_oe30_chain_report.py -k test_offline_fixture_runs (no binary -\u003e exit 1 pytest.fail)",
+                              "cmake -G \u0027NMake Makefiles\u0027 -DCMAKE_BUILD_TYPE=Release (out-of-repo temp build of bsm_pricer_cli); QTLAB_REQUIRE_REAL_PRICER=1 pytest python/tests/test_oe21_matched_study.py python/tests/test_oe30_chain_report.py -v -\u003e 38 passed, 2 skipped",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_OE21_M2A_CSV=../repo/outputs/m2a/m2a_leg_results.csv QTLAB_OE21_M2B_CSV=../repo-m2b/outputs/m2b/m2b_contract_results.csv QTLAB_PRIVATE_DATA_DIR=../repo/data/raw pytest opt-in cached tests -\u003e 1 passed (oe21) + 1 passed (oe30 real-cache census)",
+                              "python -B -m qtlab_research.oe21_matched_study --offline-fixture \u0026 python -B -m qtlab_research.oe30_chain_report --offline-fixture (out-of-repo temp outputs verified)",
+                              "python -B sum-check on docs/oe21_note.md (2,269 legs) and docs/oe30_note.md (63,362 = 45,185 + 18,177; 1,629 = 969 + 535 + 125)"
+                          ],
+    "assumptions":  [
+                        "Exact commit audited: trading-research/RC4-oe21-oe30-exercise-chains @ c80ed6432aa7cc787798152cc8013b41cac03a0b over base origin/main @ 97f74b69d15cce5cf0bf2e1489a88211dd90b154",
+                        "All 2024-2025 OE-21 estimates remain exploratory=True same-sample reanalysis with promotion_of_097_authorized=False and s8 status=pending_data",
+                        "OE-30 DoltHub cache lacks quote_size and last_quote_time, preserved strictly as unknown; MSTR remains visible as no_data; 6 vendor IV/Greek columns are unused",
+                        "Independent initial review submitted prior to inspecting REV-RC4-IMPL.json or any sibling RC4 review"
+                    ],
+    "timestamp":  "2026-12-27T20:10:35Z",
+    "version":  1
+}

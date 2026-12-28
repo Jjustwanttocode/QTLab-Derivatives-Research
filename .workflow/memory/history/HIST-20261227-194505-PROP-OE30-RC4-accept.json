@@ -1,0 +1,32 @@
+{
+    "history_id":  "HIST-20261227-194505-PROP-OE30-RC4-accept",
+    "timestamp":  "2026-12-27T19:45:05Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE30-RC4",
+                            "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC4-RES",
+                            "workstream":  "trading-research",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "OE-30 11-stage option-chain eligibility census, held-out strike feasibility, missing-data guardrails, and RC4 offline census tests",
+                            "content":  "Consolidated OE-30 specification and verified R1 chain eligibility results for RC4 (replaying 3f9f715 onto main@97f74b6; original freeze \u0026 note date 2026-12-27; docs/oe30_spec.md \u0026 docs/oe30_note.md). Exact s3 baseline census reconciliation (status=pass, mismatches={}): 14 covered equities (MSTR explicitly visible as no_data), 63,362 loaded = 63,362 standard rows (0 other_symbol, 0 adjusted_or_other_root, 0 duplicate_key), 48,135 frozen M1B pass-quote (3,885 bid_not_positive, 2 ask_not_above_bid, 158 midpoint_below_0.10 only, 1,359 mid+spread, 9,823 relative_spread_above_25pct only), 1,187 ticker-dates, 1,629 ticker-date-expiries (max 2 expiries/date), 1,592 expiries \u003e=5 passing strikes each side (ticker-date counts {0:15, 1:752, 2:420}). Exact 11-stage row conservation waterfall (63,362 = 45,185 retained + 18,177 excluded; 16 injected bad-row/flag states verified deterministically on the offline fixture): frozen quote filter excludes 15,227; Stages 4-6 (missing_asof_input, split_basis, expiry_out_of_range) exclude 0; Stage 7 mid_below_american_intrinsic excludes 2,529; Stage 10 mid American IV (N=500, oe10.v1 diagnostics=True, 45,606 Stage-7 survivors evaluated) excludes 374 BELOW_LOWER_BOUND + 47 AT_LOWER_BOUND (=421 not_applicable) and 0 unidentified, retaining 45,062 reliable + 123 weak (=45,185 retained; weak flags: 114 QUOTE_SENSITIVE, 9 QUOTE_SENSITIVE;LOW_VEGA). Separate new flags on 48,135 base: stale_looking=1 (KO 2025-07-16 62.5P), unpaired_strike=12,503 (10,575 among retained; 10,910 across Stage-7 survivors prior to Stage 10, as 335 of the 421 Stage-10-excluded rows carried the flag), iv_bid_or_ask_not_ok=8,163 (all on bid: 6,924 SUB_INTRINSIC, 1,208 BELOW_LOWER_BOUND, 31 AT_LOWER_BOUND; ask 45,185/45,185 OK). Valid retained IV band width (n=37,022): median 1.6714 vol pts, p95 17.8949 vol pts (exact 2dp p95: NVDA 15.61, MSFT 12.62, PEP 19.20 vol pts). Missing-data \u0026 zero-leakage disclosures: DoltHub cache lacks quote_size and quote timestamps, preserved strictly as unknown (never imputed as 0; size_below_1 fires 0 times); 6 raw vendor IV/Greek columns (vol, delta, gamma, theta, vega, rho) dropped at load_options and verified bitwise-invariant under mutation. Held-out strike feasibility for OE-31 (1,629 slices; |P|\u003e=7 paired reliable strikes with \u003e=2 strictly below and \u003e=2 strictly above spot, 4 wing strikes always trained, interior indices 2,5,8,... held out giving n_holdout=floor((|P|-4)/3)\u003e=1 and n_train\u003e=6; thin \u003c7 -\u003e FLAT-only fallback): primary (reliable) 969 feasible / 535 thin / 125 empty (737/1,187 = 62.09% ticker-dates \u003e=1 feasible); sensitivity (reliable U weak) 972 / 532 / 125 (739/1,187 = 62.26%). Liquidity bifurcation disclosed: 8 names (TSLA 126, AMD 125, NVDA 124, AAPL 122, MSFT 111, MARA 96, PLTR 90, COIN 43) supply 837/969 (86.4%) feasible slices, while dividend staples are sparse (JNJ 6, PG 8, KO 16, PEP 31, MRK 34, ABBV 37; MSTR no_data). RC4 clean-machine test hygiene: scrubbed hardcoded local path in python/tests/test_oe30_chain_report.py to opt-in QTLAB_PRIVATE_DATA_DIR, added deterministic offline unit tests exercising enforce_census=True (both exact pass and deliberate mismatch failure) without private caches, and enforced pytest.fail when QTLAB_REQUIRE_REAL_PRICER=1 and bsm_pricer_cli is missing.",
+                            "evidence_refs":  [
+                                                  "docs/oe30_spec.md",
+                                                  "docs/oe30_note.md",
+                                                  "python/qtlab_research/oe30_chain_report.py",
+                                                  "python/qtlab_research/oe30_fixture.py",
+                                                  "python/tests/test_oe30_chain_report.py"
+                                              ],
+                            "assumptions":  [
+                                                "DoltHub cache lacks quote sizes and quote timestamps; both remain explicitly unknown and MSTR remains visible as no_data",
+                                                "Max 2 raw expiries per ticker-date confirms cached chains support single-expiry smile fits only (no empirical term surface)",
+                                                "RC4 enforces offline enforce_census=True pass/fail testing and opt-in QTLAB_PRIVATE_DATA_DIR so clean CI machines require zero private data"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-27T19:44:40Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Accepted consolidated OE-30 RC4 chain eligibility finding with offline census enforcement."
+}

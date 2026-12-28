@@ -1,0 +1,29 @@
+{
+    "id":  "PROP-OE21-RC4",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC4-RES",
+    "workstream":  "trading-research",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "OE-21 exploratory matched 2x2 {Euro, Amer} x {RV60, EWMA(0.97)} reanalysis, true LF UTF-8 s8 seal, and RC4 test hygiene",
+    "content":  "EXPLORATORY NON-CLAIM (exploratory=True, promotion_of_097_authorized=False; 2024-2025 same-sample reanalysis; replayed on RC4 trading-research/RC4-oe21-oe30-exercise-chains via 9029b6b -\u003e 3d24f20 onto main@97f74b6; original freeze \u0026 note date 2026-12-27; docs/oe21_spec.md \u0026 docs/oe21_note.md). Strict 6-key join of M2A (0ac353be...8525) and M2B (c13de29c...b2fe): 2,269/2,269 matched legs, 0 duplicates/unmatched/mismatches, max_abs_delta=0.0 across all 9 shared inputs; 1,047 paired ticker-weeks (955 equity + 92 SPY, 0 paired_date disagreements) primary, 175 single-leg weeks (174 equity + 1 SPY) separate, MSTR explicitly visible as no_data. Bitwise pricer/vol regression guards 0.0; all 4 frozen s7 anchors reproduced \u003c=1.78e-15 (M2A H1 +0.0649, M2B S3 -7.2470, M2B H1 -0.1531, M1D +19.2014 bps); 4/4 d^- causality future-mutation bitwise invariant + power checks passed (adj-all closes strictly through previous_expected(d), never d), plus explicit --pricer-bin bad-path no-fallback guard. Two-sided centered circular block bootstrap (96-week master grid, B=10,000, seed=20260301, L=6 primary, sensitivity L in {2,4,6,8,12}) on primary combined_15 paired (14 stocks, 955 wks): equal-stock MAE E60 84.294 / A60 84.368 / E97 77.047 / A97 77.156 bps (pooled 85.441 / 85.511 / 77.481 / 77.589 bps; inside-spread 8.95% / 8.80% / 9.84% / 10.21%; dist outside spread 75.48 / 75.55 / 67.55 / 67.67 bps). Contrasts (eq-wt; pooled): V_E=-7.2470 [-14.574,-0.958] p=0.0359 (-7.9601); V_A=-7.2115 [-14.540,-0.932] p=0.0368 (-7.9212); X60=+0.0733 [-0.116,+0.265] p=0.4542 (+0.0695); X97=+0.1087 [-0.077,+0.291] p=0.2608 (+0.1084); INT=+0.0354 [-0.0368,+0.1155] p=0.3589 (+0.0389, p=0.3751); BEST=-7.1382 [-14.376,-0.877] p=0.0378. Informational Holm (m=5): no p_holm\u003c0.05 (V_E/V_A 0.1795; INT/X60/X97 0.7823). Block-length L in {2,4,6,8,12} and all 14 LOSO INT ([+0.0252,+0.0464], all CIs span 0) invariant. Anchor 0.94: V_E_94=-0.1531, V_A_94=-0.2164 [-14.292,+11.542], INT_94=-0.0634 (p=0.0730). Regime INT flips sign (cooldown -0.0663 vs rising/flat +0.1770, contrast -0.2433 bps, ~65x smaller than -15.98 bps V_A contrast). SPY separate (92 wks): V_E=-5.505, V_A=-5.399, X60=-0.187, X97=-0.081, INT=+0.1065 (all CIs span 0). Sparse cells explicitly disclosed: AMD \u003e=60% vol bucket (3 wks), COIN 40-60% vol bucket (1 wk). Sealed prospective protocol (docs/oe21_spec.md s8 lines 107-115, untouched bytes): true LF UTF-8 SHA-256 is feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 (superseding cp1252-decoded 88d9a583...), verified at runtime via LF-normalized verify_sealed_protocol_s8(spec_path); remains status=pending_data (cache ends 2025-12-31, no fetch authorized). RC4 clean-machine test hygiene: scrubbed hardcoded local fallback paths in python/tests/test_oe21_matched_study.py to opt-in env vars (QTLAB_OE21_M2A_CSV, QTLAB_OE21_M2B_CSV, QTLAB_PRIVATE_DATA_DIR) and enforced pytest.fail when QTLAB_REQUIRE_REAL_PRICER=1 and bsm_pricer_cli is missing.",
+    "evidence_refs":  [
+                          "docs/oe21_spec.md",
+                          "docs/oe21_note.md",
+                          "python/qtlab_research/oe21_matched_study.py",
+                          "python/qtlab_research/oe21_fixture.py",
+                          "python/tests/test_oe21_matched_study.py"
+                      ],
+    "assumptions":  [
+                        "All 2024-2025 OE-21 statistics are exploratory=True same-sample reanalysis; no promotion of EWMA(0.97) is authorized without prospective 2026+ data",
+                        "docs/oe21_spec.md Section 8 bytes were never modified; feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 is its exact LF UTF-8 SHA-256 verified at runtime across LF and CRLF checkouts",
+                        "RC4 replaces hardcoded local paths with opt-in environment variables so clean CI machines run offline suites without private caches"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-27T19:44:39Z",
+    "version":  1,
+    "resolved_at":  "2026-12-27T19:45:04Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE21-RC4",
+    "resolution_note":  "Accepted consolidated OE-21 RC4 exploratory finding with verified LF UTF-8 s8 seal."
+}

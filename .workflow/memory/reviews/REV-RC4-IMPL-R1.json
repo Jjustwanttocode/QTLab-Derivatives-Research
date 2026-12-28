@@ -1,0 +1,59 @@
+{
+    "review_id":  "REV-RC4-IMPL-R1",
+    "task_id":  "RC4-REV-IMPL",
+    "workstream":  "trading-research",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "da2a992b-963b-4927-84c8-f76b00738243",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "[PASS] Squashed History \u0026 Tree Parity (97f74b6..215002951b2268ba73f9dce3dbb8a31bd2ba4bb6): Verified HEAD == 215002951b2268ba73f9dce3dbb8a31bd2ba4bb6, exact tree SHA-1 == 01bea405269d9daf1512654bc5ea57e3790be200, and git diff c80ed64 215002951b2268ba73f9dce3dbb8a31bd2ba4bb6 is completely empty (exit 0). Both commits (0d143ce, 21500295) use GitHub no-reply identity (168192744+Jjustwanttocode@users.noreply.github.com) and git log -p 97f74b6..21500295 contains zero local user paths or personal emails. Zero edits to cpp/, CMakeLists.txt, .gitattributes, docs/reports/*.pdf, or tests/fixtures/oe20/. All 9 core OE-21/OE-30 spec/note/module/fixture files match d886908 with 0 diff; only README.md, ROADMAP.md, docs/release_replay_plan.md, python/tests/test_oe21_matched_study.py, and python/tests/test_oe30_chain_report.py differ intentionally for RC4 hygiene, offline census tests, and RC4 doc reconciliation.",
+                     "[PASS] OE-21 Implementation, Invariants \u0026 Seal: strict_join_m2a_m2b enforces 6-key float-exact join, rejects duplicates/unmatched rows, and enforces bitwise identity on all 8 IDENTITY_COLS + euro_bsm_60==model_60d + paired_date. verify_sealed_protocol_s8 verifies UTF-8 LF s8 SHA-256 feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88 on repo checkout, LF copy, and CRLF copy. _infer_two_sided reports p_two_sided only via centered bootstrap (exploratory=True, promotion_of_097_authorized=False). run_future_data_mutation_test enforces bitwise invariance under adj-all\u003e=d, adj-raw\u003ed, dividend\u003ed, treasury\u003ed mutations plus d^- power check. Independent recomputation on offline CSV outputs matched \u003c= 1e-12.",
+                     "[PASS] OE-30 Implementation, Row Conservation \u0026 Zero Vendor Leakage: 11-stage funnel preserves rows_in == rows_out == TOTAL.n_loaded with MSTR visible as no_data and unknown quote_size/last_quote_time/quote_age_seconds/quote_freshness_status preserved without imputation. m1b_data.normalise_options drops all 6 vendor columns (vol, delta, gamma, theta, vega, rho), verified bitwise-invariant under mutation. All 16 injected defect/flag states verified; evaluate_slice_feasibility edge cases (|P| in 0..25, spot\u003c=0/NaN, spot==strike boundary, duplicate strikes) satisfy |P|\u003e=7, \u003e=2 strictly below/above spot, and n_holdout_strikes == (|P|-4)//3 \u003e= 1.",
+                     "[PASS] Test Hygiene \u0026 Real-Pricer Failure Enforcement: test_oe21_matched_study.py and test_oe30_chain_report.py contain zero hardcoded local paths; private-cache tests use opt-in env vars (QTLAB_OE21_M2A_CSV, QTLAB_OE21_M2B_CSV, QTLAB_PRIVATE_DATA_DIR) and skip cleanly when unset; test_offline_enforce_census_pass_and_deliberate_mismatch verifies both exact pass and CensusReconciliationError. Missing bsm_pricer_cli under QTLAB_REQUIRE_REAL_PRICER=1 fails (exit 1) via conftest.py real_pricer rather than skipping. With bsm_pricer_cli built in temp build dir, OE-21+OE-30 pytest passed 38 passed, 2 skipped (70.95s), verify-setup.ps1 exited 0, and both offline drivers exited 0 producing 10 OE-21 and 5 OE-30 artifacts (incl. parquet).",
+                     "[NOTE] Scoped Execution \u0026 Working Tree: Full 31-target Release CTest (8/8) and remaining 359 non-OE21/OE30 pytest tests (399 total collected) were not re-executed by this reviewer (scoped to bsm_pricer_cli + OE-21/OE-30 suites, alongside verified zero diff on cpp/, CMakeLists.txt, .gitattributes, docs/reports/*.pdf, tests/fixtures/oe20/), and optional private-cache tests skipped cleanly without env vars. Lead working-tree workflow state remains to be finalized before commit/push."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/release_replay_plan.md",
+                          "docs/oe21_spec.md",
+                          "docs/oe21_note.md",
+                          "docs/oe30_spec.md",
+                          "docs/oe30_note.md",
+                          "python/qtlab_research/oe21_matched_study.py",
+                          "python/qtlab_research/oe21_fixture.py",
+                          "python/qtlab_research/fixtures/oe21_offline_fixture.json",
+                          "python/qtlab_research/oe30_chain_report.py",
+                          "python/qtlab_research/oe30_fixture.py",
+                          "python/qtlab_research/m1b_data.py",
+                          "python/qtlab_research/m1c_stocks_study.py",
+                          "python/tests/conftest.py",
+                          "python/tests/test_oe21_matched_study.py",
+                          "python/tests/test_oe30_chain_report.py"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git rev-parse c80ed64^{tree}; git rev-parse 21500295^{tree}; git diff --exit-code c80ed64 21500295",
+                              "git log --format=\"%H %an \u003c%ae\u003e %cn \u003c%ce\u003e %s\" 97f74b6..21500295; git log -p 97f74b6..21500295",
+                              "git diff --stat 97f74b6..21500295; git diff --stat d886908..21500295 -- \u003c14 RC4 non-.workflow files\u003e; git diff --stat 97f74b6..21500295 -- cpp/ CMakeLists.txt .gitattributes docs/reports/ tests/fixtures/oe20/",
+                              "powershell -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=$TEMP/nonexistent_bsm_pricer_cli.exe pytest python/tests/test_oe30_chain_report.py -k test_offline_enforce_census_pass_and_deliberate_mismatch -v",
+                              "VsDevCmd.bat -arch=x64 -host_arch=x64 -no_logo \u0026\u0026 cmake -S . -B $TEMP/rc4_rev_impl -G \"Ninja Multi-Config\" \u0026\u0026 cmake --build $TEMP/rc4_rev_impl --config Release --target bsm_pricer_cli",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=$TEMP/rc4_rev_impl/Release/bsm_pricer_cli.exe pytest python/tests/test_oe21_matched_study.py python/tests/test_oe30_chain_report.py -v",
+                              "python -c \"verify_sealed_protocol_s8 on repo, LF copy, CRLF copy + independent sha256\"",
+                              "python -m qtlab_research.oe21_matched_study --offline-fixture --output-dir $TEMP/rc4_rev_impl/out_oe21",
+                              "python -m qtlab_research.oe30_chain_report --offline-fixture --out $TEMP/rc4_rev_impl/out_oe30",
+                              "python -c \"\u003cindependent numerical recomputation, centered p-value check, OE-30 edge-case \u0026 adversarial CLI checks\u003e\"",
+                              "pytest python/tests --collect-only -q"
+                          ],
+    "assumptions":  [
+                        "Reviewed squashed branch trading-research/RC4-oe21-oe30-exercise-chains at commit 215002951b2268ba73f9dce3dbb8a31bd2ba4bb6 (identical tree 01bea405269d9daf1512654bc5ea57e3790be200 to previously tested c80ed6432aa7cc787798152cc8013b41cac03a0b) against base origin/main at 97f74b69d15cce5cf0bf2e1489a88211dd90b154.",
+                        "Private-cache empirical tests remained skipped as expected because QTLAB_OE21_M2A_CSV, QTLAB_OE21_M2B_CSV, and QTLAB_PRIVATE_DATA_DIR were unset in this clean-machine check.",
+                        "Full 31-target CTest (8/8) and non-OE21/OE30 pytest tests rely on zero diff in cpp/, CMakeLists.txt, .gitattributes, docs/reports/*.pdf, and tests/fixtures/oe20/ relative to merged main@97f74b6 and Lead cited suite run."
+                    ],
+    "timestamp":  "2026-12-27T20:11:56Z",
+    "version":  1
+}

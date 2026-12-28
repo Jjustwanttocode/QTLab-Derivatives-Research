@@ -1,0 +1,53 @@
+{
+    "task_id":  "RC4-001",
+    "parent_id":  "",
+    "workstream":  "trading-research",
+    "assigned_agent":  "lead",
+    "is_dynamic":  false,
+    "helper_class":  "lead",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC4: OE-21 exercise study and OE-30 option-chain eligibility",
+    "inputs":  [
+                   "origin/main:97f74b6",
+                   "9029b6b",
+                   "3d24f20",
+                   "3f9f715"
+               ],
+    "file_ownership":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "docs/release_replay_plan.md",
+                           "docs/oe21_spec.md",
+                           "docs/oe21_note.md",
+                           "docs/oe30_spec.md",
+                           "docs/oe30_note.md",
+                           "python/qtlab_research/fixtures/oe21_offline_fixture.json",
+                           "python/qtlab_research/oe21_fixture.py",
+                           "python/qtlab_research/oe21_matched_study.py",
+                           "python/tests/test_oe21_matched_study.py",
+                           "python/qtlab_research/oe30_chain_report.py",
+                           "python/qtlab_research/oe30_fixture.py",
+                           "python/tests/test_oe30_chain_report.py",
+                           ".workflow/"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-27T19:43:09Z",
+    "updated_at":  "2026-12-27T20:12:15Z"
+}

@@ -1,0 +1,120 @@
+{
+  "label": "OE-21 offline fixture (SYNTHETIC deterministic bars, dividends, rates, and M2A/M2B-shaped leg tables; never market data)",
+  "source": "offline_fixture",
+  "warning": "SYNTHETIC deterministic data - NOT cached Alpaca/DoltHub market data; results must not be reported as market evidence.",
+  "rng_seed": 20260321,
+  "bars_start": "2023-05-01",
+  "bars_end": "2025-12-31",
+  "dte_days": 30,
+  "half_spread_rel": 0.015,
+  "mid_generation_steps": 200,
+  "base_rate": 0.045,
+  "rate_slope_per_year": -0.004,
+  "week_indices": [4, 12, 20, 28, 36, 44, 52, 60, 68, 76, 84, 90],
+  "single_leg_specs": [
+    {"ticker": "COIN", "week_pos": 0, "keep_option_type": "call"},
+    {"ticker": "AMD", "week_pos": 1, "keep_option_type": "put"},
+    {"ticker": "SPY", "week_pos": 2, "keep_option_type": "call"}
+  ],
+  "tickers": {
+    "SPY": {
+      "cohort": "reference",
+      "sector": "ETF",
+      "spot0": 450.0,
+      "annual_div": 6.4,
+      "base_sigma": 0.14,
+      "spike_start": "2025-03-10",
+      "spike_end": "2025-04-25",
+      "spike_mult": 2.4,
+      "strike_rel": 1.0,
+      "iv_ratio": 1.14
+    },
+    "KO": {
+      "cohort": "original_9",
+      "sector": "Consumer Staples",
+      "spot0": 62.0,
+      "annual_div": 1.94,
+      "base_sigma": 0.16,
+      "spike_start": "2024-07-15",
+      "spike_end": "2024-08-20",
+      "spike_mult": 1.6,
+      "strike_rel": 1.02,
+      "iv_ratio": 1.10
+    },
+    "JNJ": {
+      "cohort": "original_9",
+      "sector": "Healthcare",
+      "spot0": 155.0,
+      "annual_div": 4.96,
+      "base_sigma": 0.18,
+      "spike_start": "2024-10-01",
+      "spike_end": "2024-11-15",
+      "spike_mult": 1.8,
+      "strike_rel": 1.02,
+      "iv_ratio": 1.11
+    },
+    "MSFT": {
+      "cohort": "original_9",
+      "sector": "Technology",
+      "spot0": 400.0,
+      "annual_div": 3.2,
+      "base_sigma": 0.28,
+      "spike_start": "2024-08-01",
+      "spike_end": "2024-09-15",
+      "spike_mult": 1.9,
+      "strike_rel": 1.0,
+      "iv_ratio": 1.09
+    },
+    "NVDA": {
+      "cohort": "original_9",
+      "sector": "Technology",
+      "spot0": 120.0,
+      "annual_div": 0.04,
+      "base_sigma": 0.48,
+      "spike_start": "2024-11-01",
+      "spike_end": "2025-01-15",
+      "spike_mult": 1.7,
+      "strike_rel": 1.03,
+      "iv_ratio": 1.12
+    },
+    "AMD": {
+      "cohort": "additional_6",
+      "sector": "Extension",
+      "spot0": 150.0,
+      "annual_div": 0.0,
+      "base_sigma": 0.44,
+      "spike_start": "2025-07-15",
+      "spike_end": "2025-09-30",
+      "spike_mult": 2.2,
+      "strike_rel": 1.03,
+      "iv_ratio": 1.10
+    },
+    "TSLA": {
+      "cohort": "additional_6",
+      "sector": "Extension",
+      "spot0": 220.0,
+      "annual_div": 0.0,
+      "base_sigma": 0.56,
+      "spike_start": "2024-09-01",
+      "spike_end": "2024-11-15",
+      "spike_mult": 1.8,
+      "strike_rel": 1.04,
+      "iv_ratio": 1.13
+    },
+    "COIN": {
+      "cohort": "additional_6",
+      "sector": "Extension",
+      "spot0": 190.0,
+      "annual_div": 0.0,
+      "base_sigma": 0.68,
+      "spike_start": "2025-02-01",
+      "spike_end": "2025-04-15",
+      "spike_mult": 1.6,
+      "strike_rel": 1.04,
+      "iv_ratio": 1.08
+    },
+    "MSTR": {
+      "absent": true
+    }
+  }
+}
