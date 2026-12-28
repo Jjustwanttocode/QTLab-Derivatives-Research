@@ -8,16 +8,16 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 ([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)), and the
 [release replay plan](docs/release_replay_plan.md).
 
-> **Release Candidate 5 (`RC5`) scope:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`, `5db560f`, PR #8), `RC2`
-> (`M2B` causal EWMA volatility study, `06dbcd4`, PR #9), `RC3` (`OE-20 + OE-50 + OE-51` FD, discrete-dividend,
-> and deterministic Monte Carlo engines, `97f74b6`, PR #10), and `RC4` (`OE-21 + OE-30` exercise×vol 2×2 & chain
-> eligibility studies, `d6dd556`, PR #11) are **merged on `main`**. `RC5` adds **`OE-40`** (multi-underlying
-> offline portfolio risk & 35-scenario stress engine) and **`OE-31`** (single-expiry smile fitting `FLAT`/`QTV`/`SVI`,
-> arbitrage audit, and opt-in `OE-40` §7 smile-mark hook, with `RC5` solver hardening). **`OE-60` (offline release
-> demo) is NOT included in RC5** and remains queued for `RC6` (see
-> [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+> **Release Candidate 6 (`RC6`, final options-engine release):** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`,
+> `5db560f`, PR #8), `RC2` (`M2B` causal EWMA volatility study, `06dbcd4`, PR #9), `RC3` (`OE-20 + OE-50 + OE-51`
+> FD, discrete-dividend, and deterministic Monte Carlo engines, `97f74b6`, PR #10), `RC4` (`OE-21 + OE-30`
+> exercise×vol 2×2 & chain eligibility studies, `d6dd556`, PR #11), and `RC5` (`OE-40 + OE-31` portfolio risk,
+> single-expiry smiles & pure-NumPy solver hardening, `1ef11c0`, PR #12) are **merged on `main`**. `RC6` completes
+> the series with **`OE-60`** (integrated offline end-to-end release demo & final consolidated release report; see
+> [docs/oe60_release_report.md](docs/oe60_release_report.md) and [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+> `M2C` (SPY post-shock reversal) remains queued/backlog and not started.
 
-## Milestone 1 & RC1–RC5 features
+## Milestone 1 & RC1–RC6 features
 
 | Area | What it does |
 | :-- | :-- |
@@ -38,6 +38,7 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `qtlab_research.oe30_chain_report` (`OE-30`) | **11-stage offline option-chain eligibility census & held-out strike feasibility** (`63,362 = 45,185 retained + 18,177 excluded` on full cache; all 16 bad-row/flag states covered with strict `rows_in == rows_out` conservation; `MSTR` visible as `no_data`; unknown quote timestamps/sizes preserved verbatim; 6 vendor columns unused; [docs/oe30_spec.md](docs/oe30_spec.md), [docs/oe30_note.md](docs/oe30_note.md)). |
 | `qtlab_research.oe40_risk` (`OE-40`) | **Offline multi-underlying portfolio risk & 35-scenario spot×vol stress engine**: strict underlying-separated share exposures, null propagation on failures, 1st/2nd-order Taylor P&L attribution residuals, `INV-1..5` invariants, and opt-in `--smile-slices` §7 smile-mark hook (`sticky_strike` default + `sticky_moneyness`; [docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe40_note.md](docs/oe40_note.md)). |
 | `qtlab_research.oe31_smile` (`OE-31`) | **Single-expiry smile fitting (`FLAT`, `QTV`, `SVI`) & no-arbitrage audit** (`H-OE31-1` supported: `QTV - FLAT = -5.328 bps` with `0` QTV butterfly failures; `SVI - QTV = +0.035 bps` null; observed vs fitted arbitrage strictly separated; pure-NumPy Zeliade/Nelder–Mead solver hardened in `RC5`; [docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md)). |
+| `qtlab_research.oe60_release_demo` (`OE-60`) | **Integrated offline end-to-end release demo** (`data_provenance = "synthetic_offline_only"`, zero network/credentials/paid data, bitwise deterministic): exercises `OE-11` bridge parity, `OE-10` `K=108` IV flagging, `OE-30` chain eligibility, `OE-31` smile fitting, `OE-40` portfolio risk + smile hook (`INV-1..5`), and optional `OE-20`/`OE-50`/`OE-51` engines, with strictly separate `--compare-cache` summary ([docs/oe60_release_report.md](docs/oe60_release_report.md)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -46,11 +47,11 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, oe51_mc_cli, 8 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics, test_oe20_benchmark, test_oe50_discrete_div, test_oe51_mc)
 cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics,fd_reference,discrete_div_fd,mc}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli,fd_reference,discrete_div_fd,mc,oe51_mc_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics,test_oe20_benchmark,test_oe50_discrete_div,test_oe51_mc}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, fixtures/
-python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, real-binary integration)
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, oe60_release_demo, fixtures/
+python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, OE-60 offline release demo, real-binary integration)
 tests/fixtures/oe20/      pinned upstream QuantLib d3c77695 reference vectors (LF-pinned via .gitattributes)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
-docs/                     m1_*, m1b/m1c/m1d, m2a_*, m2b_*, oe11_batch_benchmark.md, oe10_*, oe20_*, oe21_*, oe30_*, oe31_*, oe40_*, oe50_*, oe51_*, release_replay_plan.md, reports/*.pdf
+docs/                     m1_*, m1b/m1c/m1d, m2a_*, m2b_*, oe00_release_map.md, oe11_batch_benchmark.md, oe10_*, oe20_*, oe21_*, oe30_*, oe31_*, oe40_*, oe50_*, oe51_*, oe60_release_report.md, release_replay_plan.md, reports/*.pdf
 data/raw/                 cached Alpaca bars & option archives (git-ignored)
 outputs/                  generated tables/charts (never commit)
 .workflow/, .agents/      multi-agent workflow state and rules (see AGENTS.md)
@@ -386,13 +387,33 @@ $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
 .\.venv\Scripts\python.exe -m pytest python\tests\test_oe40_risk.py python\tests\test_oe31_smile.py -v
 ```
 
+### 13. Run OE-60 integrated offline release demo (`RC6`)
+
+`OE-60` provides a single bitwise-deterministic offline end-to-end demonstration across the full options-engine stack
+with zero network calls, zero credentials, and zero paid market data (`data_provenance = "synthetic_offline_only"`):
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"
+$env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
+# Offline end-to-end demo (writes outputs\oe60_demo\demo_summary.json, demo_report.md, oe40_risk_table.md, oe31_offline_slice_registry.json)
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe60_release_demo --output-dir .\outputs\oe60_demo
+# Optional separate summary of local cached empirical outputs (never mixed with offline demo)
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe60_release_demo --output-dir .\outputs\oe60_demo --compare-cache
+# OE-60 offline release demo pytest suite
+.\.venv\Scripts\python.exe -m pytest python\tests\test_oe60_release_demo.py -v
+```
+
+See [docs/oe60_release_report.md](docs/oe60_release_report.md) for the consolidated module ledger, mandatory
+methodological disclosures, and intentional delta classification against the local rehearsal baseline.
+
 ## Safety and scope notes
 
-- `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture results are synthetic and must not be
-  reported as SPY results.
+- `.env`, `data/raw/` and `outputs/` must never be committed; offline-fixture and `OE-60` demo results carry
+  `source="offline_fixture"` / `data_provenance="synthetic_offline_only"` and must never be reported as market quotes
+  or validated trading edge.
 - Demo option prices are *theoretical scenario values* from historical volatility, not market quotes or implied vols.
-- BSM assumes constant volatility/rates and lognormal dynamics; `main` + `RC5` covers `M1/M1B–M1D + M2A + OE-11 + OE-10`
-  (PR #8), `M2B` (PR #9), `OE-20 + OE-50 + OE-51` (PR #10; explicitly NO American MC simulation), `OE-21 + OE-30`
-  (PR #11), plus `OE-40` (portfolio risk) and `OE-31` (single-expiry smiles & opt-in risk hook). **`OE-60` (offline
-  release demo) and `M2C` (SPY post-shock reversal) are NOT included in RC5** and remain subsequent releases/backlog
-  (see [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+- BSM assumes constant volatility/rates and lognormal dynamics; `main` + `RC6` completes the `M1/M1B–M1D`, `M2A`,
+  `M2B`, and `OE-10..OE-60` release series (`OE-51` explicitly makes NO American MC simulation claim; `OE-21` is
+  strictly exploratory with sealed §8 prospective protocol; `OE-31` is single-expiry only; `OE-50` retrospective call
+  sensitivity is non-PIT). **`M2C` (SPY post-shock reversal) remains queued/backlog and is not started.**
