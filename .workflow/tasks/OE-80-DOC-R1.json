@@ -1,0 +1,39 @@
+{
+    "task_id":  "OE-80-DOC-R1",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-80 R1 Math Report Sync",
+    "inputs":  [
+                   "docs/oe80_math_report.md",
+                   "outputs/oe80_benchmark/portfolio_stress_summary.json",
+                   "outputs/oe80_explorer/oe80_surface_explorer.html",
+                   "outputs/oe80_explorer/oe80_explorer_data.json"
+               ],
+    "file_ownership":  [
+                           "docs/oe80_math_report.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Committed at bba7c0c.",
+    "created_at":  "2026-12-28T19:10:35Z",
+    "updated_at":  "2026-12-28T19:20:05Z"
+}

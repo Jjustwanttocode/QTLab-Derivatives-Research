@@ -1,0 +1,42 @@
+{
+    "task_id":  "OE-80-REPORT",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "f0581531-0fdb-4bcd-8096-cf2f29537320",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Mathematical Report \u0026 Result Memory Proposal",
+    "inputs":  [
+                   "docs/oe80_spec.md",
+                   "outputs/oe80_benchmark/benchmark_summary.json",
+                   "outputs/oe80_benchmark/portfolio_stress_summary.json",
+                   "outputs/oe80_benchmark/falsification_traps.json"
+               ],
+    "file_ownership":  [
+                           "docs/oe80_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE80-RESULT.json"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe80_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE80-RESULT.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Authored docs/oe80_math_report.md with every figure transcribed verbatim from outputs/oe80_benchmark/ (benchmark_summary.json, benchmark_metrics.csv, portfolio_stress_summary.json, falsification_traps.json, empty_infeasible_case.json) and verified outputs/oe80_explorer/oe80_surface_explorer.html (2,309,209 bytes, SHA-256 792e34c6...01fd30c6, 0 http/https URLs).",
+                             "Submitted .workflow/memory/proposals/PROP-OE80-RESULT.json (record_type=verified_finding, status=proposed) via workflow.ps1 propose-memory."
+                         ],
+    "findings":  [
+                     "CNCS is the only method passing the dual qualification gate 5/5 DEV and 5/5 VAL (SSVI 4/5 DEV/VAL due to F4_MERTON_JUMP_DIFFUSION bid-ask misses; OE31_LINEARTOTALVAR 0/5 DEV/VAL), at the disclosed trade-off of piecewise-linear knot gamma jumps; INV-1..9 pass in both stickiness modes and 5/5 falsification traps are caught."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead reviews docs/oe80_math_report.md and resolves PROP-OE80-RESULT before independent reviews.",
+    "created_at":  "2026-12-28T18:40:19Z",
+    "updated_at":  "2026-12-28T18:44:15Z"
+}

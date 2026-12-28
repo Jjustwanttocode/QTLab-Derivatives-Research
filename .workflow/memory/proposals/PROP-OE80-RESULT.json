@@ -1,0 +1,31 @@
+{
+    "id":  "PROP-OE80-RESULT",
+    "origin":  "OE-80-REPORT",
+    "workstream":  "options-pricing",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "OE-80 Verified Benchmark, Portfolio Stress, and Falsification Results (DEV 20260801 / VAL 20260901)",
+    "content":  "Verified offline OE-80 benchmark and oe40.book.v3 portfolio stress results documented in docs/oe80_math_report.md directly from outputs/oe80_benchmark/ (synthetic_offline_only, zero scipy/cvxpy, unchanged bsm_pricer_cli \u0026 oe31_smile.py): (1) Dual qualification across F1-F5 (NA cell viol \u003c= 1e-10 AND 100% bid-ask honor \u003c= 1e-9): CNCS \u0026 CNCS_REPAIR 5/5 DEV and 5/5 VAL (max NA viol 4.49e-14 DEV / 6.58e-14 VAL, 0.0 quote miss, common MAE $0.3182 DEV / $0.6458 VAL, 0.17-0.83s, discrete knot gamma jump up to 40.58 DEV / 26.19 VAL on sparse F5); SSVI 4/5 DEV and 4/5 VAL (5/5 NA ok via Gatheral-Jacquier Thms 4.1-4.2, fails bid-ask on F4_MERTON_JUMP_DIFFUSION: 72.2% cov / $0.4640 miss DEV, 87.5% cov / $0.3582 miss VAL; common MAE $0.0856 DEV / $0.1430 VAL, 16.9s mean); OE31_LINEARTOTALVAR 0/5 DEV and 0/5 VAL (NA viol up to 1.59e-2 DEV / 1.47e-2 VAL). (2) F6_DELIBERATE_INCONSISTENCY: 10/10 DEV and 10/10 VAL strictly blocked (6 hard domain rejections stay rejected even under repair=True; Farkas certificates b^T y = -0.009227/-0.003201 DEV and -0.010102/-0.002135 VAL with ||A^T y|| \u003c= 4.16e-17). (3) Special benchmarks: tiny 2x3 (6 vars, 64 vertices) IPM==Simplex==Vertices max diff 5.68e-12; nonunique_wide ATM LP width 0.03512 norm ($3.4862); 14x35 scaling (504 vars, 490 quotes, 2,946 NA constraints) solved ok in 4.256s / 75.82 MB peak RAM (Stage 1 19 iters, Stage 2 14 iters, primal_res=2.22e-16, dual_res=6.86e-11, comp_gap=3.00e-14). (4) Signed 2-underlying oe40.book.v3 stress (12 positions, compiled C++ vs analytic BSM max_abs_diff 2.13e-14 USD): INV-1..9 ALL passed in both sticky_strike and sticky_moneyness; shared LP width $252.22 vs naive $503.22 (offsetting duplicate exact [0.0, 0.0] vs $206.65 naive; barrier cond_est 1.55e20 disclosed); 21/35 joint shocks ok and 14/35 negative vol shocks incomplete via invalid_stressed_surface (126 unusable position-scenarios, zero silent repair); price_only base mark ($0.000515) blocks nonzero vol shocks (unusable_vol_shock_unidentified_iv); outside_surface_support -\u003e null. (5) All 5/5 mutation traps caught; offline explorer HTML (2,309,209 bytes, SHA-256 792e34c6...01fd30c6) has 0 http/https URLs. All prior OE-10/OE-21/OE-30/OE-31/OE-50/OE-51 disclosures preserved.",
+    "evidence_refs":  [
+                          "docs/oe80_math_report.md",
+                          "docs/oe80_spec.md",
+                          "outputs/oe80_benchmark/benchmark_summary.json",
+                          "outputs/oe80_benchmark/benchmark_metrics.csv",
+                          "outputs/oe80_benchmark/portfolio_stress_summary.json",
+                          "outputs/oe80_benchmark/falsification_traps.json",
+                          "outputs/oe80_benchmark/empty_infeasible_case.json",
+                          "outputs/oe80_explorer/oe80_surface_explorer.html"
+                      ],
+    "assumptions":  [
+                        "All benchmark and explorer artifacts are synthetic_offline_only under European exercise, deterministic continuous carry, ACT/365, and verified split basis; zero market data or fair-value/trading-edge claim.",
+                        "Disclosed minor reporting nuance: portfolio_stress_summary.json top-level n_incomplete_joint_scenarios=35 reflects a status!=complete helper check whereas the 35 joint_shocks rows contain exactly 21 ok and 14 incomplete scenarios; on F6 negative_butterfly, Simplex certifies infeasibility via calendar_conflict Farkas ray because injected short-dated quotes also exceed longer-dated asks."
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-28T18:44:09Z",
+    "version":  1,
+    "resolved_at":  "2026-12-28T18:45:23Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE80-RESULT",
+    "resolution_note":  "Lead verified docs/oe80_math_report.md and PROP-OE80-RESULT.json against executed outputs/oe80_benchmark JSONs and explorer offline audit (0 remote URLs, 0 privacy hits). Accepted."
+}

@@ -1,0 +1,45 @@
+{
+    "task_id":  "OE-80-SPEC",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "f0581531-0fdb-4bcd-8096-cf2f29537320",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Mathematical Spec, Literature Review \u0026 Shared Memory",
+    "inputs":  [
+                   "docs/oe31_note.md",
+                   "docs/oe40_spec.md",
+                   "docs/oe70_spec.md",
+                   "docs/oe60_release_report.md"
+               ],
+    "file_ownership":  [
+                           "docs/oe80_spec.md",
+                           ".workflow/memory/proposals/PROP-OE80-SPEC.json"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe80_spec.md",
+                           ".workflow/memory/proposals/PROP-OE80-SPEC.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Completed OE-10 -\u003e OE-30 -\u003e OE-31 -\u003e OE-70 -\u003e OE-80 lineage audit across docs/oe31_note.md, docs/oe40_spec.md, docs/oe70_spec.md, docs/oe60_release_report.md, and docs/oe10_spec.md.",
+                             "Verified all 5 primary-source literature citations via search_web, catching and documenting exact bibliographic locator for Carr \u0026 Madan (2005) in Finance Research Letters 2(3):125-130 (DOI 10.1016/j.frl.2005.04.005) rather than Journal of Computational Finance, alongside Davis \u0026 Hobson (2007), Fengler (2009), Glaser \u0026 Heider (2012), and Gatheral \u0026 Jacquier (2014) Def 4.1/Thm 4.1/Thm 4.2/Ex 4.2.",
+                             "Independently verified in Python all 4 worked hand checks (butterfly -0.30, calendar widening 0.003 vs 0.0015, uneven grid pass, bidirectional forward-shift raw-K traps) and both unsafe interpolation counterexamples (natural cubic spline min c_xx=-0.199939/-0.604637; twisted-skew SVI linear-w midpoint min_g_mid=-0.020981 at k=2.1310 with min_g1=+0.004582, min_g2=+0.002008, min(w2-w1)=+0.085297 on [-3,3]).",
+                             "Authored docs/oe80_spec.md and submitted .workflow/memory/proposals/PROP-OE80-SPEC.json via workflow.ps1 propose-memory."
+                         ],
+    "findings":  [
+                     "Bilinear interpolation in (x, sqrt(T)) and (x, T) preserves all static no-arbitrage inequalities globally across [0, x_N] x [T_1, T_M] including unequal strike spacings and knots, whereas natural cubic splines and linear total-variance interpolation across twisted-skew SVI slices demonstrably create negative butterfly density.",
+                     "Modified power-law SSVI phi(theta)=eta/(theta^gamma*(1+theta)^(1-gamma)) satisfies Gatheral-Jacquier Theorems 4.1 and 4.2 globally for all theta \u003e 0 whenever gamma in (0, 0.5], eta*(1+|rho|) \u003c= 2, and d_t theta_t \u003e= 0."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead scrutinizes docs/oe80_spec.md and resolves PROP-OE80-SPEC; integrate with OE-80-VAL-FIX and OE-80-CORE.",
+    "created_at":  "2026-12-28T17:34:33Z",
+    "updated_at":  "2026-12-28T17:49:58Z"
+}

@@ -1,0 +1,46 @@
+{
+    "task_id":  "OE-80-REV-IMPL-R1",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "impl-test-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "b255d82e-4205-44b1-9a75-e862e679605d",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-80 R1 Implementation \u0026 Test Confirmation",
+    "inputs":  [
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe80_benchmark.py",
+                   "python/qtlab_research/oe80_validator.py",
+                   "python/tests/test_oe80_surface_and_portfolio.py",
+                   "docs/oe80_math_report.md"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-80-IMPL-R1.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-80-IMPL-R1.json",
+    "commands_executed":  [
+                              "git rev-parse HEAD; git diff 89033466fb36d14bcff6cfbe7fc66ea815d24c62..bba7c0cd10a1c0f9728172862ec35479ebc874ad --stat",
+                              "\u003cVENV_PYTHON\u003e -m pytest -q python/tests/test_oe80_handchecks_and_validator.py python/tests/test_oe80_surface_and_portfolio.py python/tests/test_oe40_risk.py python/tests/test_oe70_reliability.py python/tests/test_oe60_release_demo.py -\u003e 112 passed in 159.49s",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe80_r1_probe.py (verified regenerated HTML/JSON SHA-256 and 21/14/21/0 counts; tested 19/19 BoundSurface replace \u0026 setattr, nested support mutation, 17 forged PositionSpec variants, flat/stock bound_surface -\u003e all blocked with 0 pricer calls)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe80_r1_probe2.py (tested forged PositionSpec smile_stickiness=sticky_bogus and expiry_date=2099-01-01 bypasses on manual BookSpec)"
+                          ],
+    "observed_results":  [
+                             "112 pytest tests passed in 159.49s with real bsm_pricer_cli.exe (0 failed, 0 skipped).",
+                             "DEF-OE80-IMPL-01 and DEF-OE80-IMPL-02 confirmed closed.",
+                             "All regenerated benchmark and explorer artifacts match reported counts (21 complete / 14 incomplete / 21 ok / 0 flagged) and SHA-256 hashes with 0 remote URLs and 0 privacy leaks."
+                         ],
+    "findings":  [
+                     "DEF-OE80-IMPL-01 CLOSED (oe80_benchmark.py:1126-1129): verified n_complete_joint_scenarios=21, n_incomplete_joint_scenarios=14, n_ok_joint_scenarios=21, n_flagged_joint_scenarios=0 across sticky_strike and sticky_moneyness in outputs/oe80_benchmark/portfolio_stress_summary.json, outputs/oe80_benchmark/benchmark_summary.json, outputs/oe80_explorer/oe80_explorer_data.json (3824308 bytes, sha256 ef4880a8dae6de925622d64c55979f6be2f6f67ca54d31e712132def371beb69), outputs/oe80_explorer/oe80_surface_explorer.html (2309324 bytes, sha256 c8398d549907a372696ef85f3a62eeb3744ebef39b6b563779b5cbfdc2282735, 0 http/https URLs, 0 privacy leaks), and docs/oe80_math_report.md.",
+                     "DEF-OE80-IMPL-02 CLOSED (oe40_risk.py:584-644, 1153-1305): verified BoundSurface._verify_internal_consistency() and hardened _verify_book_surface_bindings(). Independent adversarial probes confirmed dataclasses.replace (19/19 fields), object.__setattr__ (19/19 fields), nested support list mutation, flat/stock bound_surface attachment, and 17 forged PositionSpec surface variants all raise SurfaceBindingMismatchError with 0 pricer calls.",
+                     "Independent 5-file pytest suite on commit bba7c0cd10a1c0f9728172862ec35479ebc874ad (delta 8903346..bba7c0c) against build\\Release\\bsm_pricer_cli.exe (QTLAB_REQUIRE_REAL_PRICER=1, OMP/OPENBLAS/MKL=2): 112 passed in 159.49s (0 failed, 0 skipped).",
+                     "Non-blocking note: on a manually forged PositionSpec bypassing validate_book, smile_stickiness=sticky_bogus or a mismatched expiry_date on a surface:* position is not rejected by _verify_book_surface_bindings (matching OE-70 _verify_book_smile_bindings behavior; validate_book enforces _SMILE_STICKINESS_VALUES and date checks on JSON input). Prior non-blocking notes from REV-OE-80-IMPL remain unchanged."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "R1 confirmation pass_with_notes; DEF-OE80-IMPL-01 and DEF-OE80-IMPL-02 closed.",
+    "created_at":  "2026-12-28T19:12:42Z",
+    "updated_at":  "2026-12-28T19:24:10Z"
+}

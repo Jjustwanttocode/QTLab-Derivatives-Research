@@ -1,0 +1,40 @@
+{
+    "task_id":  "OE-80-CORR-R1",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-80 R1 Fixes for DEF-OE80-IMPL-01, DEF-OE80-IMPL-02, and Validator Note",
+    "inputs":  [
+                   ".workflow/memory/reviews/REV-OE-80-IMPL.json",
+                   ".workflow/memory/reviews/REV-OE-80-DOM.json"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe80_benchmark.py",
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/tests/test_oe80_surface_and_portfolio.py",
+                           "python/qtlab_research/oe80_validator.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Merged at acb4656; benchmark/explorer regenerated.",
+    "created_at":  "2026-12-28T18:56:24Z",
+    "updated_at":  "2026-12-28T19:20:03Z"
+}

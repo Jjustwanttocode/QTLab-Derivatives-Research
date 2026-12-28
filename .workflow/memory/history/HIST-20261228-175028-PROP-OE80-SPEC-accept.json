@@ -1,0 +1,32 @@
+{
+    "history_id":  "HIST-20261228-175028-PROP-OE80-SPEC-accept",
+    "timestamp":  "2026-12-28T17:50:28Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE80-SPEC",
+                            "origin":  "OE-80-SPEC",
+                            "workstream":  "options-pricing",
+                            "record_type":  "decision",
+                            "status":  "proposed",
+                            "title":  "OE-80 Frozen Pre-Analysis Spec: Multi-Expiry Arbitrage-Free Call Surface, Pure-NumPy LP/QP, Uncertainty Bounds, and oe40.book.v3",
+                            "content":  "Frozen OE-80 specification (docs/oe80_spec.md) on base 83969e3fbd9a74a35d1010ae66875145a13482da extending OE-40/OE-70 from independent single-expiry slices to a joint multi-expiry European normalized-call surface c(x, T) = C^E(K, T)/(D(T)*F(T)), x = K/F(T), ACT/365, deterministic continuous carry, verified split basis, with bid/ask-preserving put-call parity (c_bid = P_bid/(D*F) + 1 - x, c_ask = P_ask/(D*F) + 1 - x) and explicit rejection of American exercise, discrete cash dividends, unknown split basis, mixed tickers/dates, crossed/parity-conflicting/thin quotes. Freezes common strike mesh (dx_min=0.005, affine operator E, left anchor (0, 1)), proven global cell-preserving bilinear (x, sqrt(T)) and (x, T) interpolation on [0, x_N] x [T_1, T_M], worked hand checks (butterfly -0.30, calendar widening 0.003 vs 0.0015, uneven grid, bidirectional forward-shift raw-K traps), and verified unsafe interpolation counterexamples (natural cubic spline min c\u0027\u0027=-0.199939/-0.604637; twisted-skew SVI linear-w midpoint min g_mid=-0.020981 at k=2.1310 with min_g1=+0.004582, min_g2=+0.002008, min(w2-w1)=+0.085297 on [-3,3]). Separates Stage 1 exact feasibility (localized witnesses \u0026 Farkas certificates vs indeterminate_numerical) from opt-in Stage 2 minimum relaxation (spread_l1, dollar_l1, spread_linf) + strictly convex QP; freezes pure-NumPy Mehrotra IPM LP/QP, Revised Two-Phase Simplex, and combinatorial vertex enumerator (zero scipy/cvxpy); freezes per-query and shared-variable book_lp_bounds (exact [0,0] on equal-and-opposite holdings); records verified primary-source citations (Carr \u0026 Madan 2005 Finance Research Letters 2(3):125-130, Davis \u0026 Hobson 2007 Math. Finance 17(1):1-14 Thms 3.1/4.1/4.2, Fengler 2009 Quant. Finance 9(4):417-428, Glaser \u0026 Heider 2012 Quant. Finance 12(1):61-73, Gatheral \u0026 Jacquier 2014 Quant. Finance 14(1):59-71 Def 4.1/Eq 4.1/Thms 4.1-4.2/Ex 4.2 modified power-law with gamma in (0,0.5] and eta*(1+|rho|)\u003c=2); enforces strict dual qualification gate across CNCS, SSVI, and OE31_LINEARTOTALVAR; specifies oe40.book.v3 (BoundSurface, price_only vs oe10.v1 IV, zero-silent-repair stressed-surface audit invalid_stressed_surface, INV-7..9, 100% bitwise v1/v2 parity), disjoint DEV (20260801) vs VAL (20260901) 6-family benchmark (incl. Merton jump-diffusion and leave-one-expiry-out), tolerances (arb 1e-10, bid-ask 1e-9, parity 1e-11, cross-solver 1e-8), retention rules, and 5 mutation traps.",
+                            "evidence_refs":  [
+                                                  "docs/oe80_spec.md",
+                                                  "docs/oe70_spec.md",
+                                                  "docs/oe40_spec.md",
+                                                  "docs/oe31_note.md",
+                                                  "docs/oe60_release_report.md"
+                                              ],
+                            "assumptions":  [
+                                                "OE-80 surface calibration applies strictly to European options under deterministic continuous carry with verified split basis; American exercise and discrete cash dividends are explicitly rejected rather than approximated.",
+                                                "Pure NumPy + Python stdlib + pandas only (zero scipy/cvxpy); cpp/ and python/qtlab_research/oe31_smile.py remain untouched; v1/v2 flat and single-expiry smile books remain 100% bitwise unchanged.",
+                                                "All prior OE-10/OE-21/OE-30/OE-31/OE-40/OE-50/OE-51/OE-70 methodological disclosures remain intact; no fair-value or trading-edge claim is made."
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-28T17:49:57Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Lead scrutinized docs/oe80_spec.md (verified Carr-Madan 2005 journal correction to Finance Research Letters 2(3):125-130, exact hand checks, twisted-skew counterexample, and frozen DEV/VAL benchmark protocol), privacy scan 0 hits; accepted as canonical OE-80 spec."
+}
