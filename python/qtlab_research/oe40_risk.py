@@ -204,23 +204,29 @@ class BoundSmileSlice:
     sha256: str = ""
 
     def __post_init__(self) -> None:
-        if self.qtv_params is not None:
-            frozen_qtv = MappingProxyType({k: _canonical_float(self.qtv_params[k]) for k in _QTV_PARAM_KEYS})
+        if self.qtv_params is not None and isinstance(self.qtv_params, Mapping):
+            frozen_qtv = MappingProxyType({
+                k: (_canonical_float(v) if _is_finite_number(v) else v)
+                for k, v in self.qtv_params.items()
+            })
             object.__setattr__(self, "qtv_params", frozen_qtv)
-        if self.svi_params is not None:
-            frozen_svi = MappingProxyType({k: _canonical_float(self.svi_params[k]) for k in _SVI_PARAM_KEYS})
+        if self.svi_params is not None and isinstance(self.svi_params, Mapping):
+            frozen_svi = MappingProxyType({
+                k: (_canonical_float(v) if _is_finite_number(v) else v)
+                for k, v in self.svi_params.items()
+            })
             object.__setattr__(self, "svi_params", frozen_svi)
-        object.__setattr__(self, "spot", _canonical_float(self.spot))
-        object.__setattr__(self, "rate", _canonical_float(self.rate))
-        object.__setattr__(self, "dividend", _canonical_float(self.dividend))
-        object.__setattr__(self, "T_years", _canonical_float(self.T_years))
-        object.__setattr__(self, "F", _canonical_float(self.F))
-        object.__setattr__(self, "k_min", _canonical_float(self.k_min))
-        object.__setattr__(self, "k_max", _canonical_float(self.k_max))
-        if self.flat_sigma is not None:
+        for attr in ("spot", "rate", "dividend", "T_years", "F", "k_min", "k_max"):
+            val = getattr(self, attr)
+            if _is_finite_number(val):
+                object.__setattr__(self, attr, _canonical_float(val))
+        if self.flat_sigma is not None and _is_finite_number(self.flat_sigma):
             object.__setattr__(self, "flat_sigma", _canonical_float(self.flat_sigma))
 
-        digest = hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+        try:
+            digest = hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+        except (ValueError, TypeError, KeyError):
+            digest = ""
         if self.sha256 and self.sha256 != digest:
             raise SmileBindingMismatchError(
                 f"SMILE_BINDING_MISMATCH: BoundSmileSlice {self.slice_id!r} sha256 mismatch "
@@ -230,27 +236,38 @@ class BoundSmileSlice:
 
     def canonical_dict(self) -> Dict[str, Any]:
         return {
-            "slice_id": str(self.slice_id),
-            "ticker": str(self.ticker),
-            "date": str(self.date),
-            "expiry": str(self.expiry),
-            "spot": _canonical_float(self.spot),
-            "rate": _canonical_float(self.rate),
-            "dividend": _canonical_float(self.dividend),
-            "T_years": _canonical_float(self.T_years),
-            "F": _canonical_float(self.F),
-            "k_min": _canonical_float(self.k_min),
-            "k_max": _canonical_float(self.k_max),
-            "feasibility": str(self.feasibility),
-            "model_selected": str(self.model_selected),
-            "flat_sigma": None if self.flat_sigma is None else _canonical_float(self.flat_sigma),
+            "slice_id": self.slice_id,
+            "ticker": self.ticker,
+            "date": self.date,
+            "expiry": self.expiry,
+            "spot": _canonical_float(self.spot) if _is_finite_number(self.spot) else self.spot,
+            "rate": _canonical_float(self.rate) if _is_finite_number(self.rate) else self.rate,
+            "dividend": _canonical_float(self.dividend) if _is_finite_number(self.dividend) else self.dividend,
+            "T_years": _canonical_float(self.T_years) if _is_finite_number(self.T_years) else self.T_years,
+            "F": _canonical_float(self.F) if _is_finite_number(self.F) else self.F,
+            "k_min": _canonical_float(self.k_min) if _is_finite_number(self.k_min) else self.k_min,
+            "k_max": _canonical_float(self.k_max) if _is_finite_number(self.k_max) else self.k_max,
+            "feasibility": self.feasibility,
+            "model_selected": self.model_selected,
+            "flat_sigma": (
+                None if self.flat_sigma is None
+                else (_canonical_float(self.flat_sigma) if _is_finite_number(self.flat_sigma) else self.flat_sigma)
+            ),
             "qtv_params": (
                 None if self.qtv_params is None
-                else {k: _canonical_float(self.qtv_params[k]) for k in _QTV_PARAM_KEYS}
+                else (
+                    {k: (_canonical_float(v) if _is_finite_number(v) else v) for k, v in self.qtv_params.items()}
+                    if isinstance(self.qtv_params, Mapping)
+                    else self.qtv_params
+                )
             ),
             "svi_params": (
                 None if self.svi_params is None
-                else {k: _canonical_float(self.svi_params[k]) for k in _SVI_PARAM_KEYS}
+                else (
+                    {k: (_canonical_float(v) if _is_finite_number(v) else v) for k, v in self.svi_params.items()}
+                    if isinstance(self.svi_params, Mapping)
+                    else self.svi_params
+                )
             ),
         }
 
@@ -451,42 +468,71 @@ class BoundSmileSlice:
 
         Returns ``(sigma_or_None, status, extrapolated_bool, reason)``.
         """
-        if not isinstance(k, (int, float)) or isinstance(k, bool) or not math.isfinite(float(k)):
+        if not _is_finite_number(k):
             return None, "unusable_model_input", True, f"non_finite_k:{k!r}"
         kv = float(k)
 
+        if not _is_finite_number(self.T_years) or float(self.T_years) <= 0.0:
+            return None, "unusable_model_input", True, f"invalid_T_years:{self.T_years!r}"
+        t_years = float(self.T_years)
+
+        if not _is_finite_number(self.k_min) or not _is_finite_number(self.k_max):
+            return None, "unusable_model_input", True, f"non_finite_support:[{self.k_min!r},{self.k_max!r}]"
+        k_min = float(self.k_min)
+        k_max = float(self.k_max)
+
         if self.model_selected == "FLAT":
-            assert self.flat_sigma is not None
-            w = float(self.flat_sigma) * float(self.flat_sigma) * self.T_years
+            if not _is_finite_number(self.flat_sigma) or float(self.flat_sigma) <= 0.0:
+                return None, "unusable_model_input", True, f"invalid_flat_sigma:{self.flat_sigma!r}"
+            flat_sig = float(self.flat_sigma)
+            w = flat_sig * flat_sig * t_years
         elif self.model_selected == "QTV":
-            assert self.qtv_params is not None
-            w = self.qtv_params["c0"] + self.qtv_params["c1"] * kv + self.qtv_params["c2"] * kv * kv
+            if not isinstance(self.qtv_params, Mapping):
+                return None, "unusable_model_input", True, "missing_qtv_params"
+            missing = [pk for pk in _QTV_PARAM_KEYS if pk not in self.qtv_params]
+            if missing:
+                return None, "unusable_model_input", True, f"missing_qtv_param_keys:{missing}"
+            if any(not _is_finite_number(self.qtv_params[pk]) for pk in _QTV_PARAM_KEYS):
+                return None, "unusable_model_input", True, "non_finite_qtv_params"
+            c0 = float(self.qtv_params["c0"])
+            c1 = float(self.qtv_params["c1"])
+            c2 = float(self.qtv_params["c2"])
+            w = c0 + c1 * kv + c2 * kv * kv
         elif self.model_selected == "SVI":
-            assert self.svi_params is not None
-            dk = kv - self.svi_params["m"]
-            w = self.svi_params["a"] + self.svi_params["b"] * (
-                self.svi_params["rho"] * dk + math.sqrt(dk * dk + self.svi_params["sigma"] ** 2)
-            )
+            if not isinstance(self.svi_params, Mapping):
+                return None, "unusable_model_input", True, "missing_svi_params"
+            missing = [pk for pk in _SVI_PARAM_KEYS if pk not in self.svi_params]
+            if missing:
+                return None, "unusable_model_input", True, f"missing_svi_param_keys:{missing}"
+            if any(not _is_finite_number(self.svi_params[pk]) for pk in _SVI_PARAM_KEYS):
+                return None, "unusable_model_input", True, "non_finite_svi_params"
+            a_v = float(self.svi_params["a"])
+            b_v = float(self.svi_params["b"])
+            rho_v = float(self.svi_params["rho"])
+            m_v = float(self.svi_params["m"])
+            sig_v = float(self.svi_params["sigma"])
+            dk = kv - m_v
+            w = a_v + b_v * (rho_v * dk + math.sqrt(dk * dk + sig_v * sig_v))
         else:
             return None, "unusable_model_input", True, f"unsupported_model:{self.model_selected!r}"
 
         if not math.isfinite(w) or w <= 0.0:
             return None, "unusable_model_input", True, f"non_positive_total_variance:w({kv:.8g})={w!r}"
 
-        sigma = math.sqrt(w / self.T_years)
+        sigma = math.sqrt(w / t_years)
         if not math.isfinite(sigma) or sigma <= 0.0:
             return None, "unusable_model_input", True, f"invalid_sigma:sigma({kv:.8g})={sigma!r}"
 
-        in_range = (self.k_min <= kv <= self.k_max)
+        in_range = (k_min <= kv <= k_max)
         if self.feasibility == "thin":
             status = "thin_slice" if in_range else "thin_slice_outside_support"
-            reason = f"thin_slice_flat_fallback(k={kv:.8g},support=[{self.k_min:.8g},{self.k_max:.8g}])"
+            reason = f"thin_slice_flat_fallback(k={kv:.8g},support=[{k_min:.8g},{k_max:.8g}])"
             return float(sigma), status, True, reason
 
         if in_range:
             return float(sigma), "in_support", False, ""
-        side = "below_k_min" if kv < self.k_min else "above_k_max"
-        reason = f"k={kv:.8g}_{side}[{self.k_min:.8g},{self.k_max:.8g}]"
+        side = "below_k_min" if kv < k_min else "above_k_max"
+        reason = f"k={kv:.8g}_{side}[{k_min:.8g},{k_max:.8g}]"
         return float(sigma), "outside_support", True, reason
 
 
@@ -604,6 +650,29 @@ def _check_slice_market_consistency(
     return float(f_mkt)
 
 
+def _revalidate_bound_slice(sid: str, bound: Any, where: str) -> BoundSmileSlice:
+    """Re-validate domain invariants and SHA-256 digest of a ``BoundSmileSlice``."""
+    if not isinstance(bound, BoundSmileSlice):
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} ({sid!r}) lacks a valid BoundSmileSlice"
+        )
+    if bound.slice_id != sid:
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} slice_id {sid!r} != bound_smile.slice_id {bound.slice_id!r}"
+        )
+    try:
+        reval = BoundSmileSlice.from_registry_entry(sid, bound.canonical_dict())
+    except (InvalidBookError, ValueError, TypeError, KeyError) as exc:
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} bound slice {sid!r} failed domain validation ({exc})"
+        ) from None
+    if bound.sha256 != reval.sha256 or bound.canonical_json() != reval.canonical_json():
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} bound slice {sid!r} digest {bound.sha256!r} != recomputed {reval.sha256!r}"
+        )
+    return reval
+
+
 def _verify_book_smile_bindings(
     book: BookSpec,
     smile_slices: Optional[Mapping[str, Any]] = None,
@@ -611,7 +680,9 @@ def _verify_book_smile_bindings(
     """Authoritative pre-pricing integrity guard for bound smile slices and optional external registry.
 
     Rejects:
-      * Manually forged ``PositionSpec`` / ``BookSpec`` lacking valid ``BoundSmileSlice`` or matching digest.
+      * Manually forged ``PositionSpec`` / ``BookSpec`` / ``BoundSmileSlice`` violating domain invariants,
+        base curve fields, stock invariants, or SHA-256 digests.
+      * Unreferenced slices in ``book.bound_smile_slices`` that fail domain, date, or external registry checks.
       * Cross-underlying / cross-maturity / market / date drift on bound slices.
       * External ``smile_slices`` missing a bound slice or differing from the bound slice digest.
     """
@@ -623,15 +694,68 @@ def _verify_book_smile_bindings(
         )
 
     seen_slice_date: Optional[str] = None
-    checked_external: Dict[str, BoundSmileSlice] = {}
+    validated_book_slices: Dict[str, BoundSmileSlice] = {}
 
+    # 1. Validate EVERY slice in book.bound_smile_slices (including unreferenced slices)
+    for sid, b in book.bound_smile_slices.items():
+        reval = _revalidate_bound_slice(sid, b, f"book.bound_smile_slices[{sid!r}]")
+        if book.valuation_date is not None and reval.date != book.valuation_date:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: bound slice {sid!r} date {reval.date!r} != book valuation_date {book.valuation_date!r}"
+            )
+        if seen_slice_date is None:
+            seen_slice_date = reval.date
+        elif reval.date != seen_slice_date:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: inconsistent slice valuation dates in book ({seen_slice_date!r} vs {reval.date!r})"
+            )
+        if smile_slices is not None:
+            if sid not in smile_slices:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices is missing bound slice_id {sid!r}"
+                )
+            try:
+                ext_bound = BoundSmileSlice.from_registry_entry(sid, smile_slices[sid])
+            except InvalidBookError as exc:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] failed validation ({exc})"
+                ) from None
+            if ext_bound.sha256 != reval.sha256:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] digest {ext_bound.sha256!r} "
+                    f"differs from bound digest {reval.sha256!r}"
+                )
+        validated_book_slices[sid] = reval
+
+    # 2. Validate EVERY position against markets, bound slices, and recomputed base curve fields
     for pos in book.positions:
         if pos.underlying not in book.markets:
             raise SmileBindingMismatchError(
                 f"SMILE_BINDING_MISMATCH: position {pos.id!r} underlying {pos.underlying!r} missing from book.markets"
             )
-        if pos.instrument != "option":
+        if pos.instrument == "stock":
+            if pos.bound_smile is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry a bound_smile"
+                )
+            if pos.base_k is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry base_k={pos.base_k!r}"
+                )
+            if pos.vol_source != "flat":
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must have vol_source='flat', got {pos.vol_source!r}"
+                )
+            if bool(pos.smile_extrapolated):
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not have smile_extrapolated=True"
+                )
             continue
+
+        if pos.instrument != "option":
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} has unknown instrument={pos.instrument!r}"
+            )
 
         if pos.vol_source == "flat":
             if pos.smile_stickiness != "sticky_strike":
@@ -650,78 +774,67 @@ def _verify_book_smile_bindings(
             )
 
         sid = pos.vol_source[len("smile:"):]
-        bound = pos.bound_smile
-        if not isinstance(bound, BoundSmileSlice):
-            raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: smile position {pos.id!r} ({pos.vol_source!r}) lacks a valid BoundSmileSlice"
-            )
-        if bound.slice_id != sid:
-            raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: position {pos.id!r} vol_source slice_id {sid!r} != bound_smile.slice_id {bound.slice_id!r}"
-            )
-        if sid not in book.bound_smile_slices or not isinstance(book.bound_smile_slices[sid], BoundSmileSlice):
+        reval_pos = _revalidate_bound_slice(sid, pos.bound_smile, f"position {pos.id!r}")
+        if sid not in validated_book_slices:
             raise SmileBindingMismatchError(
                 f"SMILE_BINDING_MISMATCH: book.bound_smile_slices missing bound slice {sid!r} for position {pos.id!r}"
             )
-
-        recomputed_digest = hashlib.sha256(bound.canonical_json().encode("utf-8")).hexdigest()
-        if bound.sha256 != recomputed_digest:
-            raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: bound slice {sid!r} digest {bound.sha256!r} != recomputed {recomputed_digest!r}"
-            )
-        book_bound = book.bound_smile_slices[sid]
-        if book_bound.sha256 != recomputed_digest or book_bound.canonical_json() != bound.canonical_json():
+        book_bound = validated_book_slices[sid]
+        if book_bound.sha256 != reval_pos.sha256 or book_bound.canonical_json() != reval_pos.canonical_json():
             raise SmileBindingMismatchError(
                 f"SMILE_BINDING_MISMATCH: position {pos.id!r} bound_smile disagrees with book.bound_smile_slices[{sid!r}]"
             )
 
-        if pos.expiry is None or pos.expiry <= 0.0 or pos.strike is None or pos.strike <= 0.0:
+        if (
+            pos.expiry is None or not _is_finite_number(pos.expiry) or float(pos.expiry) <= 0.0
+            or pos.strike is None or not _is_finite_number(pos.strike) or float(pos.strike) <= 0.0
+        ):
             raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: smile position {pos.id!r} requires positive strike and expiry"
+                f"SMILE_BINDING_MISMATCH: smile position {pos.id!r} requires positive finite strike and expiry"
             )
-        if pos.expiry_date is not None and pos.expiry_date != bound.expiry:
+        if pos.expiry_date is not None and pos.expiry_date != reval_pos.expiry:
             raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: position {pos.id!r} expiry_date {pos.expiry_date!r} != bound slice expiry {bound.expiry!r}"
-            )
-        if book.valuation_date is not None and bound.date != book.valuation_date:
-            raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: bound slice {sid!r} date {bound.date!r} != book valuation_date {book.valuation_date!r}"
-            )
-        if seen_slice_date is None:
-            seen_slice_date = bound.date
-        elif bound.date != seen_slice_date:
-            raise SmileBindingMismatchError(
-                f"SMILE_BINDING_MISMATCH: inconsistent slice valuation dates in book ({seen_slice_date!r} vs {bound.date!r})"
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} expiry_date {pos.expiry_date!r} != bound slice expiry {reval_pos.expiry!r}"
             )
 
         mkt = book.markets[pos.underlying]
-        f_mkt = _check_slice_market_consistency(bound, mkt, float(pos.expiry), f"position {pos.id!r}", SmileBindingMismatchError)
-        k_base = math.log(float(pos.strike) / f_mkt)
-        sig_base, _, _, reason = bound.evaluate_at_k(k_base)
-        if sig_base is None or pos.vol is None or abs(float(pos.vol) - sig_base) > 1e-12 * max(abs(sig_base), 1.0):
+        f_mkt = _check_slice_market_consistency(reval_pos, mkt, float(pos.expiry), f"position {pos.id!r}", SmileBindingMismatchError)
+        k_base_expected = math.log(float(pos.strike) / f_mkt)
+        sig_base, exp_base_status, exp_base_extrap, exp_base_reason = reval_pos.evaluate_at_k(k_base_expected)
+        if (
+            sig_base is None
+            or pos.vol is None
+            or not _is_finite_number(pos.vol)
+            or abs(float(pos.vol) - sig_base) > 1e-12 * max(abs(sig_base), 1.0)
+        ):
             raise SmileBindingMismatchError(
                 f"SMILE_BINDING_MISMATCH: position {pos.id!r} base vol={pos.vol!r} inconsistent with bound slice "
-                f"{sid!r} evaluation={sig_base!r} ({reason})"
+                f"{sid!r} evaluation={sig_base!r} ({exp_base_reason})"
             )
-
-        if smile_slices is not None:
-            if sid not in smile_slices:
-                raise SmileBindingMismatchError(
-                    f"SMILE_BINDING_MISMATCH: external smile_slices is missing bound slice_id {sid!r}"
-                )
-            if sid not in checked_external:
-                try:
-                    ext_bound = BoundSmileSlice.from_registry_entry(sid, smile_slices[sid])
-                except InvalidBookError as exc:
-                    raise SmileBindingMismatchError(
-                        f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] failed validation ({exc})"
-                    ) from None
-                if ext_bound.sha256 != bound.sha256:
-                    raise SmileBindingMismatchError(
-                        f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] digest {ext_bound.sha256!r} "
-                        f"differs from bound digest {bound.sha256!r}"
-                    )
-                checked_external[sid] = ext_bound
+        if (
+            pos.base_k is None
+            or not _is_finite_number(pos.base_k)
+            or abs(float(pos.base_k) - k_base_expected) > 1e-12 * max(1.0, abs(k_base_expected))
+        ):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_k={pos.base_k!r} inconsistent with "
+                f"recomputed k_base={k_base_expected!r}"
+            )
+        if pos.base_curve_status != exp_base_status:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_curve_status={pos.base_curve_status!r} != "
+                f"expected {exp_base_status!r}"
+            )
+        if bool(pos.smile_extrapolated) != bool(exp_base_extrap):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} smile_extrapolated={pos.smile_extrapolated!r} != "
+                f"expected {exp_base_extrap!r}"
+            )
+        if pos.base_curve_reason != exp_base_reason:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_curve_reason={pos.base_curve_reason!r} != "
+                f"expected {exp_base_reason!r}"
+            )
 
 
 def serialize_book(book: BookSpec) -> Dict[str, Any]:
@@ -900,7 +1013,7 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
 
     seen_ids: set[str] = set()
     positions: List[PositionSpec] = []
-    bound_slices_used: Dict[str, BoundSmileSlice] = {}
+    bound_slices_used: Dict[str, BoundSmileSlice] = dict(embedded_slices) if embedded_slices is not None else {}
     book_slice_date: Optional[str] = None
 
     for idx, p in enumerate(raw_pos):
@@ -1268,7 +1381,7 @@ def _resolve_shocked_position_vol(
     bound = pos.bound_smile
     assert bound is not None and pos.strike is not None
     f_base = mkt.spot * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
-    k_base = pos.base_k if pos.base_k is not None else math.log(float(pos.strike) / f_base)
+    k_base = math.log(float(pos.strike) / f_base)
 
     if pos.smile_stickiness == "sticky_moneyness":
         if s_val == mkt.spot:
@@ -1282,10 +1395,9 @@ def _resolve_shocked_position_vol(
     else:
         # sticky_strike: smile is not re-evaluated at shocked moneyness; strike mark stays fixed
         k_eval = k_base
-        base_v = float(pos.vol)
-        shocked_status = pos.base_curve_status
-        shocked_extrap = bool(pos.smile_extrapolated)
-        shocked_reason = pos.base_curve_reason
+        base_v, shocked_status, shocked_extrap, shocked_reason = bound.evaluate_at_k(k_base)
+        if base_v is None:
+            return None, k_base, "unusable_model_input", True, shocked_reason, "unusable_model_input"
 
     v_prime = _shocked_vol(base_v, vol_pts)
     if v_prime < 0.0:
@@ -2438,7 +2550,7 @@ def _check_inv6_model_binding(
     scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
     smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """INV-6 (OE-70): bound smile-slice integrity & exact shocked-vol parity when smile_slices=None."""
+    """INV-6 (OE-70): bound smile-slice integrity & independent shocked-vol/status parity when smile_slices=None."""
     binding_ok = True
     binding_error = ""
     try:
@@ -2451,9 +2563,32 @@ def _check_inv6_model_binding(
     max_vol_diff = 0.0
     n_vol_mismatches = 0
     n_status_mismatches = 0
+    n_base_attr_mismatches = 0
     n_checked = 0
 
     if binding_ok:
+        # Independently verify base curve attributes directly via bound.evaluate_at_k
+        for pos in book.positions:
+            if pos.instrument == "option" and pos.vol_source.startswith("smile:"):
+                mkt = book.markets[pos.underlying]
+                bound = pos.bound_smile
+                assert bound is not None and pos.strike is not None and pos.expiry is not None
+                f_base = mkt.spot * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+                k_base_exp = math.log(float(pos.strike) / f_base)
+                sig_b, status_b, extrap_b, reason_b = bound.evaluate_at_k(k_base_exp)
+                if (
+                    sig_b is None
+                    or pos.vol is None
+                    or abs(float(pos.vol) - sig_b) > 1e-12 * max(abs(sig_b), 1.0)
+                    or pos.base_k is None
+                    or abs(float(pos.base_k) - k_base_exp) > 1e-12 * max(1.0, abs(k_base_exp))
+                    or pos.base_curve_status != status_b
+                    or bool(pos.smile_extrapolated) != bool(extrap_b)
+                    or pos.base_curve_reason != reason_b
+                ):
+                    n_base_attr_mismatches += 1
+
+        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k
         for sp, vp in grid_pairs:
             s_rows = scen_pos_rows.get((sp, vp), [])
             if len(s_rows) != len(book.positions):
@@ -2464,7 +2599,19 @@ def _check_inv6_model_binding(
                     continue
                 mkt = book.markets[pos.underlying]
                 s_val = _shocked_spot(mkt.spot, sp)
-                exp_v, _, exp_status, _, _, _ = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
+                if not pos.vol_source.startswith("smile:"):
+                    assert pos.vol is not None
+                    exp_v: Optional[float] = _shocked_vol(float(pos.vol), vp)
+                    exp_status = "flat"
+                else:
+                    bound = pos.bound_smile
+                    assert bound is not None and pos.strike is not None and pos.expiry is not None
+                    s_for_curve = mkt.spot if (pos.smile_stickiness == "sticky_strike" or s_val == mkt.spot) else s_val
+                    f_eval = s_for_curve * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+                    k_eval = math.log(float(pos.strike) / f_eval)
+                    base_sig, exp_status, _, _ = bound.evaluate_at_k(k_eval)
+                    exp_v = None if base_sig is None else _shocked_vol(base_sig, vp)
+
                 obs_v = sr.get("vol_shocked")
                 obs_status = sr.get("shocked_curve_status")
                 n_checked += 1
@@ -2481,7 +2628,13 @@ def _check_inv6_model_binding(
 
     smile_positions = [p for p in book.positions if p.instrument == "option" and p.vol_source.startswith("smile:")]
     bound_digests = {sid: book.bound_smile_slices[sid].sha256 for sid in sorted(book.bound_smile_slices.keys())}
-    passed = bool(binding_ok and n_vol_mismatches == 0 and n_status_mismatches == 0 and max_vol_diff == 0.0)
+    passed = bool(
+        binding_ok
+        and n_base_attr_mismatches == 0
+        and n_vol_mismatches == 0
+        and n_status_mismatches == 0
+        and max_vol_diff == 0.0
+    )
     return {
         "passed": passed,
         "binding_integrity_ok": bool(binding_ok),
@@ -2489,6 +2642,7 @@ def _check_inv6_model_binding(
         "n_smile_positions": len(smile_positions),
         "n_bound_slices": len(bound_digests),
         "bound_slice_digests": bound_digests,
+        "n_base_attr_mismatches": int(n_base_attr_mismatches),
         "n_option_scenario_checks": int(n_checked),
         "n_vol_mismatches": int(n_vol_mismatches),
         "n_status_mismatches": int(n_status_mismatches),

@@ -817,3 +817,260 @@ def test_inv6_catches_silent_model_drift_when_inv1_to_inv5_pass(persistent_bridg
     assert inv6_true["passed"] is True
     assert inv6_true["n_vol_mismatches"] == 0
     assert inv6_true["max_vol_abs_diff"] == 0.0
+
+
+# ======================================================================================
+# 10. OE-70-CORR-R1 Hardening Regression Tests (DEF-OE70-IMPL-01, -02, -03)
+# ======================================================================================
+def test_r1_def01_forged_bound_slice_domains_and_base_curve_metadata_rejected_before_pricer(persistent_bridge):
+    """DEF-OE70-IMPL-01(a)(b)(c): forged BoundSmileSlice domains, forged base_k/base_curve_status/
+    smile_extrapolated/base_curve_reason, _resolve_shocked_position_vol ignoring pos.base_k,
+    and INV-6 independent direct bound.evaluate_at_k check."""
+    from dataclasses import replace
+
+    sid, reg, raw_book = _make_rc6_probe_registry_and_book()
+    valid_book = oe40.validate_book(raw_book, smile_slices=reg)
+    valid_pos = valid_book.positions[0]
+    valid_bound = valid_pos.bound_smile
+    assert valid_bound is not None
+    spy = _SpyBridge()
+
+    def _assert_rejected_zero_calls(book_obj: oe40.BookSpec) -> None:
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40.evaluate_book(book_obj, spy, run_invariants=False)  # type: ignore[arg-type]
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40._evaluate_positions_batch(book_obj, spy, {"SYN_A": 0}, {"SYN_A": 0})  # type: ignore[arg-type]
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40.run_scenarios(book_obj, [], spy)  # type: ignore[arg-type]
+        assert spy.calls == 0
+
+    # (a) Directly constructed BoundSmileSlice with forged domain violations (bypassing from_registry_entry)
+    base_kwargs = valid_bound.canonical_dict()
+    bad_slice_variants = [
+        {**base_kwargs, "feasibility": "empty"},
+        {**base_kwargs, "k_min": 0.05, "k_max": 0.05},
+        {**base_kwargs, "k_min": 0.06, "k_max": -0.06},
+        {**base_kwargs, "qtv_params": {"c0": 0.01, "c1": -0.02, "c2": -0.1}},
+        {
+            **base_kwargs,
+            "model_selected": "SVI",
+            "qtv_params": None,
+            "svi_params": {"a": 0.02, "b": -0.1, "rho": -0.4, "m": 0.0, "sigma": 0.1},
+        },
+        {
+            **base_kwargs,
+            "model_selected": "SVI",
+            "qtv_params": None,
+            "svi_params": {"a": 0.02, "b": 1.6, "rho": -0.5, "m": 0.0, "sigma": 0.1},
+        },
+        {**base_kwargs, "T_years": 0.0},
+        {**base_kwargs, "expiry": "2025-07-09"},  # violates ACT/365 vs T_years=0.25
+        {**base_kwargs, "F": 120.0},  # inconsistent forward
+        {**base_kwargs, "qtv_params": {"c0": float("nan"), "c1": 0.0, "c2": 0.0}},
+    ]
+    for variant in bad_slice_variants:
+        forged_slice = oe40.BoundSmileSlice(**variant)
+        forged_pos = replace(valid_pos, bound_smile=forged_slice)
+        forged_book = oe40.BookSpec(
+            valuation_label="FORGED-DOMAIN",
+            currency="USD",
+            markets=valid_book.markets,
+            positions=(forged_pos,),
+            bound_smile_slices={sid: forged_slice},
+        )
+        _assert_rejected_zero_calls(forged_book)
+
+    # (b) Forged base_k, base_curve_status, smile_extrapolated, base_curve_reason on PositionSpec
+    raw_wing = copy.deepcopy(raw_book)
+    raw_wing["positions"][0]["strike"] = 120.0  # k > k_max=0.05 -> outside_support
+    wing_book = oe40.validate_book(raw_wing, smile_slices=reg)
+    wing_pos = wing_book.positions[0]
+    assert wing_pos.base_curve_status == "outside_support"
+    assert wing_pos.smile_extrapolated is True
+    assert wing_pos.base_curve_reason != ""
+
+    for bad_pos in (
+        replace(wing_pos, base_k=None),
+        replace(wing_pos, base_k=0.0),
+        replace(wing_pos, base_k=float("nan")),
+        replace(wing_pos, base_curve_status="in_support"),
+        replace(wing_pos, smile_extrapolated=False),
+        replace(wing_pos, base_curve_reason=""),
+    ):
+        forged_meta_book = oe40.BookSpec(
+            valuation_label="FORGED-META",
+            currency="USD",
+            markets=wing_book.markets,
+            positions=(bad_pos,),
+            bound_smile_slices=wing_book.bound_smile_slices,
+        )
+        _assert_rejected_zero_calls(forged_meta_book)
+
+    # _resolve_shocked_position_vol MUST ignore forged pos.base_k and recompute ln(K / F_base)
+    forged_k_pos = replace(wing_pos, base_k=0.0, smile_stickiness="sticky_strike")
+    mkt_a = wing_book.markets["SYN_A"]
+    v_res, k_res, st_res, ex_res, _, _ = oe40._resolve_shocked_position_vol(forged_k_pos, mkt_a, mkt_a.spot, 0)
+    expected_k = math.log(120.0 / 100.0)
+    assert k_res == pytest.approx(expected_k, abs=1e-15)
+    assert st_res == "outside_support" and ex_res is True
+    exp_sig, _, _, _ = valid_bound.evaluate_at_k(expected_k)
+    assert v_res == pytest.approx(exp_sig, abs=1e-15)
+
+    # (c) INV-6 independently verifies bound.evaluate_at_k even if _resolve_shocked_position_vol is monkeypatched
+    base_sm = oe40._evaluate_positions_batch(valid_book, persistent_bridge, {"SYN_A": 0}, {"SYN_A": 0})
+    _, true_scen_pos = oe40.run_scenarios(valid_book, base_sm, persistent_bridge)
+    orig_resolver = oe40._resolve_shocked_position_vol
+    try:
+        def _broken_resolver(*_args, **_kwargs):
+            raise AssertionError("INV-6 must evaluate bound.evaluate_at_k directly, not depend on _resolve_shocked_position_vol")
+        oe40._resolve_shocked_position_vol = _broken_resolver  # type: ignore[assignment]
+        inv6_indep = oe40._check_inv6_model_binding(valid_book, true_scen_pos, smile_slices=None)
+        assert inv6_indep["passed"] is True
+        assert inv6_indep["n_base_attr_mismatches"] == 0
+        assert inv6_indep["n_vol_mismatches"] == 0
+    finally:
+        oe40._resolve_shocked_position_vol = orig_resolver  # type: ignore[assignment]
+
+
+def test_r1_def02_forged_stock_and_unreferenced_bound_slices_and_v2_retention():
+    """DEF-OE70-IMPL-02(a)(b): forged stock positions rejected before pricer; unreferenced slices in
+    book.bound_smile_slices validated & cross-checked; unused embedded v2 slices retained and checked."""
+    sid, reg, raw_book = _make_rc6_probe_registry_and_book()
+    valid_book = oe40.validate_book(raw_book, smile_slices=reg)
+    valid_bound = valid_book.bound_smile_slices[sid]
+    spy = _SpyBridge()
+
+    def _assert_rejected_zero_calls(book_obj: oe40.BookSpec, ext=None) -> None:
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40.evaluate_book(book_obj, spy, run_invariants=False, smile_slices=ext)  # type: ignore[arg-type]
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40._evaluate_positions_batch(book_obj, spy, {"SYN_A": 0}, {"SYN_A": 0}, smile_slices=ext)  # type: ignore[arg-type]
+        with pytest.raises(oe40.SmileBindingMismatchError):
+            oe40.run_scenarios(book_obj, [], spy, smile_slices=ext)  # type: ignore[arg-type]
+        assert spy.calls == 0
+
+    # (a) Forged stock positions carrying smile metadata
+    for bad_stk in (
+        oe40.PositionSpec(id="s1", underlying="SYN_A", instrument="stock", quantity=10, multiplier=1, bound_smile=valid_bound),
+        oe40.PositionSpec(id="s2", underlying="SYN_A", instrument="stock", quantity=10, multiplier=1, base_k=0.0),
+        oe40.PositionSpec(id="s3", underlying="SYN_A", instrument="stock", quantity=10, multiplier=1, vol_source=f"smile:{sid}"),
+        oe40.PositionSpec(id="s4", underlying="SYN_A", instrument="stock", quantity=10, multiplier=1, smile_extrapolated=True),
+    ):
+        forged_stk_book = oe40.BookSpec(
+            valuation_label="FORGED-STK",
+            currency="USD",
+            markets=valid_book.markets,
+            positions=(bad_stk,),
+        )
+        _assert_rejected_zero_calls(forged_stk_book)
+
+    # (b1) Unreferenced slice in book.bound_smile_slices that is domain-invalid or has conflicting date
+    clean_stk = oe40.PositionSpec(
+        id="s_ok", underlying="SYN_A", instrument="stock", quantity=10, multiplier=1, base_curve_status="not_applicable",
+    )
+    bad_unref_slice = oe40.BoundSmileSlice(**{**valid_bound.canonical_dict(), "feasibility": "empty"})
+    book_bad_unref = oe40.BookSpec(
+        valuation_label="BAD-UNREF",
+        currency="USD",
+        markets=valid_book.markets,
+        positions=(clean_stk,),
+        bound_smile_slices={sid: bad_unref_slice},
+    )
+    _assert_rejected_zero_calls(book_bad_unref)
+
+    # Unreferenced slice with conflicting date vs valuation_date or another slice
+    other_sid = "SYN_A_2025-01-09_2025-04-10"
+    other_date_slice = oe40.BoundSmileSlice.from_registry_entry(
+        other_sid,
+        {**reg[sid], "slice_id": other_sid, "date": "2025-01-09", "expiry": "2025-04-10"},
+    )
+    book_date_conflict = oe40.BookSpec(
+        valuation_label="DATE-CONFLICT-UNREF",
+        currency="USD",
+        markets=valid_book.markets,
+        positions=valid_book.positions,
+        bound_smile_slices={sid: valid_bound, other_sid: other_date_slice},
+    )
+    _assert_rejected_zero_calls(book_date_conflict)
+
+    # Valid unreferenced slice checked against external smile_slices (missing or mutated -> rejected)
+    book_valid_unref = oe40.BookSpec(
+        valuation_label="VALID-UNREF",
+        currency="USD",
+        markets=valid_book.markets,
+        positions=(clean_stk,),
+        bound_smile_slices={sid: valid_bound},
+    )
+    _assert_rejected_zero_calls(book_valid_unref, ext={})
+    mut_reg = copy.deepcopy(reg)
+    mut_reg[sid]["qtv_params"]["c1"] = 0.05
+    _assert_rejected_zero_calls(book_valid_unref, ext=mut_reg)
+
+    # (b2) Unused embedded v2 slice is retained by validate_book and cross-checked against external smile_slices
+    multi_reg = oe40.load_smile_slices(MULTI_SLICE_REG_PATH)
+    sid_3m = "SYN_A_2025-01-08_2025-04-09"
+    sid_6m = "SYN_A_2025-01-08_2025-07-09"
+    bound_3m = oe40.BoundSmileSlice.from_registry_entry(sid_3m, multi_reg[sid_3m])
+    bound_6m = oe40.BoundSmileSlice.from_registry_entry(sid_6m, multi_reg[sid_6m])
+    raw_v2_extra = {
+        "schema_version": oe40.BOOK_SCHEMA_VERSION,
+        "valuation_label": "V2-UNUSED-SLICE",
+        "valuation_date": "2025-01-08",
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": 100.0, "rate": 0.04, "dividend": 0.01}},
+        "positions": [
+            {
+                "id": "p_3m_only", "underlying": "SYN_A", "instrument": "option", "type": "call",
+                "exercise": "european", "strike": 100.0, "expiry": 0.25, "expiry_date": "2025-04-09",
+                "quantity": 1, "multiplier": 100, "vol_source": f"smile:{sid_3m}", "smile_stickiness": "sticky_moneyness",
+            }
+        ],
+        "bound_smile_slices": {sid_3m: bound_3m.to_dict(), sid_6m: bound_6m.to_dict()},
+        "bound_smile_digests": {sid_3m: bound_3m.sha256, sid_6m: bound_6m.sha256},
+    }
+    book_v2_retained = oe40.validate_book(raw_v2_extra)
+    assert set(book_v2_retained.bound_smile_slices.keys()) == {sid_3m, sid_6m}
+    assert set(oe40.serialize_book(book_v2_retained)["bound_smile_slices"].keys()) == {sid_3m, sid_6m}
+    # Matching full external registry passes
+    assert set(oe40.validate_book(raw_v2_extra, smile_slices=multi_reg).bound_smile_slices.keys()) == {sid_3m, sid_6m}
+    # External registry omitting or mutating the unused 6m slice raises SmileBindingMismatchError
+    with pytest.raises(oe40.SmileBindingMismatchError):
+        oe40.validate_book(raw_v2_extra, smile_slices={sid_3m: multi_reg[sid_3m]})
+    mut_multi = copy.deepcopy(multi_reg)
+    mut_multi[sid_6m]["svi_params"]["rho"] = -0.20
+    with pytest.raises(oe40.SmileBindingMismatchError):
+        oe40.validate_book(raw_v2_extra, smile_slices=mut_multi)
+
+
+def test_r1_def03_evaluate_at_k_guards_zero_T_nonfinite_and_missing_params():
+    """DEF-OE70-IMPL-03: direct BoundSmileSlice.evaluate_at_k returns (None, 'unusable_model_input', True, ...)
+    without raising ZeroDivisionError, AssertionError, KeyError, or TypeError."""
+    _, reg, _ = _make_rc6_probe_registry_and_book()
+    base = reg["SYN_A_2025-01-08_2025-04-09"]
+
+    bad_cases = [
+        # T_years == 0.0, < 0, NaN
+        oe40.BoundSmileSlice(**{**base, "T_years": 0.0}),
+        oe40.BoundSmileSlice(**{**base, "T_years": -0.25}),
+        oe40.BoundSmileSlice(**{**base, "T_years": float("nan")}),
+        # Non-finite support bounds
+        oe40.BoundSmileSlice(**{**base, "k_min": float("nan")}),
+        oe40.BoundSmileSlice(**{**base, "k_max": float("inf")}),
+        # Missing/invalid FLAT sigma
+        oe40.BoundSmileSlice(**{**base, "model_selected": "FLAT", "flat_sigma": None, "qtv_params": None}),
+        oe40.BoundSmileSlice(**{**base, "model_selected": "FLAT", "flat_sigma": 0.0, "qtv_params": None}),
+        # Missing/incomplete/non-finite QTV params
+        oe40.BoundSmileSlice(**{**base, "model_selected": "QTV", "qtv_params": None}),
+        oe40.BoundSmileSlice(**{**base, "model_selected": "QTV", "qtv_params": {"c0": 0.01, "c1": 0.0}}),
+        oe40.BoundSmileSlice(**{**base, "model_selected": "QTV", "qtv_params": {"c0": 0.01, "c1": float("nan"), "c2": 0.05}}),
+        # Missing/incomplete/non-finite SVI params
+        oe40.BoundSmileSlice(**{**base, "model_selected": "SVI", "qtv_params": None, "svi_params": None}),
+        oe40.BoundSmileSlice(**{**base, "model_selected": "SVI", "qtv_params": None, "svi_params": {"a": 0.02, "b": 0.1, "rho": -0.3, "m": 0.0}}),
+        oe40.BoundSmileSlice(**{**base, "model_selected": "SVI", "qtv_params": None, "svi_params": {"a": 0.02, "b": float("inf"), "rho": -0.3, "m": 0.0, "sigma": 0.1}}),
+    ]
+    for s in bad_cases:
+        sig, status, extrap, reason = s.evaluate_at_k(0.0)
+        assert sig is None
+        assert status == "unusable_model_input"
+        assert extrap is True
+        assert isinstance(reason, str) and len(reason) > 0
