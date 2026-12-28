@@ -1172,7 +1172,7 @@ def calibrate_cncs(
     c_warm = res_p1.x[:n_vars].copy()
 
     if not is_feasible and repair:
-        spreads = np.maximum(c_ask - c_bid, 1e-6)
+        spreads = np.maximum(np.abs(c_ask - c_bid), 1e-4)
         dfs = np.array([float(q["DF"]) for q in norm_quotes], dtype=np.float64)
         if repair_metric == "spread_linf":
             # min t  s.t. A_na c <= b_na, E c - s_q t <= c_ask, -E c - s_q t <= -c_bid, -t <= 0
@@ -1190,7 +1190,7 @@ def calibrate_cncs(
             g_rep = np.zeros(n_vars + 1, dtype=np.float64)
             g_rep[n_vars] = 1.0
             t0_r = max(0.0, float(np.max((Ec0 - c_ask) / spreads)), float(np.max((c_bid - Ec0) / spreads))) + 0.5
-            res_rep = solve_lp_ipm(g_rep, A_rep, b_rep, x0=np.concatenate([c_slater, [t0_r]]), tol=1e-9, max_iter=120)
+            res_rep = solve_lp_ipm(g_rep, A_rep, b_rep, x0=np.concatenate([c_slater, [t0_r]]), tol=1e-8, max_iter=150)
             if res_rep.status != "optimal" or res_rep.x is None:
                 return _make_rejected_surface(
                     bundle, "CNCS", "indeterminate_numerical", interp, "indeterminate_numerical",
@@ -1204,7 +1204,10 @@ def calibrate_cncs(
             rep_obj = t_rep
         else:
             # L1 repair: z = [c (n_vars), u_minus (Q), u_plus (Q)]
-            w_rep = (1.0 / spreads) if repair_metric == "spread_l1" else dfs
+            # Rescale objective weights by median so g_rep is O(1) (invariant minimizer!)
+            w_rep_raw = (1.0 / spreads) if repair_metric == "spread_l1" else dfs
+            w_scale = max(float(np.median(w_rep_raw)), 1e-12) if w_rep_raw.size > 0 else 1.0
+            w_rep_scaled = w_rep_raw / w_scale
             n_rep = n_vars + 2 * Q
             A_rep = np.zeros((m_na + 4 * Q, n_rep), dtype=np.float64)
             b_rep = np.zeros(m_na + 4 * Q, dtype=np.float64)
@@ -1224,11 +1227,11 @@ def calibrate_cncs(
             A_rep[m_na + 3 * Q + idx_q, n_vars + Q + idx_q] = -1.0
 
             g_rep = np.zeros(n_rep, dtype=np.float64)
-            g_rep[n_vars:n_vars + Q] = w_rep
-            g_rep[n_vars + Q:] = w_rep
+            g_rep[n_vars:n_vars + Q] = w_rep_scaled
+            g_rep[n_vars + Q:] = w_rep_scaled
             u_p0 = np.maximum(Ec0 - c_ask, 0.0) + 0.05
             u_m0 = np.maximum(c_bid - Ec0, 0.0) + 0.05
-            res_rep = solve_lp_ipm(g_rep, A_rep, b_rep, x0=np.concatenate([c_slater, u_m0, u_p0]), tol=1e-9, max_iter=120)
+            res_rep = solve_lp_ipm(g_rep, A_rep, b_rep, x0=np.concatenate([c_slater, u_m0, u_p0]), tol=1e-8, max_iter=150)
             if res_rep.status != "optimal" or res_rep.x is None:
                 return _make_rejected_surface(
                     bundle, "CNCS", "indeterminate_numerical", interp, "indeterminate_numerical",
@@ -1238,7 +1241,7 @@ def calibrate_cncs(
             c_rep = res_rep.x[:n_vars]
             u_minus = np.maximum(res_rep.x[n_vars:n_vars + Q], 0.0)
             u_plus = np.maximum(res_rep.x[n_vars + Q:], 0.0)
-            rep_obj = float(res_rep.obj) if res_rep.obj is not None else float(np.dot(w_rep, u_minus + u_plus))
+            rep_obj = float(np.dot(w_rep_raw, u_minus + u_plus))
 
         c_bid_eff = c_bid - u_minus - 1e-10
         c_ask_eff = c_ask + u_plus + 1e-10
@@ -1651,8 +1654,13 @@ def calibrate_oe31_baseline(
     dx_min: float = DEFAULT_DX_MIN,
     min_strikes_per_expiry: int = 3,
     tol: float = DEFAULT_NA_TOL,
+    slice_model: str = "QTV",
 ) -> CalibratedSurface:
-    """Unconstrained baseline reusing read-only ``oe31_smile`` fits + linear ``w(k, T)`` in ``T``."""
+    """Unconstrained baseline reusing read-only ``oe31_smile`` fits + linear ``w(k, T)`` in ``T``.
+
+    Uses OE-31's primary ``QTV`` model (with ``FLAT`` fallback) by default per ``H-OE31-1``;
+    set ``slice_model="SVI"`` to invoke ``oe31_smile.fit_svi`` on slices with ``>= 5`` strikes.
+    """
     from . import oe31_smile as oe31  # read-only reuse; oe31_smile.py is never modified
 
     val = _validate_and_normalize_bundle(bundle, min_strikes_per_expiry=min_strikes_per_expiry)
@@ -1706,7 +1714,11 @@ def calibrate_oe31_baseline(
         if k_arr.size >= 1:
             f_res = oe31.fit_flat(st_arr, F_m, sig_arr, sig_arr)
             q_res = oe31.fit_qtv(k_arr, sig_arr, w_arr, T_m) if k_arr.size >= 3 else {"ok": False}
-            s_res = oe31.fit_svi(k_arr, sig_arr, w_arr, T_m) if k_arr.size >= 5 else {"ok": False}
+            s_res = (
+                oe31.fit_svi(k_arr, sig_arr, w_arr, T_m)
+                if (slice_model.upper() == "SVI" and k_arr.size >= 5)
+                else {"ok": False}
+            )
         else:
             f_res = {"ok": True, "sigma_atm": 0.25}
             q_res = {"ok": False}
@@ -2358,6 +2370,19 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_pf.add_argument("--surface", required=True)
     p_pf.add_argument("--holdings", required=True, help="Path to holdings JSON list")
 
+    p_bm = sub.add_parser("benchmark", help="Run OE-80 multi-family benchmark & portfolio stress harness")
+    p_bm.add_argument("--out", required=True, help="Output directory for benchmark checkpoints")
+    p_bm.add_argument("--splits", default="DEV,VAL", help="Comma-separated splits (DEV,VAL)")
+    p_bm.add_argument("--pricer-bin", default=None, help="Path to compiled bsm_pricer_cli binary")
+    p_bm.add_argument("--skip-scaling", action="store_true", help="Skip 14x35 scaling benchmark")
+    p_bm.add_argument("--skip-portfolio", action="store_true", help="Skip 2-underlying portfolio stress")
+
+    p_ui = sub.add_parser("explorer", help="Build self-contained offline OE-80 HTML surface explorer")
+    p_ui.add_argument("--data-dir", default=None, help="Directory containing benchmark_summary.json")
+    p_ui.add_argument("--out", required=True, help="Output directory for oe80_surface_explorer.html")
+    p_ui.add_argument("--splits", default="DEV", help="Splits to generate if --data-dir is omitted")
+    p_ui.add_argument("--pricer-bin", default=None, help="Optional bsm_pricer_cli path")
+
     return p
 
 
@@ -2390,6 +2415,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         res = book_lp_bounds(surf, holdings)
         print(json.dumps(res, indent=2, sort_keys=True))
         return 0
+    if args.cmd == "benchmark":
+        from . import oe80_benchmark as bench_mod
+
+        bm_argv: List[str] = ["--out", str(args.out), "--splits", str(args.splits)]
+        if args.pricer_bin:
+            bm_argv.extend(["--pricer-bin", str(args.pricer_bin)])
+        if args.skip_scaling:
+            bm_argv.append("--skip-scaling")
+        if args.skip_portfolio:
+            bm_argv.append("--skip-portfolio")
+        return int(bench_mod.main(bm_argv))
+    if args.cmd == "explorer":
+        from . import oe80_explorer as exp_mod
+
+        ui_argv: List[str] = ["--out", str(args.out), "--splits", str(args.splits)]
+        if args.data_dir:
+            ui_argv.extend(["--data-dir", str(args.data_dir)])
+        if args.pricer_bin:
+            ui_argv.extend(["--pricer-bin", str(args.pricer_bin)])
+        return int(exp_mod.main(ui_argv))
     return 2
 
 

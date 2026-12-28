@@ -8,15 +8,17 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 ([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)), and the
 [release replay plan](docs/release_replay_plan.md).
 
-> **Options-Engine Release Series (`RC1`–`RC6` MERGED on `main`) + `OE-70` Reliability Hardening:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`,
+> **Options-Engine Release Series (`RC1`–`RC6` + `OE-70` MERGED on `main`) + `OE-80` Multi-Expiry Surface Engine (Local Branch):** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`,
 > `5db560f`, PR #8), `RC2` (`M2B` causal EWMA volatility study, `06dbcd4`, PR #9), `RC3` (`OE-20 + OE-50 + OE-51`
 > FD, discrete-dividend, and deterministic Monte Carlo engines, `97f74b6`, PR #10), `RC4` (`OE-21 + OE-30`
 > exercise×vol 2×2 & chain eligibility studies, `d6dd556`, PR #11), `RC5` (`OE-40 + OE-31` portfolio risk,
-> single-expiry smiles & pure-NumPy solver hardening, `1ef11c0`, PR #12), and `RC6` (`OE-60` integrated offline
-> end-to-end release demo & consolidated release report, `67a749e`, PR #13) are **merged on `main`**. **`OE-70`**
-> adds durable immutable smile-slice binding (`oe40.book.v2`), no-clamping curve/stress diagnostics, and `INV-6`
-> model-binding verification to `OE-40`/`OE-60` (see [docs/oe70_spec.md](docs/oe70_spec.md),
-> [docs/oe40_note.md](docs/oe40_note.md) §7, and [docs/oe60_release_report.md](docs/oe60_release_report.md) §6).
+> single-expiry smiles & pure-NumPy solver hardening, `1ef11c0`, PR #12), `RC6` (`OE-60` integrated offline
+> end-to-end release demo & consolidated release report, `67a749e`, PR #13), and **`OE-70`** (durable immutable
+> smile-slice binding `oe40.book.v2`, no-clamping curve/stress diagnostics, and `INV-6`, `83969e3`) are **merged on `main`**.
+> **`OE-80`** adds a pure-NumPy arbitrage-free multi-expiry European surface engine (`CNCS` LP/QP, `SSVI` challenger,
+> `OE-31` baseline, `oe40.book.v3` surface stress with `INV-7..9`, benchmark harness, and self-contained offline HTML
+> explorer) on local branch `options-pricing/OE-80-multi-expiry-surface-and-stress` (local only, not pushed / no PR; see
+> [docs/oe80_spec.md](docs/oe80_spec.md) and [docs/oe40_note.md](docs/oe40_note.md) §8).
 > `M2C` (SPY post-shock reversal) remains queued/backlog and not started.
 
 ## Milestone 1 & RC1–RC6 features
@@ -41,6 +43,7 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `qtlab_research.oe40_risk` (`OE-40` / `OE-70`) | **Offline multi-underlying portfolio risk & 35-scenario spot×vol stress engine**: strict underlying-separated share exposures, null propagation on failures, 1st/2nd-order Taylor P&L attribution residuals, immutable `BoundSmileSlice` binding (`oe40.book.v2`, `SmileBindingMismatchError`), no-clamping raw `w(k)` curve diagnostics (`scenario_positions`, optional `--write-scenario-positions`), and `INV-1..6` invariants ([docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe70_spec.md](docs/oe70_spec.md), [docs/oe40_note.md](docs/oe40_note.md)). |
 | `qtlab_research.oe31_smile` (`OE-31`) | **Single-expiry smile fitting (`FLAT`, `QTV`, `SVI`) & no-arbitrage audit** (`H-OE31-1` supported: `QTV - FLAT = -5.328 bps` with `0` QTV butterfly failures; `SVI - QTV = +0.035 bps` null; observed vs fitted arbitrage strictly separated; pure-NumPy Zeliade/Nelder–Mead solver hardened in `RC5`; [docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md)). |
 | `qtlab_research.oe60_release_demo` (`OE-60`) | **Integrated offline end-to-end release demo** (`data_provenance = "synthetic_offline_only"`, zero network/credentials/paid data, bitwise deterministic): exercises `OE-11` bridge parity, `OE-10` `K=108` IV flagging, `OE-30` chain eligibility, `OE-31` smile fitting, `OE-40`/`OE-70` portfolio risk + durable smile binding (`INV-1..6`), and optional `OE-20`/`OE-50`/`OE-51` engines, with strictly separate `--compare-cache` summary ([docs/oe60_release_report.md](docs/oe60_release_report.md)). |
+| `qtlab_research.oe80_*` (`OE-80`, local branch) | **Arbitrage-free multi-expiry European option surface engine & offline explorer** (pure NumPy, zero `scipy`/`cvxpy`): `oe80_lp_qp` (Mehrotra IPM LP/QP + Two-Phase Simplex with Farkas certificates), `oe80_surface` (`CNCS` strict Stage 1 feasibility / opt-in repair + Stage 2 smoothness QP + shared-variable book LP bounds, `SSVI` Theorem 4.1/4.2 challenger, read-only `OE31_LINEARTOTALVAR` baseline), `oe80_validator`, `oe80_fixtures` (`F1..F6` DEV/VAL), `oe80_benchmark` (dual qualification, 2-underlying `oe40.book.v3` 35-shock stress `INV-1..9`, 5 falsification traps), and `oe80_explorer` (zero-URL offline HTML5 explorer; [docs/oe80_spec.md](docs/oe80_spec.md)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -49,8 +52,8 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, oe51_mc_cli, 8 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics, test_oe20_benchmark, test_oe50_discrete_div, test_oe51_mc)
 cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics,fd_reference,discrete_div_fd,mc}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli,fd_reference,discrete_div_fd,mc,oe51_mc_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics,test_oe20_benchmark,test_oe50_discrete_div,test_oe51_mc}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, oe60_release_demo, fixtures/
-python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, OE-60 offline release demo, real-binary integration)
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, oe60_release_demo, oe80_{lp_qp,surface,validator,fixtures,benchmark,explorer}, fixtures/
+python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, OE-60 offline release demo, OE-70 reliability, OE-80 multi-expiry surface & portfolio stress, real-binary integration)
 tests/fixtures/oe20/      pinned upstream QuantLib d3c77695 reference vectors (LF-pinned via .gitattributes)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
 docs/                     m1_*, m1b/m1c/m1d, m2a_*, m2b_*, oe00_release_map.md, oe11_batch_benchmark.md, oe10_*, oe20_*, oe21_*, oe30_*, oe31_*, oe40_*, oe50_*, oe51_*, oe60_release_report.md, release_replay_plan.md, reports/*.pdf
@@ -406,6 +409,31 @@ $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
 
 See [docs/oe60_release_report.md](docs/oe60_release_report.md) for the consolidated module ledger, mandatory
 methodological disclosures, and intentional delta classification against the local rehearsal baseline.
+
+### 14. Run OE-80 arbitrage-free multi-expiry surface engine & offline explorer (Local Branch `options-pricing/OE-80-multi-expiry-surface-and-stress`)
+
+`OE-80` adds pure-NumPy arbitrage-free multi-expiry European surface calibration (`CNCS`, `SSVI`, `OE31_LINEARTOTALVAR`),
+`oe40.book.v3` surface-bound portfolio stress testing (`INV-1..9`), a DEV/VAL benchmark & falsification harness, and a
+100% self-contained offline HTML5 explorer (zero external URLs, `data_provenance = "synthetic_offline_only"`):
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+$env:QTLAB_REQUIRE_REAL_PRICER = "1"
+$env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
+# Calibrate, query, explain, or compute signed shared-variable LP book bounds
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface calibrate --bundle <quotes.json> --out .\outputs\oe80\surface.json --model CNCS
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface query --surface .\outputs\oe80\surface.json --strike 100 --T 0.25 --bounds --iv
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface explain --surface .\outputs\oe80\surface.json --strike 100 --T 0.25
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface portfolio --surface .\outputs\oe80\surface.json --holdings <holdings.json>
+# Full offline DEV+VAL benchmark (F1..F6, tiny exact, non-unique wide, 14x35 scaling, 2-underlying portfolio stress, 5 traps)
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface benchmark --out .\outputs\oe80_bench --splits DEV,VAL
+# Generate 100% offline HTML explorer (zero http/https URLs) from benchmark checkpoints
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe80_surface explorer --data-dir .\outputs\oe80_bench --out .\outputs\oe80_explorer
+# OE-80 verification & portfolio stress pytest suites
+.\.venv\Scripts\python.exe -B -m pytest python\tests\test_oe80_handchecks_and_validator.py python\tests\test_oe80_surface_and_portfolio.py -v
+```
+
+> **Branch status:** `OE-80` is implemented on local branch `options-pricing/OE-80-multi-expiry-surface-and-stress` (base `main` @ `83969e3`, local only — not pushed / no PR). See [docs/oe80_spec.md](docs/oe80_spec.md) and [docs/oe40_note.md](docs/oe40_note.md) §8.
 
 ## Safety and scope notes
 
