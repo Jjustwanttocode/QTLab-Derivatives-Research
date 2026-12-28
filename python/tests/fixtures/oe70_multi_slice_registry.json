@@ -1,0 +1,48 @@
+{
+  "SYN_A_2025-01-08_2025-04-09": {
+    "F": 100.75281954286872,
+    "T_years": 0.25,
+    "date": "2025-01-08",
+    "dividend": 0.01,
+    "expiry": "2025-04-09",
+    "feasibility": "feasible",
+    "flat_sigma": 0.22,
+    "k_max": 0.06,
+    "k_min": -0.06,
+    "model_selected": "QTV",
+    "qtv_params": {
+      "c0": 0.0121,
+      "c1": -0.025,
+      "c2": 0.06
+    },
+    "rate": 0.04,
+    "slice_id": "SYN_A_2025-01-08_2025-04-09",
+    "spot": 100.0,
+    "svi_params": null,
+    "ticker": "SYN_A"
+  },
+  "SYN_A_2025-01-08_2025-07-09": {
+    "F": 101.5113064615719,
+    "T_years": 0.5,
+    "date": "2025-01-08",
+    "dividend": 0.01,
+    "expiry": "2025-07-09",
+    "feasibility": "feasible",
+    "flat_sigma": 0.24,
+    "k_max": 0.18,
+    "k_min": -0.18,
+    "model_selected": "SVI",
+    "qtv_params": null,
+    "rate": 0.04,
+    "slice_id": "SYN_A_2025-01-08_2025-07-09",
+    "spot": 100.0,
+    "svi_params": {
+      "a": 0.025,
+      "b": 0.12,
+      "m": 0.0,
+      "rho": -0.45,
+      "sigma": 0.12
+    },
+    "ticker": "SYN_A"
+  }
+}

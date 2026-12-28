@@ -53,14 +53,29 @@ def test_offline_release_demo_end_to_end_and_bitwise_determinism(real_pricer, tm
     assert c31["slice_counts"]["feasible"] >= 1
     assert {"FLAT", "QTV", "SVI"}.issubset(c31["equal_stock_heldout"].keys())
 
-    # OE-40 portfolio risk + smile-driven mark + INV-1..5
+    # OE-40 / OE-70 portfolio risk + durable smile binding + INV-1..6
     c40 = s1["oe40_portfolio_risk"]
     assert c40["data_provenance"] == "synthetic_fixture"
     assert c40["invariants"]["all_passed"] is True
-    for inv_k in ("INV-1", "INV-2", "INV-3", "INV-4", "INV-5"):
+    for inv_k in ("INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"):
         assert c40["invariants"][inv_k] is True
     assert c40["n_scenarios_joint"] == 35
     assert c40["smile_slice_id_used"] in c31["registry_slice_ids"]
+    assert c40["base_curve_status"] == "in_support"
+    assert c40["valuation_date_verified"] is True
+    assert c40["n_base_smile_extrapolated"] == 0
+    assert c40["n_shocked_smile_extrapolated_scenarios"] == 0
+    assert c40["shocked_extrapolated_position_ids"] == []
+    assert c40["model_binding_verified"] is True
+    for ex_k in ("spot_-10pct_vol_+5pts", "spot_+10pct_vol_-5pts"):
+        ex = c40["extreme_scenarios_all_usd"][ex_k]
+        assert ex["scenario_status"] == "ok"
+        assert ex["flags"] == ""
+        assert ex["n_base_smile_extrapolated"] == 0
+        assert ex["n_shocked_smile_extrapolated"] == 0
+        assert ex["n_flagged_stress_estimates"] == 0
+    demo_md = (out1 / "demo_report.md").read_text(encoding="utf-8")
+    assert "INV-6" in demo_md and "base_curve_status = in_support" in demo_md
 
     # Optional engines reported honestly (either checked or binary_not_supplied)
     opt = s1["optional_engines"]

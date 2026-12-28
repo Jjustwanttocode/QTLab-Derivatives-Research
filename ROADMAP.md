@@ -2,7 +2,7 @@
 
 This roadmap organizes the repository's two connected workstreams — `options-pricing` (C++17 numerical & analytical engines) and `trading-research` (Python empirical market-data research) — across four core quantitative capability pillars.
 
-**Active Release Candidate (`RC6` — Final Options-Engine Release):** **`OE-60`** (single integrated offline end-to-end release demo `qtlab_research.oe60_release_demo` & consolidated release report; [docs/oe60_release_report.md](docs/oe60_release_report.md), [docs/oe00_release_map.md](docs/oe00_release_map.md)) completes the release series on top of merged `main` (`1ef11c0`, PR #8–#12), which already includes **`M1/M1B–M1D + M2A + OE-11 + OE-10 + M2B + OE-20 + OE-50 + OE-51 + OE-21 + OE-30 + OE-40 + OE-31`**. **`M2C` (SPY post-shock reversal) remains queued/backlog and not started.** See [docs/release_replay_plan.md](docs/release_replay_plan.md).
+**Active Workstream (`OE-70` Reliability Hardening on merged `RC1`–`RC6` `main` @ `67a749e`):** `RC1`–`RC6` (`PR #8`–`PR #13`) are **merged on `main`**, delivering **`M1/M1B–M1D + M2A + OE-11 + OE-10 + M2B + OE-20 + OE-50 + OE-51 + OE-21 + OE-30 + OE-40 + OE-31 + OE-60`**. **`OE-70`** hardens `OE-40` / `OE-60` with immutable `BoundSmileSlice` binding (`oe40.book.v2`), strict curve/stress diagnostics without silent `w(k)` clamping, and `INV-6` model-binding verification ([docs/oe70_spec.md](docs/oe70_spec.md), [docs/oe40_note.md](docs/oe40_note.md) §7). **`M2C` (SPY post-shock reversal) remains queued/backlog and not started.** See [docs/release_replay_plan.md](docs/release_replay_plan.md).
 
 ---
 
@@ -19,8 +19,8 @@ This roadmap organizes the repository's two connected workstreams — `options-p
 ### 2. Risk (`options-pricing` & `shared`)
 - **[M1 — MERGED ON `main`] Single-Option Greeks & Volatility Scenarios**
   - Analytical Delta, Gamma, and Vega (scaled per $+0.01$ volatility point) for single European options, plus integrated volatility-scenario repricing comparing exact $\Delta C$ against first-order Vega approximation and second-order Vomma convexity.
-- **[OE-40 + OE-31 — MERGED ON `main` (PR #12)] Portfolio Exposure & Opt-In Smile-Mark Hook**
-  - Multi-position aggregation across strikes, expiries, and underlyings with strict underlying-separated share exposures, 35-scenario spot×vol stress grid, Taylor P&L attribution residuals, `INV-1..5` invariants, and opt-in `--smile-slices` §7 hook (`sticky_strike` / `sticky_moneyness`; [docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe40_note.md](docs/oe40_note.md)).
+- **[OE-40 + OE-31 — MERGED ON `main` (PR #12); OE-70 — ACTIVE HARDENING] Portfolio Exposure, Durable Smile Binding & Curve Diagnostics**
+  - Multi-position aggregation across strikes, expiries, and underlyings with strict underlying-separated share exposures, 35-scenario spot×vol stress grid, Taylor P&L attribution residuals, `INV-1..6` invariants, immutable `BoundSmileSlice` binding (`oe40.book.v2`, `SmileBindingMismatchError`), and explicit base/shocked extrapolation & `unusable_model_input` diagnostics ([docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe70_spec.md](docs/oe70_spec.md), [docs/oe40_note.md](docs/oe40_note.md)).
 - **[Backlog] Dynamic Hedging & Transaction-Cost Attribution**
   - Discrete delta/gamma hedging simulations and transaction-cost impact remain backlog.
 
@@ -35,7 +35,7 @@ This roadmap organizes the repository's two connected workstreams — `options-p
   - Exploratory matched 2×2 `{Euro, Amer} × {RV60, EWMA(0.97)}` reanalysis with runtime-verified §8 prospective seal (`OE-21`, [docs/oe21_spec.md](docs/oe21_spec.md), [docs/oe21_note.md](docs/oe21_note.md)) and 11-stage option-chain eligibility census covering all 16 bad-row/flag states & held-out strike feasibility (`OE-30`, [docs/oe30_spec.md](docs/oe30_spec.md), [docs/oe30_note.md](docs/oe30_note.md)).
 - **[OE-31 — MERGED ON `main` (PR #12)] Single-Expiry Smiles (`FLAT`, `QTV`, `SVI`) & No-Arbitrage Audit**
   - Pure-NumPy single-expiry smile fitting with held-out interior scoring, observed vs fitted `C^E(K)` arbitrage separation, and `RC5` solver hardening ([docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md)).
-- **[OE-60 — INCLUDED IN RC6] Integrated Offline Release Demo & Consolidated Release Report**
+- **[OE-60 — MERGED ON `main` (PR #13)] Integrated Offline Release Demo & Consolidated Release Report**
   - Single bitwise-deterministic offline end-to-end demo (`qtlab_research.oe60_release_demo`, `data_provenance = "synthetic_offline_only"`) and final consolidated release report ([docs/oe60_release_report.md](docs/oe60_release_report.md), [docs/oe00_release_map.md](docs/oe00_release_map.md)).
 
 ### 4. Trading Research (`trading-research`)
@@ -72,10 +72,11 @@ This roadmap organizes the repository's two connected workstreams — `options-p
 | **OE-30** 11-stage offline option-chain eligibility census (all 16 bad-row/flag states, `MSTR` `no_data`, unknown timestamps/sizes preserved) & held-out strike feasibility | `trading-research` | **Merged on `main` (`d6dd556`, PR #11)** | [docs/oe30_spec.md](docs/oe30_spec.md), [docs/oe30_note.md](docs/oe30_note.md); see README §11 |
 | **OE-40** Multi-underlying offline portfolio risk, 35-scenario stress grid, Taylor residuals, `INV-1..5` & opt-in §7 smile-mark hook | `options-pricing` | **Merged on `main` (`1ef11c0`, PR #12)** | [docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe40_note.md](docs/oe40_note.md); see README §12 |
 | **OE-31** Single-expiry smile fitting (`FLAT`, `QTV`, `SVI`), arbitrage audit (`QTV` 10 / `SVI-OK` 183 wing-mono), `H-OE31-1` & `RC5` solver hardening | `trading-research` | **Merged on `main` (`1ef11c0`, PR #12)** | [docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md); see README §12 |
-| **OE-60** Single offline end-to-end release demo (`data_provenance = "synthetic_offline_only"`) & consolidated release report | `shared` | **INCLUDED IN RC6** (`shared/RC6-oe60-offline-demo-release`; rehearsal `REV-OE-60-DOM-R1` closed `pass`; exact-head `REV-RC6-*` review) | [docs/oe60_release_report.md](docs/oe60_release_report.md), [docs/oe00_release_map.md](docs/oe00_release_map.md); see README §13 |
+| **OE-60** Single offline end-to-end release demo (`data_provenance = "synthetic_offline_only"`) & consolidated release report | `shared` | **Merged on `main` (`67a749e`, PR #13)** | [docs/oe60_release_report.md](docs/oe60_release_report.md), [docs/oe00_release_map.md](docs/oe00_release_map.md); see README §13 |
+| **OE-70** Durable immutable smile-slice binding (`BoundSmileSlice`, `oe40.book.v2`), no-clamping curve diagnostics (`scenario_positions`), `INV-6` model-binding verification & `OE-60` reporting | `options-pricing` | **Active (`oe70-build`, base `67a749e`; pending review & PR)** | [docs/oe70_spec.md](docs/oe70_spec.md), [docs/oe40_note.md](docs/oe40_note.md) §7, [docs/oe60_release_report.md](docs/oe60_release_report.md) §6; see README §12 |
 | **M2C** SPY post-shock short-horizon reversal after trading costs (backlog candidate below) | `trading-research` | Queued / Backlog (not started) | TBD; not authorized |
 
-> **`RC1` (`5db560f`, PR #8), `RC2` (`06dbcd4`, PR #9), `RC3` (`97f74b6`, PR #10), `RC4` (`d6dd556`, PR #11), and `RC5` (`1ef11c0`, PR #12) are merged on `main`. `RC6` completes the options-engine series with `OE-60`.** **M2C (SPY post-shock reversal) remains queued/backlog and is not started.**
+> **`RC1`–`RC6` (`PR #8`–`PR #13`, `67a749e`) are merged on `main`. `OE-70` hardens `OE-40` / `OE-60` smile-binding and stress-curve reliability on top of `67a749e`.** **M2C (SPY post-shock reversal) remains queued/backlog and is not started.**
 
 ---
 

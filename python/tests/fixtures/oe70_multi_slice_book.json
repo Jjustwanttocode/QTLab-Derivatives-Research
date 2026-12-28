@@ -1,0 +1,83 @@
+{
+  "currency": "USD",
+  "markets": {
+    "SYN_A": {
+      "dividend": 0.01,
+      "rate": 0.04,
+      "spot": 100.0
+    },
+    "SYN_B": {
+      "dividend": 0.015,
+      "rate": 0.045,
+      "spot": 200.0
+    }
+  },
+  "positions": [
+    {
+      "id": "syn_a_stk",
+      "instrument": "stock",
+      "multiplier": 1,
+      "quantity": 50,
+      "underlying": "SYN_A"
+    },
+    {
+      "exercise": "european",
+      "expiry": 0.25,
+      "expiry_date": "2025-04-09",
+      "id": "syn_a_3m_cross_sm",
+      "instrument": "option",
+      "multiplier": 100,
+      "quantity": 2,
+      "smile_stickiness": "sticky_moneyness",
+      "strike": 100.0,
+      "type": "call",
+      "underlying": "SYN_A",
+      "vol_source": "smile:SYN_A_2025-01-08_2025-04-09"
+    },
+    {
+      "exercise": "european",
+      "expiry": 0.5,
+      "expiry_date": "2025-07-09",
+      "id": "syn_a_6m_inrange_sm",
+      "instrument": "option",
+      "multiplier": 100,
+      "quantity": 3,
+      "smile_stickiness": "sticky_moneyness",
+      "strike": 100.0,
+      "type": "put",
+      "underlying": "SYN_A",
+      "vol_source": "smile:SYN_A_2025-01-08_2025-07-09"
+    },
+    {
+      "exercise": "european",
+      "expiry": 0.5,
+      "expiry_date": "2025-07-09",
+      "id": "syn_a_6m_short_ss",
+      "instrument": "option",
+      "multiplier": 100,
+      "quantity": -2,
+      "smile_stickiness": "sticky_strike",
+      "strike": 105.0,
+      "type": "call",
+      "underlying": "SYN_A",
+      "vol_source": "smile:SYN_A_2025-01-08_2025-07-09"
+    },
+    {
+      "exercise": "american",
+      "expiry": 0.25,
+      "id": "syn_b_flat_put",
+      "instrument": "option",
+      "multiplier": 100,
+      "quantity": 2,
+      "smile_stickiness": "sticky_strike",
+      "steps": 500,
+      "strike": 195.0,
+      "type": "put",
+      "underlying": "SYN_B",
+      "vol": 0.26,
+      "vol_source": "flat"
+    }
+  ],
+  "valuation_date": "2025-01-08",
+  "valuation_label": "OE70-MULTI-SLICE-FIXTURE"
+}
