@@ -1,0 +1,45 @@
+{
+    "task_id":  "OE-70-REV-DOM-R1",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "455a94ec-b6aa-4dce-b4ff-e0e79bcce8f2",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-70 R1 Domain Confirmation on Final HEAD",
+    "inputs":  [
+                   "docs/oe70_spec.md",
+                   "ROADMAP.md",
+                   "python/qtlab_research/oe40_risk.py"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-70-DOM-R1.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-70-DOM-R1.json",
+    "commands_executed":  [
+                              "git diff 94aade6d2cf59892282282bd03d223c86d24b13a..403e46a1514ef544996442e7f105a24b7917ec66 (privacy Select-String = 0 hits; git diff --check clean; cpp/CMakeLists.txt/oe31_smile.py 0 diff)",
+                              "\u003cVENV_PYTHON\u003e -m pytest python/tests/test_oe70_reliability.py python/tests/test_oe40_risk.py python/tests/test_oe60_release_demo.py -v (QTLAB_REQUIRE_REAL_PRICER=1 -\u003e 30 passed in 127.14s)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_dom_audit.py (RC6 probe + 105 multi-slice math.erf BSM checks + SYN_B isolation + w(k)\u003c=0 partial result + oe60_release_demo)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_edge_audit.py (offsetting zero-PnL, base-extrap-shock-in, CSV empty-string null)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe70_compat_audit.py (sample book \u0026 multi-slice INV-1..6 maxima incl. n_base_attr_mismatches=0)",
+                              "\u003cVENV_PYTHON\u003e -m qtlab_research.oe40_risk --book python/tests/fixtures/oe70_multi_slice_book.json --smile-slices python/tests/fixtures/oe70_multi_slice_registry.json --write-scenario-positions --out \u003cTEMP\u003e/oe70_r1_cli"
+                          ],
+    "observed_results":  [
+                             "30/30 pytest passed in 127.14s (QTLAB_REQUIRE_REAL_PRICER=1).",
+                             "RC6 probe + multi-slice 35-scenario math.erf BSM audit, INV-1..6 (n_base_attr_mismatches=0), SYN_B isolation, and oe60_release_demo INV-6=True verified unchanged on 403e46a.",
+                             "All 3 non-blocking REV-OE-70-DOM notes resolved; privacy scan 0 hits; REV-OE-70-DOM.json SHA-256 unchanged."
+                         ],
+    "findings":  [
+                     "PASS_R1_NOTES_RESOLVED: Inspected git diff 94aade6..403e46a across ROADMAP.md, docs/oe70_spec.md, python/qtlab_research/oe40_risk.py, and python/tests/test_oe70_reliability.py. Confirmed all 3 non-blocking notes from REV-OE-70-DOM are resolved: (1) docs/oe70_spec.md ss5.1-5.2 \u0026 s6 reconciled to runtime labels (priceable_status in {priceable, unusable_model_input, invalid_vol_shock, invalid_spot, pricing_failure}, scenario_status in {ok, flagged, incomplete}, curve_status_summary.n_bound_slices, oe60_release_demo invariants.INV-6) plus explicit s5.1 disclosure for base-extrapolated positions moving in-support under shock; (2) ROADMAP.md updated to options-pricing/OE-70-portfolio-risk-reliability; (3) OE-70-BLD.json and OE-70-DOC-R1.json closed as completed (OE-70-CORR-R1 awaiting post-review Lead closure).",
+                     "PASS_R1_MATH_AND_HARDENING: Verified 00ba06e domain hardening (_revalidate_bound_slice, stock/unreferenced-slice/base-curve checks in _verify_book_smile_bindings, embedded v2 slice retention, defensive evaluate_at_k guards, and independent direct bound.evaluate_at_k in _check_inv6_model_binding with n_base_attr_mismatches=0). Re-verified RC6 probe (+$727.6677063148243 engine vs +$727.6677063148229 analytic math.erf, diff 1.364e-12, 0.0 diff with smile_slices omitted, flags=\"smile_extrapolated\", scenario_status=\"flagged\", INV-1..6 all_passed=True) and oe70_multi_slice_book.json (105 European checks max_unit_price_err=1.421e-14, max_pnl_err=4.093e-12, SYN_A T=0.25/T=0.50 single-expiry independent, SYN_B isolated across all 35 scenarios).",
+                     "PASS_R1_TESTS_AND_HYGIENE: 30/30 pytest passed in 127.14s (test_oe70_reliability.py, test_oe40_risk.py, test_oe60_release_demo.py with QTLAB_REQUIRE_REAL_PRICER=1); oe40_risk CLI emitted all 6 expected artifacts with --write-scenario-positions; git diff 94aade6..403e46a privacy scan returned 0 hits, git diff --check passed, cpp/CMakeLists.txt/oe31_smile.py remain untouched, and REV-OE-70-DOM.json remained bitwise preserved (SHA-256 6944474EF25C4CAC90CB739643C379BB6050D9376D538B11306A7C5C4D4794B0)."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Return REV-OE-70-DOM-R1 pass verdict to Lead",
+    "created_at":  "2026-12-28T15:24:40Z",
+    "updated_at":  "2026-12-28T15:27:51Z"
+}

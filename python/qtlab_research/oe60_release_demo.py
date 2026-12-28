@@ -223,8 +223,14 @@ def _run_oe40_offline_portfolio(
     smile_registry: Dict[str, Dict[str, Any]],
 ) -> Tuple[Dict[str, Any], oe40.OE40Output]:
     feasible_ids = sorted(
-        sid for sid, entry in smile_registry.items() if entry.get("feasibility") == "feasible"
+        sid
+        for sid, entry in smile_registry.items()
+        if entry.get("feasibility") == "feasible" and entry.get("ticker") == "SYN_A"
     )
+    if not feasible_ids:
+        feasible_ids = sorted(
+            sid for sid, entry in smile_registry.items() if entry.get("feasibility") == "feasible"
+        )
     chosen_slice_id = feasible_ids[0]
     chosen = smile_registry[chosen_slice_id]
     syn_a_spot = float(chosen["spot"])
@@ -234,6 +240,7 @@ def _run_oe40_offline_portfolio(
 
     book_raw: Dict[str, Any] = {
         "valuation_label": "oe60_synthetic_offline_demo_book",
+        "valuation_date": str(chosen["date"]),
         "currency": "USD",
         "markets": {
             "SYN_A": {"spot": syn_a_spot, "rate": syn_a_rate, "dividend": syn_a_div},
@@ -244,7 +251,7 @@ def _run_oe40_offline_portfolio(
             {
                 "id": "A_PUT_SMILE", "underlying": "SYN_A", "instrument": "option",
                 "type": "put", "exercise": "american", "strike": round(syn_a_spot * 0.96, 2),
-                "expiry": syn_a_T, "steps": 500, "quantity": 2, "multiplier": 100,
+                "expiry": syn_a_T, "expiry_date": str(chosen["expiry"]), "steps": 500, "quantity": 2, "multiplier": 100,
                 "vol_source": f"smile:{chosen_slice_id}", "smile_stickiness": "sticky_strike",
             },
             {
@@ -269,8 +276,9 @@ def _run_oe40_offline_portfolio(
     extreme_up = joint_all[(joint_all["spot_shock_pct"] == 10) & (joint_all["vol_shock_pts"] == -5)].iloc[0]
 
     inv = out.invariants
-    inv_summary = {k: bool(inv[k]["passed"]) for k in ("INV-1", "INV-2", "INV-3", "INV-4", "INV-5")}
+    inv_summary = {k: bool(inv[k]["passed"]) for k in ("INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6")}
     inv_summary["all_passed"] = bool(inv["all_passed"])
+    curve_summary = inv["curve_status_summary"]
 
     smile_pos = out.positions[out.positions["id"] == "A_PUT_SMILE"].iloc[0]
     block = {
@@ -278,6 +286,13 @@ def _run_oe40_offline_portfolio(
         "smile_slice_id_used": chosen_slice_id,
         "smile_position_vol": float(smile_pos["vol"]),
         "smile_position_extrapolated": bool(smile_pos["smile_extrapolated"]),
+        "base_curve_status": str(smile_pos["base_curve_status"]),
+        "valuation_date": book.valuation_date,
+        "valuation_date_verified": bool(book.valuation_date_verified),
+        "n_base_smile_extrapolated": int(curve_summary["n_base_smile_extrapolated"]),
+        "n_shocked_smile_extrapolated_scenarios": int(curve_summary["n_joint_scenarios_shocked_extrapolated"]),
+        "shocked_extrapolated_position_ids": list(curve_summary["shocked_extrapolated_position_ids"]),
+        "model_binding_verified": bool(inv["INV-6"]["passed"]),
         "n_positions": int(len(out.positions)),
         "n_scenarios_joint": int(len(joint_all)),
         "invariants": inv_summary,
@@ -289,6 +304,12 @@ def _run_oe40_offline_portfolio(
                 "taylor_2nd_pnl_usd": float(extreme_down["taylor2_pnl_usd"]),
                 "residual_1st_usd": float(extreme_down["residual1_usd"]),
                 "residual_2nd_usd": float(extreme_down["residual2_usd"]),
+                "flags": str(extreme_down["flags"]),
+                "scenario_status": str(extreme_down["scenario_status"]),
+                "n_base_smile_extrapolated": int(extreme_down["n_base_smile_extrapolated"]),
+                "n_shocked_smile_extrapolated": int(extreme_down["n_shocked_smile_extrapolated"]),
+                "n_flagged_stress_estimates": int(extreme_down["n_flagged_stress_estimates"]),
+                "flagged_stress_estimate_ids": str(extreme_down["flagged_stress_estimate_ids"]),
             },
             "spot_+10pct_vol_-5pts": {
                 "exact_pnl_usd": float(extreme_up["exact_pnl_usd"]),
@@ -296,6 +317,12 @@ def _run_oe40_offline_portfolio(
                 "taylor_2nd_pnl_usd": float(extreme_up["taylor2_pnl_usd"]),
                 "residual_1st_usd": float(extreme_up["residual1_usd"]),
                 "residual_2nd_usd": float(extreme_up["residual2_usd"]),
+                "flags": str(extreme_up["flags"]),
+                "scenario_status": str(extreme_up["scenario_status"]),
+                "n_base_smile_extrapolated": int(extreme_up["n_base_smile_extrapolated"]),
+                "n_shocked_smile_extrapolated": int(extreme_up["n_shocked_smile_extrapolated"]),
+                "n_flagged_stress_estimates": int(extreme_up["n_flagged_stress_estimates"]),
+                "flagged_stress_estimate_ids": str(extreme_up["flagged_stress_estimate_ids"]),
             },
         },
     }
@@ -434,11 +461,20 @@ def _render_demo_report_md(summary: Dict[str, Any]) -> str:
     ex_up = oe40_b["extreme_scenarios_all_usd"]["spot_+10pct_vol_-5pts"]
     lines.extend([
         "",
-        "## 5. OE-40 Portfolio Risk, Smile-Mark Hook & `INV-1..5` (`synthetic_fixture`)",
-        f"- Smile slice used: `{oe40_b['smile_slice_id_used']}` (`A_PUT_SMILE` marked vol = `{oe40_b['smile_position_vol']:.4f}`, extrapolated = `{oe40_b['smile_position_extrapolated']}`).",
-        f"- Positions: `{oe40_b['n_positions']}`; joint scenarios: `{oe40_b['n_scenarios_joint']}`; invariants `INV-1..5 all_passed = {oe40_b['invariants']['all_passed']}`.",
-        f"- Extreme down shock (`-10% spot, +5 vol pts`): exact PnL `${ex_dn['exact_pnl_usd']:+.2f}`, 1st-order residual `${ex_dn['residual_1st_usd']:+.2f}`, 2nd-order residual `${ex_dn['residual_2nd_usd']:+.2f}`.",
-        f"- Extreme up shock (`+10% spot, -5 vol pts`): exact PnL `${ex_up['exact_pnl_usd']:+.2f}`, 1st-order residual `${ex_up['residual_1st_usd']:+.2f}`, 2nd-order residual `${ex_up['residual_2nd_usd']:+.2f}`.",
+        "## 5. OE-40 / OE-70 Portfolio Risk, Durable Smile Binding & `INV-1..6` (`synthetic_fixture`)",
+        f"- Smile slice used: `{oe40_b['smile_slice_id_used']}` (`A_PUT_SMILE` marked vol = `{oe40_b['smile_position_vol']:.4f}`, "
+        f"`base_curve_status = {oe40_b['base_curve_status']}`, extrapolated = `{oe40_b['smile_position_extrapolated']}`).",
+        f"- Valuation date verified: `{oe40_b['valuation_date_verified']}` (`{oe40_b['valuation_date']}`); "
+        f"model binding verified (`INV-6`): `{oe40_b['model_binding_verified']}`; "
+        f"base extrapolated = `{oe40_b['n_base_smile_extrapolated']}`, shocked extrapolated scenarios = `{oe40_b['n_shocked_smile_extrapolated_scenarios']}` "
+        f"(IDs: `{oe40_b['shocked_extrapolated_position_ids']}`).",
+        f"- Positions: `{oe40_b['n_positions']}`; joint scenarios: `{oe40_b['n_scenarios_joint']}`; invariants `INV-1..6 all_passed = {oe40_b['invariants']['all_passed']}`.",
+        f"- Extreme down shock (`-10% spot, +5 vol pts`): exact PnL `${ex_dn['exact_pnl_usd']:+.2f}`, "
+        f"1st-order residual `${ex_dn['residual_1st_usd']:+.2f}`, 2nd-order residual `${ex_dn['residual_2nd_usd']:+.2f}` "
+        f"(`scenario_status = {ex_dn['scenario_status']}`, `flags = {ex_dn['flags'] or '-'}`).",
+        f"- Extreme up shock (`+10% spot, -5 vol pts`): exact PnL `${ex_up['exact_pnl_usd']:+.2f}`, "
+        f"1st-order residual `${ex_up['residual_1st_usd']:+.2f}`, 2nd-order residual `${ex_up['residual_2nd_usd']:+.2f}` "
+        f"(`scenario_status = {ex_up['scenario_status']}`, `flags = {ex_up['flags'] or '-'}`).",
         "- Full risk table written to `oe40_risk_table.md`.",
         "",
         "## 6. Optional Engine Spot Checks (`OE-20` / `OE-50` / `OE-51`)",

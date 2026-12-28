@@ -2,7 +2,7 @@
 
 - **Task:** `OE-60-BLD` + `OE-60-DOC-R1` (`bd3ba23`) + `RC6-BLD` (`shared/RC6-oe60-offline-demo-release`)
 - **Original Sprint Audit Date:** 2026-12-27 | **RC6 Final Release Reconciliation:** 2026-12-28
-- **Publication state:** **`RC1`–`RC5` MERGED ON `main`** (`RC1` PR #8 `5db560f`, `RC2` PR #9 `06dbcd4`, `RC3` PR #10 `97f74b6`, `RC4` PR #11 `d6dd556`, `RC5` PR #12 `1ef11c0`); **`RC6` (`shared/RC6-oe60-offline-demo-release`)** is the final release candidate completing the `OE-00`–`OE-60` series. The original local rehearsal branch `shared/OE-00-local-integration @ d886908` remains **local-only and unpublished** (never pushed). See §5, [docs/oe00_release_map.md](oe00_release_map.md), and [docs/release_replay_plan.md](release_replay_plan.md).
+- **Publication state:** **`RC1`–`RC6` MERGED ON `main`** (`RC1` PR #8 `5db560f`, `RC2` PR #9 `06dbcd4`, `RC3` PR #10 `97f74b6`, `RC4` PR #11 `d6dd556`, `RC5` PR #12 `1ef11c0`, `RC6` PR #13 `67a749e`); **`OE-70`** (durable smile-slice binding, curve diagnostics & `INV-6` reliability hardening; see §6 and [docs/oe70_spec.md](oe70_spec.md)) extends `OE-40` and `OE-60` on top of `67a749e`. The original local rehearsal branch `shared/OE-00-local-integration @ d886908` remains **local-only and unpublished** (never pushed). See §5, [docs/oe00_release_map.md](oe00_release_map.md), and [docs/release_replay_plan.md](release_replay_plan.md).
 
 > [!NOTE]
 > **Rehearsal Clean-Build Full-Suite Audit (`build/oe60-clean` on `d7ad4bc`, total duration `828.23s`; `REV-OE-60-DOM-R1` closed `pass` on `d886908`):**
@@ -88,7 +88,7 @@ The local rehearsal branch `shared/OE-00-local-integration @ d886908` was **neve
 | **`RC3`** | `options-pricing/RC3-oe20-oe50-oe51-solvers` | **PR #10** | `97f74b6` (**MERGED**) | `OE-20 + OE-50 + OE-51` solvers + `OE-51` CLI / `uniform01_from_u64` hardening |
 | **`RC4`** | `trading-research/RC4-oe21-oe30-exercise-chains` | **PR #11** | `d6dd556` (**MERGED**) | `OE-21 + OE-30` studies + opt-in env-var hygiene & offline `enforce_census=True` tests |
 | **`RC5`** | `shared/RC5-oe40-oe31-risk-smile` | **PR #12** | `1ef11c0` (**MERGED**) | `OE-40 + OE-31` risk/smile + §7 hook (once) + pure-NumPy solver hardening |
-| **`RC6`** | `shared/RC6-oe60-offline-demo-release` | *Active* | *(pending CI & merge)* | `OE-60` offline end-to-end release demo & final consolidated documentation |
+| **`RC6`** | `shared/RC6-oe60-offline-demo-release` | **PR #13** | `67a749e` (**MERGED**) | `OE-60` offline end-to-end release demo & final consolidated documentation |
 
 ### RC1–RC6 Intentional Delta Classification vs. `d886908` (All Non-`.workflow/` Files)
 
@@ -110,3 +110,13 @@ Comparing the `RC6` tree against the local rehearsal head `d886908` (`git diff -
 | **RC5** | `python/qtlab_research/oe31_smile.py`, `python/tests/test_oe31_smile.py` | `M` | Resolved carried-forward `OE-31` notes (pure NumPy, zero `scipy`): strict `_nelder_mead_2d` eval budget (`<= max_evals`), exact closed-form `_opt_alpha` + 65-point 1-D `rho` profile & golden-section refinement in `_zeliade_inner_solve`, plus 3 pure-NumPy KKT/budget/boundary regression tests. |
 | **RC5** | `docs/oe31_note.md`, `docs/oe40_note.md` | `M` | Appended dated §6 `RC5` solver-hardening note to `docs/oe31_note.md`; minor grammar/test-count polish in `docs/oe40_note.md` §6 smile-hook addendum. |
 | **RC6** | `README.md`, `ROADMAP.md`, `docs/oe00_release_map.md`, `docs/oe60_release_report.md` | `M` | Reconciled full `RC1`–`RC5` merged history, closed `REV-OE-60-DOM-R1`, `OE-60` offline demo documentation, and this intentional delta audit table. |
+
+---
+
+## 6. Post-RC6 Update Note (`OE-70` Reliability Hardening — Base `67a749e`)
+
+All historical `RC1`–`RC6` rehearsal and merged numbers in §§1–5 above are preserved verbatim. Following the merge of `RC6` (`67a749e`, PR #13), **`OE-70`** ([docs/oe70_spec.md](oe70_spec.md), [docs/oe40_note.md](oe40_note.md) §7) hardens `qtlab_research.oe40_risk` and `qtlab_research.oe60_release_demo` with zero changes to C++ binaries or `oe31_smile.py`:
+
+- **Durable smile binding (`BoundSmileSlice` & `oe40.book.v2`):** Eliminates silent `sticky_moneyness` -> `sticky_strike` fallback when `smile_slices` is omitted downstream, enforces immutable `MappingProxyType` snapshots with deterministic SHA-256 digests, validates underlying/date/maturity/market/forward/QTV/SVI invariants at bind time, and rejects mutated external registries or forged `BookSpec` objects via `SmileBindingMismatchError` before any pricer call.
+- **No-clamping curve diagnostics & `INV-6`:** Evaluates raw total variance `w(k)` without `max(w, 1e-12)` clamping (`w(k) <= 0` -> `unusable_model_input`, `exact_pnl_usd = None`, `scenario_status = "incomplete"`), surfaces base/shocked extrapolation and thin-slice flags/IDs across `positions`, `risk_table`, `scenarios`, `scenario_positions` (opt-in CSV via `--write-scenario-positions`), and Markdown warning blocks, and adds `INV-6` (`_check_inv6_model_binding`) + `curve_status_summary`.
+- **`OE-60` demo reporting:** `demo_summary.json` preserves all existing keys verbatim and adds OE-70 curve-reliability and `INV-6` fields under `oe40_portfolio_risk` (`base_curve_status`, `valuation_date_verified`, `n_base_smile_extrapolated`, `n_shocked_smile_extrapolated_scenarios`, `shocked_extrapolated_position_ids`, `model_binding_verified`, `invariants.INV-6`, and extreme scenario `scenario_status` / `flags` / affected counts), surfaced in `demo_report.md`.

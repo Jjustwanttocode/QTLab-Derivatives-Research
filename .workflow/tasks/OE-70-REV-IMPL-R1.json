@@ -1,0 +1,44 @@
+{
+    "task_id":  "OE-70-REV-IMPL-R1",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "impl-test-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "8454840c-d96a-45d2-adca-2a518f31c932",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-70 R1 Implementation \u0026 Adversarial Re-Verification",
+    "inputs":  [
+                   "docs/oe70_spec.md",
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/tests/test_oe70_reliability.py",
+                   "ROADMAP.md"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-70-IMPL-R1.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-70-IMPL-R1.json",
+    "commands_executed":  [
+                              "\u003cVENV_PYTHON\u003e -m pytest -q python/tests/test_oe40_risk.py python/tests/test_oe70_reliability.py python/tests/test_oe60_release_demo.py -\u003e 30 passed in 121.96s",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/probe_r1_oe70_impl.py -\u003e verified DEF-OE70-IMPL-01..04 closures, SpyBridge calls=0 on forged domains/base_k/status/reason/stock/unreferenced slices, INV-6 drift detection, BoundSmileSlice.evaluate_at_k edge guards, and oe60_release_demo schema alignment"
+                          ],
+    "observed_results":  [
+                             "pytest suite (test_oe40_risk.py, test_oe70_reliability.py, test_oe60_release_demo.py): 30 passed in 121.96s against build/Release/bsm_pricer_cli.exe",
+                             "Adversarial R1 probe (\u003cTEMP\u003e/probe_r1_oe70_impl.py): confirmed DEF-OE70-IMPL-01..04 closed; zero reproducible blocking defects remain"
+                         ],
+    "findings":  [
+                     "Re-verified at commit 403e46a1514ef544996442e7f105a24b7917ec66 (delta 94aade6..403e46a): all 30 tests in python/tests/test_oe40_risk.py, python/tests/test_oe70_reliability.py, and python/tests/test_oe60_release_demo.py pass in 121.96s against real build/Release/bsm_pricer_cli.exe.",
+                     "DEF-OE70-IMPL-01 CLOSED: _revalidate_bound_slice (oe40_risk.py:638-655) re-validates domain invariants and canonical SHA-256 of every BoundSmileSlice; _verify_book_smile_bindings (oe40_risk.py:658-825) rejects forged base_k, base_curve_status, smile_extrapolated, base_curve_reason, and invalid direct BoundSmileSlice domains with SmileBindingMismatchError and zero pricer calls; _resolve_shocked_position_vol recomputes k_base = ln(K/F_base); INV-6 independently calls bound.evaluate_at_k and detects both vol_shocked and shocked_curve_status drift.",
+                     "DEF-OE70-IMPL-02 CLOSED: _verify_book_smile_bindings rejects forged stock positions carrying bound_smile, base_k, non-flat vol_source, or smile_extrapolated=True with zero pricer calls; validates every unreferenced slice in book.bound_smile_slices against domain, valuation_date/single-date consistency, and external smile_slices; validate_book retains unused embedded v2 slices and cross-checks them against external smile_slices.",
+                     "DEF-OE70-IMPL-03 CLOSED: BoundSmileSlice.evaluate_at_k (oe40_risk.py:467-545) guards non-finite/non-positive T_years, non-finite support bounds, and missing/incomplete/non-finite FLAT/QTV/SVI parameters, returning (None, unusable_model_input, True, reason) without ZeroDivisionError or AssertionError.",
+                     "DEF-OE70-IMPL-04 CLOSED: docs/oe70_spec.md (§5.1-5.2, §6) and runtime outputs align on priceable_status in {priceable, unusable_model_input, invalid_vol_shock, invalid_spot, pricing_failure}, scenario_status in {ok, flagged, incomplete}, curve_status_summary.n_bound_slices, and oe60_release_demo invariants.INV-6.",
+                     "Non-blocking note: _verify_book_smile_bindings checks smile_stickiness and bound_smile is None on manually constructed vol_source=flat options (oe40_risk.py:756-764) without checking base_k is None / not smile_extrapolated (unlike stock positions); validate_book-created books are unaffected and flat pricing ignores those fields, though tightening flat option hygiene could be considered later if desired."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead to proceed with final acceptance / PR preparation once sibling R1 review completes.",
+    "created_at":  "2026-12-28T15:24:15Z",
+    "updated_at":  "2026-12-28T15:27:45Z"
+}

@@ -1,0 +1,39 @@
+{
+    "task_id":  "OE-70-CORR-R1",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "running",
+    "correction_round":  1,
+    "title":  "OE-70 R1 Fixes for DEF-OE70-IMPL-01..03 and ROADMAP Note",
+    "inputs":  [
+                   ".workflow/memory/reviews/REV-OE-70-IMPL.json",
+                   ".workflow/memory/reviews/REV-OE-70-DOM.json"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/tests/test_oe70_reliability.py",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Commit R1 fixes on oe70-build from 94aade6d2cf59892282282bd03d223c86d24b13a and return commit SHA.",
+    "created_at":  "2026-12-28T15:18:45Z",
+    "updated_at":  "2026-12-28T15:18:45Z"
+}

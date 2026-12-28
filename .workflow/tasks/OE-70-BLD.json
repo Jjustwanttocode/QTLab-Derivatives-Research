@@ -1,0 +1,50 @@
+{
+    "task_id":  "OE-70-BLD",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-70 Red Tests, Durable Smile Binding, Warning Propagation \u0026 Docs",
+    "inputs":  [
+                   "docs/oe40_spec.md",
+                   "docs/oe31_note.md",
+                   "docs/oe60_release_report.md",
+                   "67a749e2069b21878193d6de861ab9cf81652594"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/qtlab_research/oe60_release_demo.py",
+                           "python/tests/test_oe40_risk.py",
+                           "python/tests/test_oe70_reliability.py",
+                           "python/tests/test_oe60_release_demo.py",
+                           "python/tests/fixtures/oe70_multi_slice_book.json",
+                           "python/tests/fixtures/oe70_multi_slice_registry.json",
+                           "docs/oe40_spec.md",
+                           "docs/oe40_note.md",
+                           "docs/oe60_release_report.md",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Superseded by OE-70-CORR-R1 following REV-OE-70-IMPL.",
+    "created_at":  "2026-12-28T14:30:35Z",
+    "updated_at":  "2026-12-28T15:18:44Z"
+}

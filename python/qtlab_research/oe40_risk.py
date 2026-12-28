@@ -1,36 +1,49 @@
-"""OE-40: Offline Portfolio Risk and Scenario Engine.
+"""OE-40 / OE-70: Offline Portfolio Risk and Scenario Engine with Durable Smile Binding.
 
-Implements the frozen specification in ``docs/oe40_spec.md`` using the compiled C++17
-``bsm_pricer_cli --batch-stdin`` binary unchanged through the public OE-11 bridges
+Implements the frozen specification in ``docs/oe40_spec.md`` and the OE-70 reliability
+contract in ``docs/oe70_spec.md`` using the compiled C++17 ``bsm_pricer_cli --batch-stdin``
+binary unchanged through the public OE-11 bridges
 (:class:`qtlab_research.pricer_bridge.BatchPricerBridge` and
 :class:`qtlab_research.pricer_bridge.PersistentPricerBridge`).
 
 Key contracts:
   * Strict JSON book schema validation (unknown keys rejected, missing markets rejected,
     option contracts must be true integers, American-only ``steps in [2, 20000]``,
-    optional ``vol_source`` defaults to ``"flat"`` and rejects ``"smile:<slice_id>"`` until OE-31).
+    optional ``vol_source`` defaults to ``"flat"`` and rejects ``"smile:<slice_id>"`` unless
+    an OE-31 slice registry or verified ``oe40.book.v2`` bound snapshot is supplied).
+  * Durable immutable smile-slice binding (OE-70): every smile-marked position binds an
+    immutable :class:`BoundSmileSlice` snapshot with a deterministic SHA-256 digest and strict
+    underlying/date/maturity/market/forward/parameter consistency checks. Downstream
+    evaluation uses ``pos.bound_smile`` authoritatively (never silently falling back to
+    sticky-strike when external ``smile_slices`` is omitted) and detects any external drift.
+  * Explicit curve & stress reliability diagnostics: raw total variance ``w(k)`` is evaluated
+    directly with zero silent clamping (``w(k) <= 0`` becomes ``unusable_model_input`` and
+    propagates ``exact_pnl_usd = None`` / ``scenario_status = "incomplete"``); base and shocked
+    extrapolation and thin-slice fallbacks surface position IDs and counts across
+    ``positions``, ``risk_table``, ``scenarios``, ``scenario_positions``, and Markdown reports.
   * Strict underlying separation: share-denominated exposures (``delta_shares``,
     ``gamma_shares_per_usd``) are summed ONLY within a single underlying; attempting to sum
     share exposures across distinct underlyings raises :class:`ValueError`. Cross-underlying
     totals are strictly USD-tagged (``cross_underlying_usd_total = True``) with explicit vega note.
-  * Null propagation: null engine Greeks stay ``None`` (never coerced to 0), totals with any
-    null component become ``None`` with ``incomplete_components``, and engine pricing failures
-    are flagged ``pricing_failure`` (never dropped).
   * 35-scenario instantaneous shock grid: spot ``x (1 + s)`` for ``s in {-10,-5,-1,0,1,5,10}%``
     x additive parallel vol ``{-5,-1,0,1,5}`` vol pts, applied jointly to all underlyings AND
     per underlying in isolation, with exact repricing vs. 1st- and 2nd-order Taylor residuals.
-  * Mandatory structural invariants ``INV-1..INV-5`` checked with frozen tolerances.
+  * Mandatory structural invariants ``INV-1..INV-6`` checked with frozen tolerances.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
+import hashlib
 import json
 import math
 import numbers
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from types import MappingProxyType
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
@@ -43,15 +56,28 @@ from .pricer_bridge import (
 )
 
 # --------------------------------------------------------------------------------------
-# Frozen specification constants (docs/oe40_spec.md)
+# Frozen specification constants (docs/oe40_spec.md & docs/oe70_spec.md)
 # --------------------------------------------------------------------------------------
 SPEC_REF = "docs/oe40_spec.md"
+OE70_SPEC_REF = "docs/oe70_spec.md"
+BOOK_SCHEMA_VERSION = "oe40.book.v2"
+LEGACY_BOOK_SCHEMA_VERSION = "oe40.book.v1"
+
 SPOT_SHOCKS_PCT: Tuple[int, ...] = (-10, -5, -1, 0, 1, 5, 10)
 VOL_SHOCKS_PTS: Tuple[int, ...] = (-5, -1, 0, 1, 5)
 K_MIN_STEPS = 2
 K_MAX_STEPS = 20000
 K_DEFAULT_STEPS = 500
 DEFAULT_OPTION_MULTIPLIER = 100
+
+# OE-70 smile-slice binding & model parameter tolerances
+SMILE_T_ABS_TOL = 1e-6
+SMILE_DATE_T_TOL = 1.0 / 365.0
+SMILE_SPOT_REL_TOL = 1e-8
+SMILE_RATE_ABS_TOL = 1e-8
+SMILE_F_REL_TOL = 1e-6
+SMILE_QTV_C2_TOL = -1e-12
+SMILE_SVI_LEE_TOL = 1e-9
 
 VEGA_CROSS_UNDERLYING_NOTE = "parallel vol shock across underlyings; not a hedge ratio"
 SHARE_CROSS_UNDERLYING_NOTE = "not_applicable_incompatible_underlyings"
@@ -77,16 +103,34 @@ SMOOTH_MIN_SIGMA = 0.10
 SMOOTH_MAX_SIGMA = 1.0
 SMOOTH_AMER_MIN_TIME_VAL_REL = 1e-3
 
-_BOOK_KEYS = {"valuation_label", "currency", "markets", "positions"}
+_BOOK_REQUIRED_KEYS = {"valuation_label", "currency", "markets", "positions"}
+_BOOK_OPTIONAL_KEYS = {"schema_version", "valuation_date", "bound_smile_slices", "bound_smile_digests"}
+_BOOK_KEYS = _BOOK_REQUIRED_KEYS | _BOOK_OPTIONAL_KEYS
 _MARKET_KEYS = {"spot", "rate", "dividend"}
 _OPTION_KEYS = {
-    "id", "underlying", "instrument", "type", "exercise", "strike", "expiry", "vol",
-    "steps", "quantity", "multiplier", "vol_source", "smile_stickiness",
+    "id", "underlying", "instrument", "type", "exercise", "strike", "expiry", "expiry_date",
+    "vol", "steps", "quantity", "multiplier", "vol_source", "smile_stickiness",
 }
 _OPTION_REQUIRED = {"id", "underlying", "instrument", "type", "exercise", "strike", "expiry", "quantity"}
 _SMILE_STICKINESS_VALUES = ("sticky_strike", "sticky_moneyness")
 _STOCK_KEYS = {"id", "underlying", "instrument", "quantity", "multiplier"}
 _STOCK_REQUIRED = {"id", "underlying", "instrument", "quantity"}
+
+_SLICE_REQUIRED_KEYS = {
+    "slice_id", "ticker", "date", "expiry", "spot", "rate", "dividend",
+    "T_years", "F", "k_min", "k_max", "feasibility", "model_selected",
+    "flat_sigma", "qtv_params", "svi_params",
+}
+_QTV_PARAM_KEYS = ("c0", "c1", "c2")
+_SVI_PARAM_KEYS = ("a", "b", "rho", "m", "sigma")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+_EXTRAPOLATED_CURVE_STATUSES = frozenset({"outside_support", "thin_slice", "thin_slice_outside_support"})
+_STRESS_FLAGGED_FLAGS = frozenset({
+    "smile_extrapolated", "thin_slice", "unusable_model_input",
+    "pricing_failure", "invalid_vol_shock", "invalid_spot",
+})
+_UNRELIABLE_MARK_FLAGS = _STRESS_FLAGGED_FLAGS | frozenset({"undefined_greek"})
 
 BridgeLike = Union[BatchPricerBridge, PersistentPricerBridge]
 
@@ -96,12 +140,402 @@ class InvalidBookError(ValueError):
 
 
 class SmileHookDisabledError(InvalidBookError):
-    """Raised when ``vol_source='smile:<slice_id>'`` is requested before OE-31 is accepted."""
+    """Raised when ``vol_source='smile:<slice_id>'`` is requested without smile slices."""
+
+
+class SmileBindingMismatchError(InvalidBookError):
+    """Raised when an external slice registry, embedded digest, or forged BookSpec conflicts with bound slices."""
 
 
 # --------------------------------------------------------------------------------------
-# Schema dataclasses & strict validation (§2 & §7)
+# Helpers for strict scalar / date / JSON validation
 # --------------------------------------------------------------------------------------
+def _is_true_int(v: Any) -> bool:
+    return not isinstance(v, bool) and isinstance(v, numbers.Integral)
+
+
+def _is_finite_number(v: Any) -> bool:
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
+
+
+def _canonical_float(x: float) -> float:
+    f = float(x)
+    return 0.0 if f == 0.0 else f
+
+
+def _parse_strict_iso_date(val: Any, field_name: str) -> datetime.date:
+    if not isinstance(val, str) or not _ISO_DATE_RE.match(val):
+        raise InvalidBookError(
+            f"INVALID_BOOK: {field_name} must be a strict ISO date 'YYYY-MM-DD', got {val!r}"
+        )
+    try:
+        return datetime.date.fromisoformat(val)
+    except ValueError as exc:
+        raise InvalidBookError(f"INVALID_BOOK: {field_name} is not a valid calendar date ({exc})") from None
+
+
+def _reject_json_constant(name: str) -> Any:
+    raise InvalidBookError(f"INVALID_BOOK: non-standard JSON constant {name!r} is not allowed")
+
+
+# --------------------------------------------------------------------------------------
+# Schema dataclasses & immutable BoundSmileSlice (OE-40 §2/§7 + OE-70)
+# --------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class BoundSmileSlice:
+    """Immutable, digest-verified OE-31 single-expiry smile slice snapshot."""
+
+    slice_id: str
+    ticker: str
+    date: str
+    expiry: str
+    spot: float
+    rate: float
+    dividend: float
+    T_years: float
+    F: float
+    k_min: float
+    k_max: float
+    feasibility: str
+    model_selected: str
+    flat_sigma: Optional[float]
+    qtv_params: Optional[Mapping[str, float]] = None
+    svi_params: Optional[Mapping[str, float]] = None
+    sha256: str = ""
+
+    def __post_init__(self) -> None:
+        if self.qtv_params is not None and isinstance(self.qtv_params, Mapping):
+            frozen_qtv = MappingProxyType({
+                k: (_canonical_float(v) if _is_finite_number(v) else v)
+                for k, v in self.qtv_params.items()
+            })
+            object.__setattr__(self, "qtv_params", frozen_qtv)
+        if self.svi_params is not None and isinstance(self.svi_params, Mapping):
+            frozen_svi = MappingProxyType({
+                k: (_canonical_float(v) if _is_finite_number(v) else v)
+                for k, v in self.svi_params.items()
+            })
+            object.__setattr__(self, "svi_params", frozen_svi)
+        for attr in ("spot", "rate", "dividend", "T_years", "F", "k_min", "k_max"):
+            val = getattr(self, attr)
+            if _is_finite_number(val):
+                object.__setattr__(self, attr, _canonical_float(val))
+        if self.flat_sigma is not None and _is_finite_number(self.flat_sigma):
+            object.__setattr__(self, "flat_sigma", _canonical_float(self.flat_sigma))
+
+        try:
+            digest = hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+        except (ValueError, TypeError, KeyError):
+            digest = ""
+        if self.sha256 and self.sha256 != digest:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: BoundSmileSlice {self.slice_id!r} sha256 mismatch "
+                f"(given {self.sha256!r} != computed {digest!r})"
+            )
+        object.__setattr__(self, "sha256", digest)
+
+    def canonical_dict(self) -> Dict[str, Any]:
+        return {
+            "slice_id": self.slice_id,
+            "ticker": self.ticker,
+            "date": self.date,
+            "expiry": self.expiry,
+            "spot": _canonical_float(self.spot) if _is_finite_number(self.spot) else self.spot,
+            "rate": _canonical_float(self.rate) if _is_finite_number(self.rate) else self.rate,
+            "dividend": _canonical_float(self.dividend) if _is_finite_number(self.dividend) else self.dividend,
+            "T_years": _canonical_float(self.T_years) if _is_finite_number(self.T_years) else self.T_years,
+            "F": _canonical_float(self.F) if _is_finite_number(self.F) else self.F,
+            "k_min": _canonical_float(self.k_min) if _is_finite_number(self.k_min) else self.k_min,
+            "k_max": _canonical_float(self.k_max) if _is_finite_number(self.k_max) else self.k_max,
+            "feasibility": self.feasibility,
+            "model_selected": self.model_selected,
+            "flat_sigma": (
+                None if self.flat_sigma is None
+                else (_canonical_float(self.flat_sigma) if _is_finite_number(self.flat_sigma) else self.flat_sigma)
+            ),
+            "qtv_params": (
+                None if self.qtv_params is None
+                else (
+                    {k: (_canonical_float(v) if _is_finite_number(v) else v) for k, v in self.qtv_params.items()}
+                    if isinstance(self.qtv_params, Mapping)
+                    else self.qtv_params
+                )
+            ),
+            "svi_params": (
+                None if self.svi_params is None
+                else (
+                    {k: (_canonical_float(v) if _is_finite_number(v) else v) for k, v in self.svi_params.items()}
+                    if isinstance(self.svi_params, Mapping)
+                    else self.svi_params
+                )
+            ),
+        }
+
+    def canonical_json(self) -> str:
+        return json.dumps(self.canonical_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return self.canonical_dict()
+
+    @classmethod
+    def from_registry_entry(cls, registry_key: str, entry: Any) -> "BoundSmileSlice":
+        if not isinstance(registry_key, str) or not registry_key.strip():
+            raise InvalidBookError(f"INVALID_BOOK: smile slice registry key must be a non-empty string, got {registry_key!r}")
+        if not isinstance(entry, Mapping):
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {registry_key!r} must be an object, got {type(entry).__name__}")
+
+        keys = set(entry.keys())
+        unk = sorted(keys - _SLICE_REQUIRED_KEYS)
+        if unk:
+            raise InvalidBookError(f"INVALID_BOOK: unknown key(s) in smile slice {registry_key!r}: {unk}")
+        miss = sorted(_SLICE_REQUIRED_KEYS - keys)
+        if miss:
+            raise InvalidBookError(f"INVALID_BOOK: missing required key(s) in smile slice {registry_key!r}: {miss}")
+
+        slice_id = entry["slice_id"]
+        if not isinstance(slice_id, str) or not slice_id.strip():
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {registry_key!r}.slice_id must be a non-empty string")
+        if slice_id != registry_key:
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice key {registry_key!r} does not match entry slice_id {slice_id!r}"
+            )
+
+        ticker = entry["ticker"]
+        if not isinstance(ticker, str) or not ticker.strip():
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.ticker must be a non-empty string")
+
+        val_d = _parse_strict_iso_date(entry["date"], f"smile_slices[{slice_id!r}].date")
+        exp_d = _parse_strict_iso_date(entry["expiry"], f"smile_slices[{slice_id!r}].expiry")
+        if exp_d <= val_d:
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice {slice_id!r} expiry {entry['expiry']!r} must be strictly after date {entry['date']!r}"
+            )
+
+        for num_k in ("spot", "rate", "dividend", "T_years", "F", "k_min", "k_max"):
+            if not _is_finite_number(entry[num_k]):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r}.{num_k} must be a finite number, got {entry[num_k]!r}"
+                )
+
+        spot = float(entry["spot"])
+        rate = float(entry["rate"])
+        dividend = float(entry["dividend"])
+        t_years = float(entry["T_years"])
+        fwd = float(entry["F"])
+        k_min = float(entry["k_min"])
+        k_max = float(entry["k_max"])
+
+        if spot <= 0.0:
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.spot must be > 0, got {spot!r}")
+        if t_years <= 0.0:
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.T_years must be > 0, got {t_years!r}")
+        if fwd <= 0.0:
+            raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.F must be > 0, got {fwd!r}")
+
+        t_act365 = (exp_d - val_d).days / 365.0
+        if abs(t_years - t_act365) > SMILE_DATE_T_TOL:
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice {slice_id!r} T_years={t_years:.8g} inconsistent with "
+                f"ACT/365 ({entry['date']} -> {entry['expiry']} = {t_act365:.8g}, tol={SMILE_DATE_T_TOL:.8g})"
+            )
+
+        f_expected = spot * math.exp((rate - dividend) * t_years)
+        if not math.isfinite(f_expected) or abs(fwd - f_expected) > SMILE_F_REL_TOL * max(abs(f_expected), 1.0):
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice {slice_id!r} forward F={fwd:.10g} inconsistent with "
+                f"S*exp((r-q)*T)={f_expected:.10g} (rel_tol={SMILE_F_REL_TOL})"
+            )
+
+        feasibility = entry["feasibility"]
+        if feasibility not in ("feasible", "thin"):
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice {slice_id!r}.feasibility must be 'feasible' or 'thin', got {feasibility!r}"
+            )
+        if feasibility == "feasible":
+            if not (k_min < k_max):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: feasible smile slice {slice_id!r} requires k_min < k_max, got [{k_min!r}, {k_max!r}]"
+                )
+        else:
+            if not (k_min <= k_max):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: thin smile slice {slice_id!r} requires k_min <= k_max, got [{k_min!r}, {k_max!r}]"
+                )
+
+        model_selected = entry["model_selected"]
+        if model_selected not in ("FLAT", "QTV", "SVI"):
+            raise InvalidBookError(
+                f"INVALID_BOOK: smile slice {slice_id!r}.model_selected must be 'FLAT', 'QTV', or 'SVI', got {model_selected!r}"
+            )
+        if feasibility == "thin" and model_selected != "FLAT":
+            raise InvalidBookError(
+                f"INVALID_BOOK: thin smile slice {slice_id!r} must use model_selected='FLAT', got {model_selected!r}"
+            )
+
+        flat_raw = entry["flat_sigma"]
+        flat_sigma: Optional[float]
+        if flat_raw is None:
+            if model_selected == "FLAT":
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} FLAT model requires finite flat_sigma > 0")
+            flat_sigma = None
+        else:
+            if not _is_finite_number(flat_raw) or float(flat_raw) <= 0.0:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r}.flat_sigma must be finite > 0, got {flat_raw!r}"
+                )
+            flat_sigma = float(flat_raw)
+
+        qtv_raw = entry["qtv_params"]
+        qtv_clean: Optional[Dict[str, float]] = None
+        if qtv_raw is not None:
+            if not isinstance(qtv_raw, Mapping):
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.qtv_params must be an object or null")
+            if set(qtv_raw.keys()) != set(_QTV_PARAM_KEYS):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r}.qtv_params must have exact keys {list(_QTV_PARAM_KEYS)}, "
+                    f"got {sorted(qtv_raw.keys())}"
+                )
+            qtv_clean = {}
+            for pk in _QTV_PARAM_KEYS:
+                if not _is_finite_number(qtv_raw[pk]):
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: smile slice {slice_id!r}.qtv_params.{pk} must be finite, got {qtv_raw[pk]!r}"
+                    )
+                qtv_clean[pk] = float(qtv_raw[pk])
+
+        svi_raw = entry["svi_params"]
+        svi_clean: Optional[Dict[str, float]] = None
+        if svi_raw is not None:
+            if not isinstance(svi_raw, Mapping):
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r}.svi_params must be an object or null")
+            if set(svi_raw.keys()) != set(_SVI_PARAM_KEYS):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r}.svi_params must have exact keys {list(_SVI_PARAM_KEYS)}, "
+                    f"got {sorted(svi_raw.keys())}"
+                )
+            svi_clean = {}
+            for pk in _SVI_PARAM_KEYS:
+                if not _is_finite_number(svi_raw[pk]):
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: smile slice {slice_id!r}.svi_params.{pk} must be finite, got {svi_raw[pk]!r}"
+                    )
+                svi_clean[pk] = float(svi_raw[pk])
+
+        if model_selected == "QTV":
+            if qtv_clean is None:
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} QTV model requires qtv_params")
+            if qtv_clean["c2"] < SMILE_QTV_C2_TOL:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r} QTV c2={qtv_clean['c2']!r} violates c2 >= {SMILE_QTV_C2_TOL}"
+                )
+        elif model_selected == "SVI":
+            if svi_clean is None:
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} SVI model requires svi_params")
+            b_v, rho_v, sig_v = svi_clean["b"], svi_clean["rho"], svi_clean["sigma"]
+            if b_v < 0.0:
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} SVI b={b_v!r} must be >= 0")
+            if abs(rho_v) >= 1.0:
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} SVI |rho|={abs(rho_v)!r} must be < 1")
+            if sig_v <= 0.0:
+                raise InvalidBookError(f"INVALID_BOOK: smile slice {slice_id!r} SVI sigma={sig_v!r} must be > 0")
+            if b_v * (1.0 + abs(rho_v)) > 2.0 + SMILE_SVI_LEE_TOL:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: smile slice {slice_id!r} SVI violates Lee wing bound "
+                    f"b*(1+|rho|)={b_v * (1.0 + abs(rho_v)):.10g} > 2+{SMILE_SVI_LEE_TOL}"
+                )
+
+        return cls(
+            slice_id=slice_id,
+            ticker=ticker,
+            date=str(entry["date"]),
+            expiry=str(entry["expiry"]),
+            spot=spot,
+            rate=rate,
+            dividend=dividend,
+            T_years=t_years,
+            F=fwd,
+            k_min=k_min,
+            k_max=k_max,
+            feasibility=feasibility,
+            model_selected=model_selected,
+            flat_sigma=flat_sigma,
+            qtv_params=qtv_clean,
+            svi_params=svi_clean,
+        )
+
+    def evaluate_at_k(self, k: float) -> Tuple[Optional[float], str, bool, str]:
+        """Evaluate raw total variance ``w(k)`` directly (NO silent clamping).
+
+        Returns ``(sigma_or_None, status, extrapolated_bool, reason)``.
+        """
+        if not _is_finite_number(k):
+            return None, "unusable_model_input", True, f"non_finite_k:{k!r}"
+        kv = float(k)
+
+        if not _is_finite_number(self.T_years) or float(self.T_years) <= 0.0:
+            return None, "unusable_model_input", True, f"invalid_T_years:{self.T_years!r}"
+        t_years = float(self.T_years)
+
+        if not _is_finite_number(self.k_min) or not _is_finite_number(self.k_max):
+            return None, "unusable_model_input", True, f"non_finite_support:[{self.k_min!r},{self.k_max!r}]"
+        k_min = float(self.k_min)
+        k_max = float(self.k_max)
+
+        if self.model_selected == "FLAT":
+            if not _is_finite_number(self.flat_sigma) or float(self.flat_sigma) <= 0.0:
+                return None, "unusable_model_input", True, f"invalid_flat_sigma:{self.flat_sigma!r}"
+            flat_sig = float(self.flat_sigma)
+            w = flat_sig * flat_sig * t_years
+        elif self.model_selected == "QTV":
+            if not isinstance(self.qtv_params, Mapping):
+                return None, "unusable_model_input", True, "missing_qtv_params"
+            missing = [pk for pk in _QTV_PARAM_KEYS if pk not in self.qtv_params]
+            if missing:
+                return None, "unusable_model_input", True, f"missing_qtv_param_keys:{missing}"
+            if any(not _is_finite_number(self.qtv_params[pk]) for pk in _QTV_PARAM_KEYS):
+                return None, "unusable_model_input", True, "non_finite_qtv_params"
+            c0 = float(self.qtv_params["c0"])
+            c1 = float(self.qtv_params["c1"])
+            c2 = float(self.qtv_params["c2"])
+            w = c0 + c1 * kv + c2 * kv * kv
+        elif self.model_selected == "SVI":
+            if not isinstance(self.svi_params, Mapping):
+                return None, "unusable_model_input", True, "missing_svi_params"
+            missing = [pk for pk in _SVI_PARAM_KEYS if pk not in self.svi_params]
+            if missing:
+                return None, "unusable_model_input", True, f"missing_svi_param_keys:{missing}"
+            if any(not _is_finite_number(self.svi_params[pk]) for pk in _SVI_PARAM_KEYS):
+                return None, "unusable_model_input", True, "non_finite_svi_params"
+            a_v = float(self.svi_params["a"])
+            b_v = float(self.svi_params["b"])
+            rho_v = float(self.svi_params["rho"])
+            m_v = float(self.svi_params["m"])
+            sig_v = float(self.svi_params["sigma"])
+            dk = kv - m_v
+            w = a_v + b_v * (rho_v * dk + math.sqrt(dk * dk + sig_v * sig_v))
+        else:
+            return None, "unusable_model_input", True, f"unsupported_model:{self.model_selected!r}"
+
+        if not math.isfinite(w) or w <= 0.0:
+            return None, "unusable_model_input", True, f"non_positive_total_variance:w({kv:.8g})={w!r}"
+
+        sigma = math.sqrt(w / t_years)
+        if not math.isfinite(sigma) or sigma <= 0.0:
+            return None, "unusable_model_input", True, f"invalid_sigma:sigma({kv:.8g})={sigma!r}"
+
+        in_range = (k_min <= kv <= k_max)
+        if self.feasibility == "thin":
+            status = "thin_slice" if in_range else "thin_slice_outside_support"
+            reason = f"thin_slice_flat_fallback(k={kv:.8g},support=[{k_min:.8g},{k_max:.8g}])"
+            return float(sigma), status, True, reason
+
+        if in_range:
+            return float(sigma), "in_support", False, ""
+        side = "below_k_min" if kv < k_min else "above_k_max"
+        reason = f"k={kv:.8g}_{side}[{k_min:.8g},{k_max:.8g}]"
+        return float(sigma), "outside_support", True, reason
+
+
 @dataclass(frozen=True)
 class MarketSpec:
     underlying: str
@@ -126,6 +560,11 @@ class PositionSpec:
     vol_source: str = "flat"
     smile_stickiness: str = "sticky_strike"
     smile_extrapolated: bool = False
+    expiry_date: Optional[str] = None
+    bound_smile: Optional[BoundSmileSlice] = None
+    base_k: Optional[float] = None
+    base_curve_status: str = "flat"
+    base_curve_reason: str = ""
 
     @property
     def notional_units(self) -> Union[int, float]:
@@ -137,24 +576,24 @@ class PositionSpec:
 class BookSpec:
     valuation_label: str
     currency: str
-    markets: Dict[str, MarketSpec]
+    markets: Mapping[str, MarketSpec]
     positions: Tuple[PositionSpec, ...]
+    valuation_date: Optional[str] = None
+    valuation_date_verified: bool = False
+    schema_version: str = BOOK_SCHEMA_VERSION
+    bound_smile_slices: Mapping[str, BoundSmileSlice] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "markets", MappingProxyType(dict(self.markets)))
+        object.__setattr__(self, "bound_smile_slices", MappingProxyType(dict(self.bound_smile_slices)))
+        object.__setattr__(self, "positions", tuple(self.positions))
 
     @property
     def underlyings(self) -> List[str]:
         return sorted(self.markets.keys())
 
-
-def _is_true_int(v: Any) -> bool:
-    return not isinstance(v, bool) and isinstance(v, numbers.Integral)
-
-
-def _is_finite_number(v: Any) -> bool:
-    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
-
-
-def _reject_json_constant(name: str) -> Any:
-    raise InvalidBookError(f"INVALID_BOOK: non-standard JSON constant {name!r} is not allowed")
+    def to_dict(self) -> Dict[str, Any]:
+        return serialize_book(self)
 
 
 def load_smile_slices(path: Path | str) -> Dict[str, Dict[str, Any]]:
@@ -169,36 +608,333 @@ def load_smile_slices(path: Path | str) -> Dict[str, Dict[str, Any]]:
     return obj
 
 
-def _resolve_smile_vol(
-    slice_entry: Dict[str, Any],
-    strike: float,
-    spot: float,
-    rate: float,
-    dividend: float,
+def _check_slice_market_consistency(
+    bound: BoundSmileSlice,
+    mkt: MarketSpec,
     expiry: float,
-) -> Tuple[float, bool]:
-    """Evaluate ``sigma(K)`` from an OE-31 slice entry and return ``(sigma, smile_extrapolated)``."""
-    from . import oe31_smile as oe31
-    F = spot * math.exp((rate - dividend) * expiry)
-    k = math.log(strike / F)
-    sig = oe31.eval_slice_sigma(slice_entry, k)
-    feas = str(slice_entry.get("feasibility", "feasible"))
-    k_min = slice_entry.get("k_min")
-    k_max = slice_entry.get("k_max")
-    extrap = (feas == "thin") or (k_min is not None and k < float(k_min)) or (k_max is not None and k > float(k_max))
-    return float(sig), bool(extrap)
+    where: str,
+    error_cls: type[InvalidBookError] = InvalidBookError,
+) -> float:
+    """Validate slice/market/maturity consistency and return market forward ``F``."""
+    if bound.ticker != mkt.underlying:
+        raise error_cls(
+            f"INVALID_BOOK: {where} underlying {mkt.underlying!r} does not match slice "
+            f"{bound.slice_id!r} ticker {bound.ticker!r}"
+        )
+    if abs(expiry - bound.T_years) > SMILE_T_ABS_TOL:
+        raise error_cls(
+            f"INVALID_BOOK: {where} expiry={expiry:.8g} does not match slice {bound.slice_id!r} "
+            f"T_years={bound.T_years:.8g} (tol={SMILE_T_ABS_TOL})"
+        )
+    if abs(mkt.spot - bound.spot) > SMILE_SPOT_REL_TOL * max(abs(bound.spot), 1.0):
+        raise error_cls(
+            f"INVALID_BOOK: {where} market spot={mkt.spot:.10g} inconsistent with slice {bound.slice_id!r} "
+            f"spot={bound.spot:.10g} (rel_tol={SMILE_SPOT_REL_TOL})"
+        )
+    if abs(mkt.rate - bound.rate) > SMILE_RATE_ABS_TOL:
+        raise error_cls(
+            f"INVALID_BOOK: {where} market rate={mkt.rate:.10g} inconsistent with slice {bound.slice_id!r} "
+            f"rate={bound.rate:.10g} (abs_tol={SMILE_RATE_ABS_TOL})"
+        )
+    if abs(mkt.dividend - bound.dividend) > SMILE_RATE_ABS_TOL:
+        raise error_cls(
+            f"INVALID_BOOK: {where} market dividend={mkt.dividend:.10g} inconsistent with slice {bound.slice_id!r} "
+            f"dividend={bound.dividend:.10g} (abs_tol={SMILE_RATE_ABS_TOL})"
+        )
+    f_mkt = mkt.spot * math.exp((mkt.rate - mkt.dividend) * expiry)
+    if not math.isfinite(f_mkt) or abs(f_mkt - bound.F) > SMILE_F_REL_TOL * max(abs(bound.F), 1.0):
+        raise error_cls(
+            f"INVALID_BOOK: {where} market forward F={f_mkt:.10g} inconsistent with slice {bound.slice_id!r} "
+            f"F={bound.F:.10g} (rel_tol={SMILE_F_REL_TOL})"
+        )
+    return float(f_mkt)
 
 
-def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = None) -> BookSpec:
-    """Validate raw book dict strictly per ``docs/oe40_spec.md`` §2 & §7 (unknown keys rejected)."""
+def _revalidate_bound_slice(sid: str, bound: Any, where: str) -> BoundSmileSlice:
+    """Re-validate domain invariants and SHA-256 digest of a ``BoundSmileSlice``."""
+    if not isinstance(bound, BoundSmileSlice):
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} ({sid!r}) lacks a valid BoundSmileSlice"
+        )
+    if bound.slice_id != sid:
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} slice_id {sid!r} != bound_smile.slice_id {bound.slice_id!r}"
+        )
+    try:
+        reval = BoundSmileSlice.from_registry_entry(sid, bound.canonical_dict())
+    except (InvalidBookError, ValueError, TypeError, KeyError) as exc:
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} bound slice {sid!r} failed domain validation ({exc})"
+        ) from None
+    if bound.sha256 != reval.sha256 or bound.canonical_json() != reval.canonical_json():
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: {where} bound slice {sid!r} digest {bound.sha256!r} != recomputed {reval.sha256!r}"
+        )
+    return reval
+
+
+def _verify_book_smile_bindings(
+    book: BookSpec,
+    smile_slices: Optional[Mapping[str, Any]] = None,
+) -> None:
+    """Authoritative pre-pricing integrity guard for bound smile slices and optional external registry.
+
+    Rejects:
+      * Manually forged ``PositionSpec`` / ``BookSpec`` / ``BoundSmileSlice`` violating domain invariants,
+        base curve fields, stock invariants, or SHA-256 digests.
+      * Unreferenced slices in ``book.bound_smile_slices`` that fail domain, date, or external registry checks.
+      * Cross-underlying / cross-maturity / market / date drift on bound slices.
+      * External ``smile_slices`` missing a bound slice or differing from the bound slice digest.
+    """
+    if not isinstance(book, BookSpec):
+        raise SmileBindingMismatchError(f"SMILE_BINDING_MISMATCH: expected BookSpec, got {type(book).__name__}")
+    if smile_slices is not None and not isinstance(smile_slices, Mapping):
+        raise SmileBindingMismatchError(
+            f"SMILE_BINDING_MISMATCH: external smile_slices must be a mapping, got {type(smile_slices).__name__}"
+        )
+
+    seen_slice_date: Optional[str] = None
+    validated_book_slices: Dict[str, BoundSmileSlice] = {}
+
+    # 1. Validate EVERY slice in book.bound_smile_slices (including unreferenced slices)
+    for sid, b in book.bound_smile_slices.items():
+        reval = _revalidate_bound_slice(sid, b, f"book.bound_smile_slices[{sid!r}]")
+        if book.valuation_date is not None and reval.date != book.valuation_date:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: bound slice {sid!r} date {reval.date!r} != book valuation_date {book.valuation_date!r}"
+            )
+        if seen_slice_date is None:
+            seen_slice_date = reval.date
+        elif reval.date != seen_slice_date:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: inconsistent slice valuation dates in book ({seen_slice_date!r} vs {reval.date!r})"
+            )
+        if smile_slices is not None:
+            if sid not in smile_slices:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices is missing bound slice_id {sid!r}"
+                )
+            try:
+                ext_bound = BoundSmileSlice.from_registry_entry(sid, smile_slices[sid])
+            except InvalidBookError as exc:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] failed validation ({exc})"
+                ) from None
+            if ext_bound.sha256 != reval.sha256:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: external smile_slices[{sid!r}] digest {ext_bound.sha256!r} "
+                    f"differs from bound digest {reval.sha256!r}"
+                )
+        validated_book_slices[sid] = reval
+
+    # 2. Validate EVERY position against markets, bound slices, and recomputed base curve fields
+    for pos in book.positions:
+        if pos.underlying not in book.markets:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} underlying {pos.underlying!r} missing from book.markets"
+            )
+        if pos.instrument == "stock":
+            if pos.bound_smile is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry a bound_smile"
+                )
+            if pos.base_k is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry base_k={pos.base_k!r}"
+                )
+            if pos.vol_source != "flat":
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must have vol_source='flat', got {pos.vol_source!r}"
+                )
+            if bool(pos.smile_extrapolated):
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not have smile_extrapolated=True"
+                )
+            continue
+
+        if pos.instrument != "option":
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} has unknown instrument={pos.instrument!r}"
+            )
+
+        if pos.vol_source == "flat":
+            if pos.smile_stickiness != "sticky_strike":
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: flat position {pos.id!r} cannot use smile_stickiness={pos.smile_stickiness!r}"
+                )
+            if pos.bound_smile is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: flat position {pos.id!r} must not carry a bound_smile"
+                )
+            continue
+
+        if not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("smile:") and len(pos.vol_source) > len("smile:")):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} has invalid vol_source={pos.vol_source!r}"
+            )
+
+        sid = pos.vol_source[len("smile:"):]
+        reval_pos = _revalidate_bound_slice(sid, pos.bound_smile, f"position {pos.id!r}")
+        if sid not in validated_book_slices:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: book.bound_smile_slices missing bound slice {sid!r} for position {pos.id!r}"
+            )
+        book_bound = validated_book_slices[sid]
+        if book_bound.sha256 != reval_pos.sha256 or book_bound.canonical_json() != reval_pos.canonical_json():
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} bound_smile disagrees with book.bound_smile_slices[{sid!r}]"
+            )
+
+        if (
+            pos.expiry is None or not _is_finite_number(pos.expiry) or float(pos.expiry) <= 0.0
+            or pos.strike is None or not _is_finite_number(pos.strike) or float(pos.strike) <= 0.0
+        ):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: smile position {pos.id!r} requires positive finite strike and expiry"
+            )
+        if pos.expiry_date is not None and pos.expiry_date != reval_pos.expiry:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} expiry_date {pos.expiry_date!r} != bound slice expiry {reval_pos.expiry!r}"
+            )
+
+        mkt = book.markets[pos.underlying]
+        f_mkt = _check_slice_market_consistency(reval_pos, mkt, float(pos.expiry), f"position {pos.id!r}", SmileBindingMismatchError)
+        k_base_expected = math.log(float(pos.strike) / f_mkt)
+        sig_base, exp_base_status, exp_base_extrap, exp_base_reason = reval_pos.evaluate_at_k(k_base_expected)
+        if (
+            sig_base is None
+            or pos.vol is None
+            or not _is_finite_number(pos.vol)
+            or abs(float(pos.vol) - sig_base) > 1e-12 * max(abs(sig_base), 1.0)
+        ):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base vol={pos.vol!r} inconsistent with bound slice "
+                f"{sid!r} evaluation={sig_base!r} ({exp_base_reason})"
+            )
+        if (
+            pos.base_k is None
+            or not _is_finite_number(pos.base_k)
+            or abs(float(pos.base_k) - k_base_expected) > 1e-12 * max(1.0, abs(k_base_expected))
+        ):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_k={pos.base_k!r} inconsistent with "
+                f"recomputed k_base={k_base_expected!r}"
+            )
+        if pos.base_curve_status != exp_base_status:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_curve_status={pos.base_curve_status!r} != "
+                f"expected {exp_base_status!r}"
+            )
+        if bool(pos.smile_extrapolated) != bool(exp_base_extrap):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} smile_extrapolated={pos.smile_extrapolated!r} != "
+                f"expected {exp_base_extrap!r}"
+            )
+        if pos.base_curve_reason != exp_base_reason:
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: position {pos.id!r} base_curve_reason={pos.base_curve_reason!r} != "
+                f"expected {exp_base_reason!r}"
+            )
+
+
+def serialize_book(book: BookSpec) -> Dict[str, Any]:
+    """Serialize a validated :class:`BookSpec` into canonical ``oe40.book.v2`` JSON-ready dict."""
+    _verify_book_smile_bindings(book, smile_slices=None)
+    out: Dict[str, Any] = {
+        "schema_version": BOOK_SCHEMA_VERSION,
+        "valuation_label": book.valuation_label,
+        "currency": book.currency,
+    }
+    if book.valuation_date is not None:
+        out["valuation_date"] = book.valuation_date
+    out["markets"] = {
+        u: {
+            "spot": float(book.markets[u].spot),
+            "rate": float(book.markets[u].rate),
+            "dividend": float(book.markets[u].dividend),
+        }
+        for u in sorted(book.markets.keys())
+    }
+    pos_list: List[Dict[str, Any]] = []
+    for p in book.positions:
+        if p.instrument == "stock":
+            pos_list.append({
+                "id": p.id,
+                "underlying": p.underlying,
+                "instrument": "stock",
+                "quantity": p.quantity,
+                "multiplier": int(p.multiplier),
+            })
+        else:
+            item: Dict[str, Any] = {
+                "id": p.id,
+                "underlying": p.underlying,
+                "instrument": "option",
+                "type": p.option_type,
+                "exercise": p.exercise,
+                "strike": float(p.strike) if p.strike is not None else None,
+                "expiry": float(p.expiry) if p.expiry is not None else None,
+                "quantity": int(p.quantity),
+                "multiplier": int(p.multiplier),
+                "vol_source": p.vol_source,
+                "smile_stickiness": p.smile_stickiness,
+            }
+            if p.vol_source == "flat":
+                item["vol"] = float(p.vol) if p.vol is not None else None
+            if p.exercise == "american":
+                item["steps"] = int(p.steps) if p.steps is not None else K_DEFAULT_STEPS
+            if p.expiry_date is not None:
+                item["expiry_date"] = p.expiry_date
+            pos_list.append(item)
+    out["positions"] = pos_list
+
+    if book.bound_smile_slices:
+        out["bound_smile_slices"] = {
+            sid: book.bound_smile_slices[sid].to_dict()
+            for sid in sorted(book.bound_smile_slices.keys())
+        }
+        out["bound_smile_digests"] = {
+            sid: book.bound_smile_slices[sid].sha256
+            for sid in sorted(book.bound_smile_slices.keys())
+        }
+    return out
+
+
+def save_book(book: BookSpec, path: Path | str) -> Path:
+    """Serialize and write a validated ``BookSpec`` in ``oe40.book.v2`` format."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    payload = serialize_book(book)
+    p.write_text(
+        json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return p
+
+
+def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) -> BookSpec:
+    """Validate raw book dict strictly per ``docs/oe40_spec.md`` §2/§7 and ``docs/oe70_spec.md``."""
     if not isinstance(raw, dict):
         raise InvalidBookError(f"INVALID_BOOK: book root must be a JSON object, got {type(raw).__name__}")
     unknown_top = sorted(set(raw.keys()) - _BOOK_KEYS)
     if unknown_top:
         raise InvalidBookError(f"INVALID_BOOK: unknown top-level key(s): {unknown_top}")
-    missing_top = sorted(_BOOK_KEYS - set(raw.keys()))
+    missing_top = sorted(_BOOK_REQUIRED_KEYS - set(raw.keys()))
     if missing_top:
         raise InvalidBookError(f"INVALID_BOOK: missing required top-level key(s): {missing_top}")
+
+    if smile_slices is not None and not isinstance(smile_slices, Mapping):
+        raise InvalidBookError(
+            f"INVALID_BOOK: smile_slices must be a mapping when supplied, got {type(smile_slices).__name__}"
+        )
+
+    schema_version = raw.get("schema_version", LEGACY_BOOK_SCHEMA_VERSION)
+    if schema_version not in (LEGACY_BOOK_SCHEMA_VERSION, BOOK_SCHEMA_VERSION):
+        raise InvalidBookError(
+            f"INVALID_BOOK: unsupported schema_version {schema_version!r} "
+            f"(expected {LEGACY_BOOK_SCHEMA_VERSION!r} or {BOOK_SCHEMA_VERSION!r})"
+        )
 
     label = raw["valuation_label"]
     currency = raw["currency"]
@@ -206,6 +942,47 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
         raise InvalidBookError("INVALID_BOOK: valuation_label must be a non-empty string")
     if not isinstance(currency, str) or not currency.strip():
         raise InvalidBookError("INVALID_BOOK: currency must be a non-empty string")
+
+    val_date_raw = raw.get("valuation_date")
+    valuation_date: Optional[str] = None
+    val_date_obj: Optional[datetime.date] = None
+    if val_date_raw is not None:
+        val_date_obj = _parse_strict_iso_date(val_date_raw, "valuation_date")
+        valuation_date = str(val_date_raw)
+    valuation_date_verified = valuation_date is not None
+
+    # Embedded v2 bound smile snapshots & digest verification
+    has_emb_slices = "bound_smile_slices" in raw
+    has_emb_digests = "bound_smile_digests" in raw
+    embedded_slices: Optional[Dict[str, BoundSmileSlice]] = None
+    if has_emb_slices or has_emb_digests:
+        if schema_version != BOOK_SCHEMA_VERSION:
+            raise InvalidBookError(
+                f"INVALID_BOOK: bound_smile_slices/bound_smile_digests require schema_version={BOOK_SCHEMA_VERSION!r}"
+            )
+        if not (has_emb_slices and has_emb_digests):
+            raise InvalidBookError(
+                "INVALID_BOOK: bound_smile_slices and bound_smile_digests must both be provided together"
+            )
+        emb_raw = raw["bound_smile_slices"]
+        dig_raw = raw["bound_smile_digests"]
+        if not isinstance(emb_raw, dict) or not isinstance(dig_raw, dict):
+            raise InvalidBookError("INVALID_BOOK: bound_smile_slices and bound_smile_digests must be JSON objects")
+        if set(emb_raw.keys()) != set(dig_raw.keys()):
+            raise SmileBindingMismatchError(
+                f"SMILE_BINDING_MISMATCH: bound_smile_slices keys {sorted(emb_raw.keys())} != "
+                f"bound_smile_digests keys {sorted(dig_raw.keys())}"
+            )
+        embedded_slices = {}
+        for sid, entry in emb_raw.items():
+            bound = BoundSmileSlice.from_registry_entry(sid, entry)
+            expected_dig = dig_raw[sid]
+            if not isinstance(expected_dig, str) or expected_dig != bound.sha256:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: embedded bound_smile_digests[{sid!r}]={expected_dig!r} "
+                    f"!= computed sha256 {bound.sha256!r}"
+                )
+            embedded_slices[sid] = bound
 
     raw_markets = raw["markets"]
     if not isinstance(raw_markets, dict) or len(raw_markets) == 0:
@@ -236,6 +1013,9 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
 
     seen_ids: set[str] = set()
     positions: List[PositionSpec] = []
+    bound_slices_used: Dict[str, BoundSmileSlice] = dict(embedded_slices) if embedded_slices is not None else {}
+    book_slice_date: Optional[str] = None
+
     for idx, p in enumerate(raw_pos):
         where = f"positions[{idx}]"
         if not isinstance(p, dict):
@@ -279,6 +1059,8 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
                 instrument="stock",
                 quantity=qty_val,
                 multiplier=1,
+                base_curve_status="not_applicable",
+                base_curve_reason="",
             ))
             continue
 
@@ -315,6 +1097,21 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
         if expiry < 0.0:
             raise InvalidBookError(f"INVALID_BOOK: {where}.expiry must be >= 0, got {expiry!r}")
 
+        pos_expiry_date: Optional[str] = None
+        pos_exp_d_obj: Optional[datetime.date] = None
+        if "expiry_date" in p and p["expiry_date"] is not None:
+            pos_exp_d_obj = _parse_strict_iso_date(p["expiry_date"], f"{where}.expiry_date")
+            pos_expiry_date = str(p["expiry_date"])
+            if val_date_obj is not None:
+                if expiry > 0.0 and pos_exp_d_obj <= val_date_obj:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.expiry_date {pos_expiry_date!r} must be after valuation_date {valuation_date!r}"
+                    )
+                if expiry == 0.0 and pos_exp_d_obj < val_date_obj:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.expiry_date {pos_expiry_date!r} precedes valuation_date {valuation_date!r}"
+                    )
+
         steps_int: Optional[int] = None
         if exercise == "european":
             if "steps" in p:
@@ -331,7 +1128,7 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
                     f"INVALID_BOOK: {where}.steps={steps_int} out of range [{K_MIN_STEPS}, {K_MAX_STEPS}]"
                 )
 
-        # §7 smile-mark hook (enabled ONLY when smile_slices registry is explicitly supplied)
+        # §7 & OE-70 smile-mark binding
         vol_source = p.get("vol_source", "flat")
         if not isinstance(vol_source, str):
             raise InvalidBookError(f"INVALID_BOOK: {where}.vol_source must be a string, got {vol_source!r}")
@@ -342,7 +1139,16 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
             )
 
         smile_extrap = False
+        bound_slice: Optional[BoundSmileSlice] = None
+        base_k: Optional[float] = None
+        base_curve_status = "flat"
+        base_curve_reason = ""
+
         if vol_source == "flat":
+            if stickiness == "sticky_moneyness":
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where}.smile_stickiness='sticky_moneyness' is only valid when vol_source='smile:<slice_id>'"
+                )
             if "vol" not in p:
                 raise InvalidBookError(f"INVALID_BOOK: missing required key(s) in {where} (option): ['vol']")
             if not _is_finite_number(p["vol"]):
@@ -351,18 +1157,87 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
             if vol < 0.0:
                 raise InvalidBookError(f"INVALID_BOOK: {where}.vol must be >= 0, got {vol!r}")
         elif vol_source.startswith("smile:") and len(vol_source) > len("smile:"):
-            if smile_slices is None:
+            # Check SmileHookDisabledError BEFORE explicit-vol conflict so legacy disabled-hook behavior stays intact
+            if embedded_slices is None and smile_slices is None:
                 raise SmileHookDisabledError(
                     f"INVALID_BOOK: {where}.vol_source={vol_source!r} is disabled until OE-31 smile slices are "
-                    "explicitly provided via --smile-slices / smile_slices=... (docs/oe40_spec.md §7)"
+                    "explicitly provided via --smile-slices / smile_slices=... or embedded in oe40.book.v2 "
+                    "(docs/oe40_spec.md §7, docs/oe70_spec.md)"
+                )
+            if "vol" in p:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} cannot specify explicit 'vol' alongside vol_source={vol_source!r}"
+                )
+            if expiry <= 0.0:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where}.expiry must be > 0 for smile-marked options (T=0 is supported only for flat vol), "
+                    f"got {expiry!r}"
                 )
             slice_id = vol_source[len("smile:"):]
-            if slice_id not in smile_slices:
-                raise InvalidBookError(f"INVALID_BOOK: {where}.vol_source slice_id {slice_id!r} not found in smile_slices")
+
+            if embedded_slices is not None:
+                if slice_id not in embedded_slices:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.vol_source slice_id {slice_id!r} not found in bound_smile_slices"
+                    )
+                bound_slice = embedded_slices[slice_id]
+                if smile_slices is not None:
+                    if slice_id not in smile_slices:
+                        raise SmileBindingMismatchError(
+                            f"SMILE_BINDING_MISMATCH: slice_id {slice_id!r} missing from external smile_slices"
+                        )
+                    try:
+                        ext_slice = BoundSmileSlice.from_registry_entry(slice_id, smile_slices[slice_id])
+                    except InvalidBookError as exc:
+                        raise SmileBindingMismatchError(
+                            f"SMILE_BINDING_MISMATCH: external smile_slices[{slice_id!r}] invalid ({exc})"
+                        ) from None
+                    if ext_slice.sha256 != bound_slice.sha256:
+                        raise SmileBindingMismatchError(
+                            f"SMILE_BINDING_MISMATCH: external smile_slices[{slice_id!r}] digest {ext_slice.sha256!r} "
+                            f"!= embedded digest {bound_slice.sha256!r}"
+                        )
+            else:
+                assert smile_slices is not None
+                if slice_id not in smile_slices:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.vol_source slice_id {slice_id!r} not found in smile_slices"
+                    )
+                bound_slice = BoundSmileSlice.from_registry_entry(slice_id, smile_slices[slice_id])
+
+            if valuation_date is not None and bound_slice.date != valuation_date:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} slice {slice_id!r} date {bound_slice.date!r} "
+                    f"does not match book valuation_date {valuation_date!r}"
+                )
+            if book_slice_date is None:
+                book_slice_date = bound_slice.date
+            elif bound_slice.date != book_slice_date:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} slice {slice_id!r} date {bound_slice.date!r} "
+                    f"conflicts with earlier bound slice date {book_slice_date!r}"
+                )
+            if pos_expiry_date is not None and pos_expiry_date != bound_slice.expiry:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where}.expiry_date {pos_expiry_date!r} does not match "
+                    f"slice {slice_id!r} expiry {bound_slice.expiry!r}"
+                )
+
             mkt_u = markets[und]
-            vol, smile_extrap = _resolve_smile_vol(
-                smile_slices[slice_id], strike, mkt_u.spot, mkt_u.rate, mkt_u.dividend, expiry
-            )
+            f_mkt = _check_slice_market_consistency(bound_slice, mkt_u, expiry, where, InvalidBookError)
+            base_k = math.log(strike / f_mkt)
+            sig_base, base_curve_status, smile_extrap, base_curve_reason = bound_slice.evaluate_at_k(base_k)
+            if sig_base is None:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} smile slice {slice_id!r} unusable at base k={base_k:.8g}: {base_curve_reason}"
+                )
+            vol = float(sig_base)
+
+            if slice_id in bound_slices_used and bound_slices_used[slice_id].sha256 != bound_slice.sha256:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: conflicting bound snapshots for slice_id {slice_id!r}"
+                )
+            bound_slices_used[slice_id] = bound_slice
         else:
             raise InvalidBookError(
                 f"INVALID_BOOK: {where}.vol_source must be 'flat' or 'smile:<slice_id>', got {vol_source!r}"
@@ -383,17 +1258,28 @@ def validate_book(raw: Any, smile_slices: Optional[Dict[str, Dict[str, Any]]] = 
             vol_source=vol_source,
             smile_stickiness=stickiness,
             smile_extrapolated=smile_extrap,
+            expiry_date=pos_expiry_date,
+            bound_smile=bound_slice,
+            base_k=base_k,
+            base_curve_status=base_curve_status,
+            base_curve_reason=base_curve_reason,
         ))
 
-    return BookSpec(
+    book = BookSpec(
         valuation_label=label,
         currency=currency,
         markets=markets,
         positions=tuple(positions),
+        valuation_date=valuation_date,
+        valuation_date_verified=valuation_date_verified,
+        schema_version=BOOK_SCHEMA_VERSION,
+        bound_smile_slices=bound_slices_used,
     )
+    _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    return book
 
 
-def load_book(path: Path | str, smile_slices: Optional[Dict[str, Dict[str, Any]]] = None) -> BookSpec:
+def load_book(path: Path | str, smile_slices: Optional[Mapping[str, Any]] = None) -> BookSpec:
     text = Path(path).read_text(encoding="utf-8")
     try:
         raw = json.loads(text, parse_constant=_reject_json_constant)
@@ -445,7 +1331,7 @@ def sum_usd_exposure(rows: Sequence[Dict[str, Any]], field: str) -> Tuple[Option
 
 
 # --------------------------------------------------------------------------------------
-# Pricing helpers & single-state evaluation (§3 & §4)
+# Pricing helpers & authoritative shocked vol resolution (§3, §4, OE-70)
 # --------------------------------------------------------------------------------------
 def _make_option_request(pos: PositionSpec, spot: float, rate: float, div: float, vol: float) -> Dict[str, Any]:
     assert pos.instrument == "option"
@@ -474,14 +1360,84 @@ def _shocked_vol(vol: float, vol_pts: int) -> float:
     return v
 
 
+def _resolve_shocked_position_vol(
+    pos: PositionSpec,
+    mkt: MarketSpec,
+    s_val: float,
+    vol_pts: int,
+) -> Tuple[Optional[float], Optional[float], str, bool, str, str]:
+    """Resolve shocked vol and curve diagnostics using ``pos.bound_smile`` authoritatively.
+
+    Returns ``(vol_prime_or_None, k_shocked_or_None, shocked_curve_status,
+    shocked_extrapolated, shocked_reason, priceable_status)``.
+    """
+    assert pos.vol is not None and pos.expiry is not None
+    if not pos.vol_source.startswith("smile:"):
+        v_prime = _shocked_vol(float(pos.vol), vol_pts)
+        if v_prime < 0.0:
+            return v_prime, None, "flat", False, f"invalid_vol_shock: vol_prime={v_prime!r} < 0", "invalid_vol_shock"
+        return v_prime, None, "flat", False, "", "priceable"
+
+    bound = pos.bound_smile
+    assert bound is not None and pos.strike is not None
+    f_base = mkt.spot * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+    k_base = math.log(float(pos.strike) / f_base)
+
+    if pos.smile_stickiness == "sticky_moneyness":
+        if s_val == mkt.spot:
+            k_eval = k_base
+        else:
+            f_shock = s_val * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+            k_eval = math.log(float(pos.strike) / f_shock)
+        base_v, shocked_status, shocked_extrap, shocked_reason = bound.evaluate_at_k(k_eval)
+        if base_v is None:
+            return None, k_eval, "unusable_model_input", True, shocked_reason, "unusable_model_input"
+    else:
+        # sticky_strike: smile is not re-evaluated at shocked moneyness; strike mark stays fixed
+        k_eval = k_base
+        base_v, shocked_status, shocked_extrap, shocked_reason = bound.evaluate_at_k(k_base)
+        if base_v is None:
+            return None, k_base, "unusable_model_input", True, shocked_reason, "unusable_model_input"
+
+    v_prime = _shocked_vol(base_v, vol_pts)
+    if v_prime < 0.0:
+        inv_msg = f"invalid_vol_shock: vol_prime={v_prime!r} < 0"
+        reason = inv_msg if not shocked_reason else f"{shocked_reason}; {inv_msg}"
+        return v_prime, k_eval, shocked_status, shocked_extrap, reason, "invalid_vol_shock"
+    return v_prime, k_eval, shocked_status, shocked_extrap, shocked_reason, "priceable"
+
+
+def _append_curve_flags(
+    flags: List[str],
+    bound: Optional[BoundSmileSlice],
+    curve_status: str,
+    extrapolated: bool,
+    k_val: Optional[float],
+) -> None:
+    if bound is not None and bound.feasibility == "thin" and "thin_slice" not in flags:
+        flags.append("thin_slice")
+    if curve_status == "unusable_model_input":
+        if "unusable_model_input" not in flags:
+            flags.append("unusable_model_input")
+        if bound is not None and k_val is not None and math.isfinite(k_val):
+            if (k_val < bound.k_min or k_val > bound.k_max) and "smile_extrapolated" not in flags:
+                flags.append("smile_extrapolated")
+    elif extrapolated:
+        if "smile_extrapolated" not in flags:
+            flags.append("smile_extrapolated")
+
+
 def _evaluate_positions_batch(
     book: BookSpec,
     bridge: BridgeLike,
     spot_shocks_by_underlying: Dict[str, int],
     vol_shocks_by_underlying: Dict[str, int],
     explicit_spot_override: Optional[Dict[str, float]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Evaluate every position in ``book`` at the requested shocked state in ONE bridge call."""
+    _verify_book_smile_bindings(book, smile_slices=smile_slices)
+
     reqs: List[Dict[str, Any]] = []
     req_pos_indices: List[int] = []
     pre_rows: List[Dict[str, Any]] = []
@@ -490,9 +1446,37 @@ def _evaluate_positions_batch(
         mkt = book.markets[pos.underlying]
         s_pct = int(spot_shocks_by_underlying.get(pos.underlying, 0))
         v_pts = int(vol_shocks_by_underlying.get(pos.underlying, 0))
-        s_val = float(explicit_spot_override[pos.underlying]) if (explicit_spot_override and pos.underlying in explicit_spot_override) else _shocked_spot(mkt.spot, s_pct)
+        s_val = (
+            float(explicit_spot_override[pos.underlying])
+            if (explicit_spot_override and pos.underlying in explicit_spot_override)
+            else _shocked_spot(mkt.spot, s_pct)
+        )
         n_units = pos.notional_units
         flags: List[str] = []
+        bound = pos.bound_smile
+        slice_id = bound.slice_id if bound is not None else ""
+        slice_sha = bound.sha256 if bound is not None else ""
+        k_min = bound.k_min if bound is not None else None
+        k_max = bound.k_max if bound is not None else None
+
+        common_curve = {
+            "vol_source": pos.vol_source,
+            "smile_stickiness": pos.smile_stickiness if pos.instrument == "option" else "",
+            "smile_extrapolated": bool(pos.smile_extrapolated),
+            "expiry_date": pos.expiry_date,
+            "slice_id": slice_id,
+            "slice_sha256": slice_sha,
+            "base_k": pos.base_k,
+            "k_base": pos.base_k,
+            "k_shocked": pos.base_k,
+            "k_min": k_min,
+            "k_max": k_max,
+            "base_curve_status": pos.base_curve_status,
+            "base_curve_reason": pos.base_curve_reason,
+            "shocked_curve_status": pos.base_curve_status,
+            "shocked_reason": pos.base_curve_reason,
+            "priceable_status": "priceable",
+        }
 
         if not math.isfinite(s_val) or s_val <= 0.0:
             flags.append("invalid_spot")
@@ -502,10 +1486,13 @@ def _evaluate_positions_batch(
                 "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": None, "steps": pos.steps,
                 "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
                 "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                **common_curve,
+                "k_shocked": None, "shocked_curve_status": "invalid_spot",
+                "shocked_reason": "invalid_spot", "priceable_status": "invalid_spot",
                 "unit_price": None, "unit_delta": None, "unit_gamma": None, "unit_vega": None,
                 "value_usd": None, "delta_shares": None, "delta_usd": None,
                 "gamma_shares_per_usd": None, "gamma_pnl_1pct_usd": None, "vega_usd_per_volpt": None,
-                "flags": flags, "error": "invalid_spot", "ok": False,
+                "flags": sorted(set(flags)), "error": "invalid_spot", "ok": False,
             })
             continue
 
@@ -518,18 +1505,42 @@ def _evaluate_positions_batch(
                 "expiry": None, "vol": None, "vol_shocked": None, "steps": None,
                 "quantity": pos.quantity, "multiplier": 1, "notional_units": n_units,
                 "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                **common_curve,
                 "unit_price": s_val, "unit_delta": 1.0, "unit_gamma": 0.0, "unit_vega": 0.0,
                 "value_usd": val_usd, "delta_shares": d_sh, "delta_usd": val_usd,
                 "gamma_shares_per_usd": 0.0, "gamma_pnl_1pct_usd": 0.0, "vega_usd_per_volpt": 0.0,
-                "flags": flags, "error": "", "ok": True,
+                "flags": sorted(set(flags)), "error": "", "ok": True,
             })
             continue
 
         assert pos.vol is not None and pos.expiry is not None
-        v_val = _shocked_vol(pos.vol, v_pts)
+        v_val, k_shocked, shocked_status, shocked_extrap, shocked_reason, priceable_status = (
+            _resolve_shocked_position_vol(pos, mkt, s_val, v_pts)
+        )
+        _append_curve_flags(flags, bound, shocked_status, shocked_extrap, k_shocked)
+
         if pos.expiry == 0.0:
             flags.append("expired_position")
-        if v_val < 0.0:
+
+        if priceable_status == "unusable_model_input":
+            pre_rows.append({
+                "id": pos.id, "underlying": pos.underlying, "instrument": "option",
+                "option_type": pos.option_type, "exercise": pos.exercise, "strike": pos.strike,
+                "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": None, "steps": pos.steps,
+                "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
+                "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                **common_curve,
+                "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+                "shocked_reason": shocked_reason, "priceable_status": priceable_status,
+                "unit_price": None, "unit_delta": None, "unit_gamma": None, "unit_vega": None,
+                "value_usd": None, "delta_shares": None, "delta_usd": None,
+                "gamma_shares_per_usd": None, "gamma_pnl_1pct_usd": None, "vega_usd_per_volpt": None,
+                "flags": sorted(set(flags)), "error": f"unusable_model_input: {shocked_reason}", "ok": False,
+            })
+            continue
+
+        assert v_val is not None
+        if priceable_status == "invalid_vol_shock" or v_val < 0.0:
             flags.append("invalid_vol_shock")
             pre_rows.append({
                 "id": pos.id, "underlying": pos.underlying, "instrument": "option",
@@ -537,12 +1548,16 @@ def _evaluate_positions_batch(
                 "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": v_val, "steps": pos.steps,
                 "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
                 "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                **common_curve,
+                "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+                "shocked_reason": shocked_reason, "priceable_status": "invalid_vol_shock",
                 "unit_price": None, "unit_delta": None, "unit_gamma": None, "unit_vega": None,
                 "value_usd": None, "delta_shares": None, "delta_usd": None,
                 "gamma_shares_per_usd": None, "gamma_pnl_1pct_usd": None, "vega_usd_per_volpt": None,
-                "flags": flags, "error": f"invalid_vol_shock: vol_prime={v_val!r} < 0", "ok": False,
+                "flags": sorted(set(flags)), "error": f"invalid_vol_shock: vol_prime={v_val!r} < 0", "ok": False,
             })
             continue
+
         if v_val == 0.0:
             flags.append("zero_vol_boundary")
 
@@ -554,7 +1569,10 @@ def _evaluate_positions_batch(
             "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": v_val, "steps": pos.steps,
             "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
             "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
-            "flags": flags, "error": "", "ok": True,
+            **common_curve,
+            "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+            "shocked_reason": shocked_reason, "priceable_status": "priceable",
+            "flags": sorted(set(flags)), "error": "", "ok": True,
         })
 
     if reqs:
@@ -564,8 +1582,9 @@ def _evaluate_positions_batch(
             n_units = row["notional_units"]
             s_val = float(row["spot_shocked"])
             if not resp.get("ok"):
-                row["flags"].append("pricing_failure")
+                row["flags"] = sorted(set(row["flags"]) | {"pricing_failure"})
                 row["error"] = f"{resp.get('error_code', 'ERROR')}: {resp.get('error', '')}"
+                row["priceable_status"] = "pricing_failure"
                 row["ok"] = False
                 for k in (
                     "unit_price", "unit_delta", "unit_gamma", "unit_vega",
@@ -579,7 +1598,7 @@ def _evaluate_positions_batch(
             g_u = None if resp["gamma"] is None else float(resp["gamma"])
             v_u = None if resp["vega"] is None else float(resp["vega"])
             if d_u is None or g_u is None or v_u is None:
-                row["flags"].append("undefined_greek")
+                row["flags"] = sorted(set(row["flags"]) | {"undefined_greek"})
             row["unit_price"] = p_u
             row["unit_delta"] = d_u
             row["unit_gamma"] = g_u
@@ -595,8 +1614,24 @@ def _evaluate_positions_batch(
 
 
 # --------------------------------------------------------------------------------------
-# Base risk table & full 35-scenario shock engine (§3, §4, §5)
+# Base risk table & full 35-scenario shock engine (§3, §4, §5, OE-70)
 # --------------------------------------------------------------------------------------
+def _mark_reliability_summary(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    extrap_ids = sorted(str(r["id"]) for r in rows if "smile_extrapolated" in r["flags"])
+    thin_ids = sorted(str(r["id"]) for r in rows if "thin_slice" in r["flags"])
+    unrel_ids = sorted(
+        str(r["id"]) for r in rows if (set(r["flags"]) & _UNRELIABLE_MARK_FLAGS) or not r.get("ok", True)
+    )
+    return {
+        "n_smile_extrapolated": len(extrap_ids),
+        "smile_extrapolated_ids": ";".join(extrap_ids),
+        "n_thin_slice": len(thin_ids),
+        "thin_slice_ids": ";".join(thin_ids),
+        "n_unreliable_marks": len(unrel_ids),
+        "unreliable_mark_ids": ";".join(unrel_ids),
+    }
+
+
 def build_risk_table(book: BookSpec, base_rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Aggregate base exposures per underlying (including share-denominated) and cross-underlying USD."""
     table: List[Dict[str, Any]] = []
@@ -628,6 +1663,7 @@ def build_risk_table(book: BookSpec, base_rows: Sequence[Dict[str, Any]]) -> Lis
             "vega_usd_per_volpt": veg,
             "vega_incomplete": veg_inc,
             "incomplete_components": int(max(val_inc, d_sh_inc, d_usd_inc, g_sh_inc, g_1p_inc, veg_inc)),
+            **_mark_reliability_summary(u_rows),
             "flags": ";".join(flags_u),
             "vega_note": "",
             "share_note": "",
@@ -658,6 +1694,7 @@ def build_risk_table(book: BookSpec, base_rows: Sequence[Dict[str, Any]]) -> Lis
         "vega_usd_per_volpt": v_all,
         "vega_incomplete": v_all_inc,
         "incomplete_components": int(max(val_all_inc, d_all_inc, g_all_inc, v_all_inc)),
+        **_mark_reliability_summary(base_rows),
         "flags": ";".join(flags_all),
         "vega_note": VEGA_CROSS_UNDERLYING_NOTE,
         "share_note": SHARE_CROSS_UNDERLYING_NOTE,
@@ -689,7 +1726,7 @@ def _aggregate_scenario_slice(
     shocked_rows: Sequence[Dict[str, Any]],
     meta: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Aggregate exact P&L, Taylor 1st/2nd order P&L, residuals (USD & rel), flags, and exclusions."""
+    """Aggregate exact P&L, Taylor 1st/2nd order P&L, residuals (USD & rel), flags, and OE-70 diagnostics."""
     exact_all: List[Optional[float]] = []
     exact_elig: List[Optional[float]] = []
     t1_elig: List[float] = []
@@ -699,20 +1736,59 @@ def _aggregate_scenario_slice(
     flags: set[str] = set()
     invalid_reasons: List[str] = []
 
+    base_extrap_ids: List[str] = []
+    shocked_extrap_ids: List[str] = []
+    thin_ids: List[str] = []
+    unusable_ids: List[str] = []
+    pricing_fail_ids: List[str] = []
+    invalid_vol_ids: List[str] = []
+    flagged_stress_ids: List[str] = []
+    status_counts: Dict[str, int] = {}
+
     for br, sr in zip(base_rows, shocked_rows):
-        for f in sr["flags"]:
+        pid = str(br["id"])
+        sr_flags = set(sr["flags"])
+        for f in sr_flags:
             flags.add(f)
+
+        base_status = str(br.get("base_curve_status", "flat"))
+        shocked_status = str(sr.get("shocked_curve_status", base_status))
+        status_counts[shocked_status] = status_counts.get(shocked_status, 0) + 1
+
+        if base_status in _EXTRAPOLATED_CURVE_STATUSES or bool(br.get("smile_extrapolated", False)):
+            base_extrap_ids.append(pid)
+        if shocked_status in _EXTRAPOLATED_CURVE_STATUSES or "smile_extrapolated" in sr_flags:
+            shocked_extrap_ids.append(pid)
+        if "thin_slice" in sr_flags or shocked_status in ("thin_slice", "thin_slice_outside_support"):
+            thin_ids.append(pid)
+        if "unusable_model_input" in sr_flags or shocked_status == "unusable_model_input":
+            unusable_ids.append(pid)
+        if "pricing_failure" in sr_flags:
+            pricing_fail_ids.append(pid)
+        if "invalid_vol_shock" in sr_flags:
+            invalid_vol_ids.append(pid)
+        if (sr_flags & _STRESS_FLAGGED_FLAGS) or not sr["ok"]:
+            flagged_stress_ids.append(pid)
+
         if not sr["ok"] and sr["error"]:
             invalid_reasons.append(f"{sr['id']}:{sr['error']}")
         if br["value_usd"] is None or sr["value_usd"] is None:
             ex_pnl: Optional[float] = None
         else:
-            ex_pnl = 0.0 if (sr["spot_shocked"] == br["spot_base"] and sr["vol_shocked"] == br["vol"] and sr["value_usd"] == br["value_usd"]) else float(sr["value_usd"] - br["value_usd"])
+            ex_pnl = (
+                0.0
+                if (
+                    sr["spot_shocked"] == br["spot_base"]
+                    and sr["vol_shocked"] == br["vol"]
+                    and sr["value_usd"] == br["value_usd"]
+                )
+                else float(sr["value_usd"] - br["value_usd"])
+            )
         exact_all.append(ex_pnl)
 
         t1, t2 = _taylor_pnl_position(br, float(sr["spot_shocked"]), sr["vol_shocked"])
         if t1 is None or t2 is None:
-            taylor_excluded.append(str(br["id"]))
+            taylor_excluded.append(pid)
         else:
             t1_elig.append(t1)
             t2_elig.append(t2)
@@ -736,6 +1812,34 @@ def _aggregate_scenario_slice(
     else:
         res1_usd = res2_usd = res1_rel = res2_rel = None
 
+    base_extrap_ids = sorted(set(base_extrap_ids))
+    shocked_extrap_ids = sorted(set(shocked_extrap_ids))
+    thin_ids = sorted(set(thin_ids))
+    unusable_ids = sorted(set(unusable_ids))
+    pricing_fail_ids = sorted(set(pricing_fail_ids))
+    invalid_vol_ids = sorted(set(invalid_vol_ids))
+    flagged_stress_ids = sorted(set(flagged_stress_ids))
+    taylor_excluded_sorted = sorted(set(taylor_excluded))
+
+    if n_inc_exact > 0:
+        scenario_status = "incomplete"
+    elif len(flagged_stress_ids) > 0:
+        scenario_status = "flagged"
+    else:
+        scenario_status = "ok"
+
+    curve_diag = {
+        "scenario_status": scenario_status,
+        "shocked_curve_status_counts": {k: status_counts[k] for k in sorted(status_counts.keys())},
+        "base_smile_extrapolated_ids": base_extrap_ids,
+        "shocked_smile_extrapolated_ids": shocked_extrap_ids,
+        "thin_slice_ids": thin_ids,
+        "unusable_model_input_ids": unusable_ids,
+        "pricing_failure_ids": pricing_fail_ids,
+        "invalid_vol_shock_ids": invalid_vol_ids,
+        "flagged_stress_estimate_ids": flagged_stress_ids,
+    }
+
     return {
         **meta,
         "n_positions": len(base_rows),
@@ -748,10 +1852,26 @@ def _aggregate_scenario_slice(
         "residual2_usd": res2_usd,
         "residual1_rel": res1_rel,
         "residual2_rel": res2_rel,
-        "n_taylor_excluded": len(taylor_excluded),
-        "taylor_excluded_ids": ";".join(taylor_excluded),
+        "n_taylor_excluded": len(taylor_excluded_sorted),
+        "taylor_excluded_ids": ";".join(taylor_excluded_sorted),
+        "n_base_smile_extrapolated": len(base_extrap_ids),
+        "base_smile_extrapolated_ids": ";".join(base_extrap_ids),
+        "n_shocked_smile_extrapolated": len(shocked_extrap_ids),
+        "shocked_smile_extrapolated_ids": ";".join(shocked_extrap_ids),
+        "n_thin_slice": len(thin_ids),
+        "thin_slice_ids": ";".join(thin_ids),
+        "n_unusable_model_inputs": len(unusable_ids),
+        "unusable_model_input_ids": ";".join(unusable_ids),
+        "n_pricing_failures": len(pricing_fail_ids),
+        "pricing_failure_ids": ";".join(pricing_fail_ids),
+        "n_invalid_vol_shocks": len(invalid_vol_ids),
+        "invalid_vol_shock_ids": ";".join(invalid_vol_ids),
+        "n_flagged_stress_estimates": len(flagged_stress_ids),
+        "flagged_stress_estimate_ids": ";".join(flagged_stress_ids),
+        "scenario_status": scenario_status,
+        "curve_diagnostics_json": json.dumps(curve_diag, sort_keys=True, separators=(",", ":"), allow_nan=False),
         "flags": ";".join(sorted(flags)),
-        "invalid_reasons": ";".join(invalid_reasons),
+        "invalid_reasons": ";".join(sorted(invalid_reasons)),
     }
 
 
@@ -760,30 +1880,18 @@ def _shocked_position_vol(
     mkt: MarketSpec,
     s_val: float,
     vol_pts: int,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
-) -> float:
-    """Compute shocked vol for ``pos`` respecting sticky-strike (default) vs sticky-moneyness (§7)."""
-    assert pos.vol is not None
-    base_v = pos.vol
-    if (
-        pos.vol_source.startswith("smile:")
-        and pos.smile_stickiness == "sticky_moneyness"
-        and smile_slices is not None
-        and s_val != mkt.spot
-        and s_val > 0.0
-        and pos.strike is not None
-        and pos.expiry is not None
-    ):
-        slice_id = pos.vol_source[len("smile:"):]
-        base_v, _ = _resolve_smile_vol(smile_slices[slice_id], pos.strike, s_val, mkt.rate, mkt.dividend, pos.expiry)
-    return _shocked_vol(base_v, vol_pts)
+    smile_slices: Optional[Mapping[str, Any]] = None,
+) -> Optional[float]:
+    """Thin wrapper returning shocked vol using ``pos.bound_smile`` authoritatively (or ``None`` if unusable)."""
+    v_val, _, _, _, _, _ = _resolve_shocked_position_vol(pos, mkt, s_val, vol_pts)
+    return v_val
 
 
 def run_scenarios(
     book: BookSpec,
     base_rows: Sequence[Dict[str, Any]],
     bridge: BridgeLike,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[int, int], List[Dict[str, Any]]]]:
     """Run all 35 joint scenarios in ONE batched call and derive joint + per-underlying + isolated decompositions.
 
@@ -793,7 +1901,8 @@ def run_scenarios(
       (ii) ``joint_underlying`` (per-underlying slice of the joint shock);
       (iii) ``isolated_total`` (only ``shocked_underlying = u`` shocked; all other underlyings held at base ``(0, 0)``).
     """
-    # Build one deterministic batch for all 35 scenarios x option positions
+    _verify_book_smile_bindings(book, smile_slices=smile_slices)
+
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
     reqs: List[Dict[str, Any]] = []
     req_map: List[Tuple[Tuple[int, int], int]] = []
@@ -802,54 +1911,144 @@ def run_scenarios(
     for sp, vp in grid_pairs:
         if sp == 0 and vp == 0:
             # Base state already computed with identical inputs (INV-3 exact 0.0)
-            scenario_pos_rows[(0, 0)] = [dict(r, flags=list(r["flags"])) for r in base_rows]
+            base_copy: List[Dict[str, Any]] = []
+            for br in base_rows:
+                row0 = dict(br, flags=list(br["flags"]))
+                row0["exact_pnl_usd"] = 0.0 if br.get("value_usd") is not None else None
+                base_copy.append(row0)
+            scenario_pos_rows[(0, 0)] = base_copy
             continue
+
         rows_sc: List[Dict[str, Any]] = []
-        for idx, pos in enumerate(book.positions):
+        for idx, (pos, br) in enumerate(zip(book.positions, base_rows)):
             mkt = book.markets[pos.underlying]
             s_val = _shocked_spot(mkt.spot, sp)
             n_u = pos.notional_units
             flags: List[str] = []
+            bound = pos.bound_smile
+            slice_id = bound.slice_id if bound is not None else ""
+            k_min = bound.k_min if bound is not None else None
+            k_max = bound.k_max if bound is not None else None
+            stickiness_rule = pos.smile_stickiness if pos.instrument == "option" else ""
+
+            base_meta = {
+                "id": pos.id,
+                "underlying": pos.underlying,
+                "instrument": pos.instrument,
+                "notional_units": n_u,
+                "spot_base": mkt.spot,
+                "spot_shocked": s_val,
+                "vol": pos.vol,
+                "slice_id": slice_id,
+                "stickiness_rule": stickiness_rule,
+                "k_base": pos.base_k,
+                "k_min": k_min,
+                "k_max": k_max,
+                "base_curve_status": pos.base_curve_status,
+                "base_curve_reason": pos.base_curve_reason,
+                "smile_extrapolated": bool(pos.smile_extrapolated),
+            }
+
             if not math.isfinite(s_val) or s_val <= 0.0:
                 flags.append("invalid_spot")
                 rows_sc.append({
-                    "id": pos.id, "underlying": pos.underlying, "instrument": pos.instrument,
-                    "notional_units": n_u, "spot_base": mkt.spot, "spot_shocked": s_val,
-                    "vol": pos.vol, "vol_shocked": None,
-                    "unit_price": None, "value_usd": None, "flags": flags, "error": "invalid_spot", "ok": False,
+                    **base_meta,
+                    "vol_shocked": None,
+                    "k_shocked": None,
+                    "shocked_curve_status": "invalid_spot",
+                    "shocked_reason": "invalid_spot",
+                    "priceable_status": "invalid_spot",
+                    "unit_price": None,
+                    "value_usd": None,
+                    "exact_pnl_usd": None,
+                    "flags": sorted(set(flags)),
+                    "error": "invalid_spot",
+                    "ok": False,
                 })
                 continue
+
             if pos.instrument == "stock":
+                val_usd = float(n_u * s_val)
+                pnl = None if br["value_usd"] is None else float(val_usd - float(br["value_usd"]))
                 rows_sc.append({
-                    "id": pos.id, "underlying": pos.underlying, "instrument": "stock",
-                    "notional_units": n_u, "spot_base": mkt.spot, "spot_shocked": s_val,
-                    "vol": None, "vol_shocked": None,
-                    "unit_price": s_val, "value_usd": float(n_u * s_val), "flags": flags, "error": "", "ok": True,
+                    **base_meta,
+                    "vol_shocked": None,
+                    "k_shocked": None,
+                    "shocked_curve_status": "not_applicable",
+                    "shocked_reason": "",
+                    "priceable_status": "priceable",
+                    "unit_price": s_val,
+                    "value_usd": val_usd,
+                    "exact_pnl_usd": pnl,
+                    "flags": sorted(set(flags)),
+                    "error": "",
+                    "ok": True,
                 })
                 continue
+
             assert pos.vol is not None and pos.expiry is not None
-            v_val = _shocked_position_vol(pos, mkt, s_val, vp, smile_slices=smile_slices)
+            v_val, k_shocked, shocked_status, shocked_extrap, shocked_reason, priceable_status = (
+                _resolve_shocked_position_vol(pos, mkt, s_val, vp)
+            )
+            _append_curve_flags(flags, bound, shocked_status, shocked_extrap, k_shocked)
+
             if pos.expiry == 0.0:
                 flags.append("expired_position")
-            if v_val < 0.0:
-                flags.append("invalid_vol_shock")
+
+            if priceable_status == "unusable_model_input":
                 rows_sc.append({
-                    "id": pos.id, "underlying": pos.underlying, "instrument": "option",
-                    "notional_units": n_u, "spot_base": mkt.spot, "spot_shocked": s_val,
-                    "vol": pos.vol, "vol_shocked": v_val,
-                    "unit_price": None, "value_usd": None, "flags": flags,
-                    "error": f"invalid_vol_shock: vol_prime={v_val!r} < 0", "ok": False,
+                    **base_meta,
+                    "vol_shocked": None,
+                    "k_shocked": k_shocked,
+                    "shocked_curve_status": shocked_status,
+                    "shocked_reason": shocked_reason,
+                    "priceable_status": "unusable_model_input",
+                    "unit_price": None,
+                    "value_usd": None,
+                    "exact_pnl_usd": None,
+                    "flags": sorted(set(flags)),
+                    "error": f"unusable_model_input: {shocked_reason}",
+                    "ok": False,
                 })
                 continue
+
+            assert v_val is not None
+            if priceable_status == "invalid_vol_shock" or v_val < 0.0:
+                flags.append("invalid_vol_shock")
+                rows_sc.append({
+                    **base_meta,
+                    "vol_shocked": v_val,
+                    "k_shocked": k_shocked,
+                    "shocked_curve_status": shocked_status,
+                    "shocked_reason": shocked_reason,
+                    "priceable_status": "invalid_vol_shock",
+                    "unit_price": None,
+                    "value_usd": None,
+                    "exact_pnl_usd": None,
+                    "flags": sorted(set(flags)),
+                    "error": f"invalid_vol_shock: vol_prime={v_val!r} < 0",
+                    "ok": False,
+                })
+                continue
+
             if v_val == 0.0:
                 flags.append("zero_vol_boundary")
+
             reqs.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
             req_map.append(((sp, vp), idx))
             rows_sc.append({
-                "id": pos.id, "underlying": pos.underlying, "instrument": "option",
-                "notional_units": n_u, "spot_base": mkt.spot, "spot_shocked": s_val,
-                "vol": pos.vol, "vol_shocked": v_val,
-                "unit_price": None, "value_usd": None, "flags": flags, "error": "", "ok": True,
+                **base_meta,
+                "vol_shocked": v_val,
+                "k_shocked": k_shocked,
+                "shocked_curve_status": shocked_status,
+                "shocked_reason": shocked_reason,
+                "priceable_status": "priceable",
+                "unit_price": None,
+                "value_usd": None,
+                "exact_pnl_usd": None,
+                "flags": sorted(set(flags)),
+                "error": "",
+                "ok": True,
             })
         scenario_pos_rows[(sp, vp)] = rows_sc
 
@@ -857,18 +2056,34 @@ def run_scenarios(
         resps = bridge.run(reqs, raise_on_error=False)
         for (pair, pos_idx), resp in zip(req_map, resps):
             row = scenario_pos_rows[pair][pos_idx]
+            br = base_rows[pos_idx]
             if not resp.get("ok"):
-                row["flags"].append("pricing_failure")
+                row["flags"] = sorted(set(row["flags"]) | {"pricing_failure"})
                 row["error"] = f"{resp.get('error_code', 'ERROR')}: {resp.get('error', '')}"
+                row["priceable_status"] = "pricing_failure"
                 row["ok"] = False
                 row["unit_price"] = None
                 row["value_usd"] = None
+                row["exact_pnl_usd"] = None
             else:
                 p_u = float(resp["price"])
                 if resp["delta"] is None or resp["gamma"] is None or resp["vega"] is None:
-                    row["flags"].append("undefined_greek")
+                    row["flags"] = sorted(set(row["flags"]) | {"undefined_greek"})
                 row["unit_price"] = p_u
-                row["value_usd"] = float(row["notional_units"] * p_u)
+                val_usd = float(row["notional_units"] * p_u)
+                row["value_usd"] = val_usd
+                if br["value_usd"] is None:
+                    row["exact_pnl_usd"] = None
+                else:
+                    row["exact_pnl_usd"] = (
+                        0.0
+                        if (
+                            row["spot_shocked"] == br["spot_base"]
+                            and row["vol_shocked"] == br["vol"]
+                            and val_usd == br["value_usd"]
+                        )
+                        else float(val_usd - float(br["value_usd"]))
+                    )
 
     # Assemble scenario summary rows: joint_total, joint_underlying, isolated_total
     out_rows: List[Dict[str, Any]] = []
@@ -914,36 +2129,54 @@ def run_scenarios(
 
 
 # --------------------------------------------------------------------------------------
-# Mandatory Invariants INV-1 .. INV-5 (§6)
+# Mandatory Invariants INV-1 .. INV-6 (§6 & OE-70)
 # --------------------------------------------------------------------------------------
+def _clone_position_with_quantity(p: PositionSpec, new_id: str, new_qty: Union[int, float]) -> PositionSpec:
+    return PositionSpec(
+        id=new_id,
+        underlying=p.underlying,
+        instrument=p.instrument,
+        quantity=new_qty,
+        multiplier=p.multiplier,
+        option_type=p.option_type,
+        exercise=p.exercise,
+        strike=p.strike,
+        expiry=p.expiry,
+        vol=p.vol,
+        steps=p.steps,
+        vol_source=p.vol_source,
+        smile_stickiness=p.smile_stickiness,
+        smile_extrapolated=p.smile_extrapolated,
+        expiry_date=p.expiry_date,
+        bound_smile=p.bound_smile,
+        base_k=p.base_k,
+        base_curve_status=p.base_curve_status,
+        base_curve_reason=p.base_curve_reason,
+    )
+
+
 def _check_inv1_offsetting(
     book: BookSpec,
     bridge: BridgeLike,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-1: book + (-book) nets to 0 (|x| <= 1e-12 * A; each pair (q, -q) exactly 0.0)."""
     offset_positions: List[PositionSpec] = []
     for p in book.positions:
         offset_positions.append(p)
-        offset_positions.append(PositionSpec(
-            id=f"{p.id}__offset",
-            underlying=p.underlying,
-            instrument=p.instrument,
-            quantity=-p.quantity,
-            multiplier=p.multiplier,
-            option_type=p.option_type,
-            exercise=p.exercise,
-            strike=p.strike,
-            expiry=p.expiry,
-            vol=p.vol,
-            steps=p.steps,
-            vol_source=p.vol_source,
-            smile_stickiness=p.smile_stickiness,
-            smile_extrapolated=p.smile_extrapolated,
-        ))
-    off_book = BookSpec(book.valuation_label, book.currency, book.markets, tuple(offset_positions))
+        offset_positions.append(_clone_position_with_quantity(p, f"{p.id}__offset", -p.quantity))
+    off_book = BookSpec(
+        valuation_label=book.valuation_label,
+        currency=book.currency,
+        markets=book.markets,
+        positions=tuple(offset_positions),
+        valuation_date=book.valuation_date,
+        valuation_date_verified=book.valuation_date_verified,
+        schema_version=book.schema_version,
+        bound_smile_slices=book.bound_smile_slices,
+    )
     zero_s = {u: 0 for u in book.underlyings}
-    base_off = _evaluate_positions_batch(off_book, bridge, zero_s, zero_s)
+    base_off = _evaluate_positions_batch(off_book, bridge, zero_s, zero_s, smile_slices=smile_slices)
     scen_off, scen_pos_off = run_scenarios(off_book, base_off, bridge, smile_slices=smile_slices)
 
     max_pair_abs = 0.0
@@ -951,7 +2184,6 @@ def _check_inv1_offsetting(
     pair_ok = True
     total_ok = True
 
-    # Check every (q, -q) pair on base exposures
     exp_fields = ("value_usd", "delta_shares", "delta_usd", "gamma_shares_per_usd", "gamma_pnl_1pct_usd", "vega_usd_per_volpt")
     for i in range(0, len(base_off), 2):
         r1, r2 = base_off[i], base_off[i + 1]
@@ -965,8 +2197,7 @@ def _check_inv1_offsetting(
                 if s != 0.0:
                     pair_ok = False
 
-    # Check every (q, -q) pair on all 35 scenarios
-    for pair, s_rows in scen_pos_off.items():
+    for _, s_rows in scen_pos_off.items():
         for i in range(0, len(s_rows), 2):
             v1, v2 = s_rows[i]["value_usd"], s_rows[i + 1]["value_usd"]
             if (v1 is None) != (v2 is None):
@@ -977,7 +2208,6 @@ def _check_inv1_offsetting(
                 if s != 0.0:
                     pair_ok = False
 
-    # Check aggregate totals on base risk table
     rt_off = build_risk_table(off_book, base_off)
     for row in rt_off:
         subset = base_off if row["underlying"] == "ALL" else [r for r in base_off if r["underlying"] == row["underlying"]]
@@ -991,7 +2221,6 @@ def _check_inv1_offsetting(
             if abs(float(tot)) > INV1_REL_TOL * A:
                 total_ok = False
 
-    # Check aggregate totals on all scenarios
     for sr in scen_off:
         tot = sr["exact_pnl_usd"]
         if tot is None:
@@ -1007,8 +2236,11 @@ def _check_inv1_offsetting(
             s_sub = [s if b["underlying"] == u else b for b, s in zip(base_off, s_rows)]
         else:
             b_sub, s_sub = base_off, s_rows
-        A = float(math.fsum(abs(float(s["value_usd"]) - float(b["value_usd"])) for b, s in zip(b_sub, s_sub)
-                            if b["value_usd"] is not None and s["value_usd"] is not None))
+        A = float(math.fsum(
+            abs(float(s["value_usd"]) - float(b["value_usd"]))
+            for b, s in zip(b_sub, s_sub)
+            if b["value_usd"] is not None and s["value_usd"] is not None
+        ))
         rel = abs(float(tot)) / A if A > 0.0 else abs(float(tot))
         max_total_rel = max(max_total_rel, rel)
         if abs(float(tot)) > INV1_REL_TOL * A:
@@ -1028,22 +2260,22 @@ def _check_inv2_doubling(
     rt_1x: Sequence[Dict[str, Any]],
     scen_1x: Sequence[Dict[str, Any]],
     bridge: BridgeLike,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-2: doubling quantities doubles every exposure and scenario P&L bitwise."""
-    pos_2x = tuple(
-        PositionSpec(
-            id=p.id, underlying=p.underlying, instrument=p.instrument,
-            quantity=2 * p.quantity, multiplier=p.multiplier,
-            option_type=p.option_type, exercise=p.exercise, strike=p.strike,
-            expiry=p.expiry, vol=p.vol, steps=p.steps, vol_source=p.vol_source,
-            smile_stickiness=p.smile_stickiness, smile_extrapolated=p.smile_extrapolated,
-        )
-        for p in book.positions
+    pos_2x = tuple(_clone_position_with_quantity(p, p.id, 2 * p.quantity) for p in book.positions)
+    book_2x = BookSpec(
+        valuation_label=book.valuation_label,
+        currency=book.currency,
+        markets=book.markets,
+        positions=pos_2x,
+        valuation_date=book.valuation_date,
+        valuation_date_verified=book.valuation_date_verified,
+        schema_version=book.schema_version,
+        bound_smile_slices=book.bound_smile_slices,
     )
-    book_2x = BookSpec(book.valuation_label, book.currency, book.markets, pos_2x)
     zero_s = {u: 0 for u in book.underlyings}
-    base_2x = _evaluate_positions_batch(book_2x, bridge, zero_s, zero_s)
+    base_2x = _evaluate_positions_batch(book_2x, bridge, zero_s, zero_s, smile_slices=smile_slices)
     rt_2x = build_risk_table(book_2x, base_2x)
     scen_2x, _ = run_scenarios(book_2x, base_2x, bridge, smile_slices=smile_slices)
 
@@ -1250,11 +2482,11 @@ def _check_inv5_sum_of_legs(
     book: BookSpec,
     scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
     bridge: BridgeLike,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-5: book scenario value equals sum of independently priced legs (separate engine call per leg)."""
+    _verify_book_smile_bindings(book, smile_slices=smile_slices)
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
-    # Price each option leg completely alone in its own independent engine call
     leg_vals: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
     for pos_idx, pos in enumerate(book.positions):
         mkt = book.markets[pos.underlying]
@@ -1268,8 +2500,8 @@ def _check_inv5_sum_of_legs(
         pairs_leg: List[Tuple[int, int]] = []
         for sp, vp in grid_pairs:
             s_val = _shocked_spot(mkt.spot, sp)
-            v_val = _shocked_position_vol(pos, mkt, s_val, vp, smile_slices=smile_slices)
-            if s_val <= 0.0 or v_val < 0.0:
+            v_val, _, _, _, _, p_status = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
+            if s_val <= 0.0 or v_val is None or p_status != "priceable" or v_val < 0.0:
                 leg_vals[(pos_idx, (sp, vp))] = None
                 continue
             reqs_leg.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
@@ -1286,7 +2518,6 @@ def _check_inv5_sum_of_legs(
     for pair in grid_pairs:
         s_rows = scen_pos_rows[pair]
         if any(r["value_usd"] is None for r in s_rows):
-            # Both must agree on nullness
             if not any(leg_vals[(i, pair)] is None for i in range(len(book.positions))):
                 ok = False
             continue
@@ -1314,8 +2545,206 @@ def _check_inv5_sum_of_legs(
     }
 
 
+def _check_inv6_model_binding(
+    book: BookSpec,
+    scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
+    smile_slices: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
+    """INV-6 (OE-70): bound smile-slice integrity & independent shocked-vol/status parity when smile_slices=None."""
+    binding_ok = True
+    binding_error = ""
+    try:
+        _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    except InvalidBookError as exc:
+        binding_ok = False
+        binding_error = str(exc)
+
+    grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
+    max_vol_diff = 0.0
+    n_vol_mismatches = 0
+    n_status_mismatches = 0
+    n_base_attr_mismatches = 0
+    n_checked = 0
+
+    if binding_ok:
+        # Independently verify base curve attributes directly via bound.evaluate_at_k
+        for pos in book.positions:
+            if pos.instrument == "option" and pos.vol_source.startswith("smile:"):
+                mkt = book.markets[pos.underlying]
+                bound = pos.bound_smile
+                assert bound is not None and pos.strike is not None and pos.expiry is not None
+                f_base = mkt.spot * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+                k_base_exp = math.log(float(pos.strike) / f_base)
+                sig_b, status_b, extrap_b, reason_b = bound.evaluate_at_k(k_base_exp)
+                if (
+                    sig_b is None
+                    or pos.vol is None
+                    or abs(float(pos.vol) - sig_b) > 1e-12 * max(abs(sig_b), 1.0)
+                    or pos.base_k is None
+                    or abs(float(pos.base_k) - k_base_exp) > 1e-12 * max(1.0, abs(k_base_exp))
+                    or pos.base_curve_status != status_b
+                    or bool(pos.smile_extrapolated) != bool(extrap_b)
+                    or pos.base_curve_reason != reason_b
+                ):
+                    n_base_attr_mismatches += 1
+
+        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k
+        for sp, vp in grid_pairs:
+            s_rows = scen_pos_rows.get((sp, vp), [])
+            if len(s_rows) != len(book.positions):
+                n_status_mismatches += 1
+                continue
+            for pos, sr in zip(book.positions, s_rows):
+                if pos.instrument != "option":
+                    continue
+                mkt = book.markets[pos.underlying]
+                s_val = _shocked_spot(mkt.spot, sp)
+                if not pos.vol_source.startswith("smile:"):
+                    assert pos.vol is not None
+                    exp_v: Optional[float] = _shocked_vol(float(pos.vol), vp)
+                    exp_status = "flat"
+                else:
+                    bound = pos.bound_smile
+                    assert bound is not None and pos.strike is not None and pos.expiry is not None
+                    s_for_curve = mkt.spot if (pos.smile_stickiness == "sticky_strike" or s_val == mkt.spot) else s_val
+                    f_eval = s_for_curve * math.exp((mkt.rate - mkt.dividend) * float(pos.expiry))
+                    k_eval = math.log(float(pos.strike) / f_eval)
+                    base_sig, exp_status, _, _ = bound.evaluate_at_k(k_eval)
+                    exp_v = None if base_sig is None else _shocked_vol(base_sig, vp)
+
+                obs_v = sr.get("vol_shocked")
+                obs_status = sr.get("shocked_curve_status")
+                n_checked += 1
+
+                if (exp_v is None) != (obs_v is None):
+                    n_vol_mismatches += 1
+                elif exp_v is not None and obs_v is not None:
+                    dv = abs(float(exp_v) - float(obs_v))
+                    max_vol_diff = max(max_vol_diff, dv)
+                    if dv != 0.0:
+                        n_vol_mismatches += 1
+                if obs_status != exp_status:
+                    n_status_mismatches += 1
+
+    smile_positions = [p for p in book.positions if p.instrument == "option" and p.vol_source.startswith("smile:")]
+    bound_digests = {sid: book.bound_smile_slices[sid].sha256 for sid in sorted(book.bound_smile_slices.keys())}
+    passed = bool(
+        binding_ok
+        and n_base_attr_mismatches == 0
+        and n_vol_mismatches == 0
+        and n_status_mismatches == 0
+        and max_vol_diff == 0.0
+    )
+    return {
+        "passed": passed,
+        "binding_integrity_ok": bool(binding_ok),
+        "binding_error": binding_error,
+        "n_smile_positions": len(smile_positions),
+        "n_bound_slices": len(bound_digests),
+        "bound_slice_digests": bound_digests,
+        "n_base_attr_mismatches": int(n_base_attr_mismatches),
+        "n_option_scenario_checks": int(n_checked),
+        "n_vol_mismatches": int(n_vol_mismatches),
+        "n_status_mismatches": int(n_status_mismatches),
+        "max_vol_abs_diff": float(max_vol_diff),
+        "tolerance": 0.0,
+    }
+
+
+def _build_curve_status_summary(
+    book: BookSpec,
+    base_rows: Sequence[Dict[str, Any]],
+    scen_rows: Sequence[Dict[str, Any]],
+) -> Dict[str, Any]:
+    base_status_counts: Dict[str, int] = {}
+    for br in base_rows:
+        st = str(br.get("base_curve_status", "flat"))
+        base_status_counts[st] = base_status_counts.get(st, 0) + 1
+
+    joint_rows = [r for r in scen_rows if r["scope"] == "joint_total"]
+    shocked_extrap_scens = [r for r in joint_rows if int(r["n_shocked_smile_extrapolated"]) > 0]
+    unusable_scens = [r for r in joint_rows if int(r["n_unusable_model_inputs"]) > 0]
+    incomplete_scens = [r for r in joint_rows if r["scenario_status"] == "incomplete"]
+    shocked_extrap_pos_ids = sorted({
+        pid
+        for r in shocked_extrap_scens
+        for pid in str(r["shocked_smile_extrapolated_ids"]).split(";")
+        if pid
+    })
+    unusable_pos_ids = sorted({
+        pid
+        for r in unusable_scens
+        for pid in str(r["unusable_model_input_ids"]).split(";")
+        if pid
+    })
+    base_extrap_ids = sorted(str(r["id"]) for r in base_rows if "smile_extrapolated" in r["flags"])
+    thin_ids = sorted(str(r["id"]) for r in base_rows if "thin_slice" in r["flags"])
+    return {
+        "schema_version": book.schema_version,
+        "valuation_date": book.valuation_date,
+        "valuation_date_verified": bool(book.valuation_date_verified),
+        "n_bound_slices": len(book.bound_smile_slices),
+        "bound_slice_digests": {sid: book.bound_smile_slices[sid].sha256 for sid in sorted(book.bound_smile_slices.keys())},
+        "base_curve_status_counts": {k: base_status_counts[k] for k in sorted(base_status_counts.keys())},
+        "n_base_smile_extrapolated": len(base_extrap_ids),
+        "base_smile_extrapolated_ids": base_extrap_ids,
+        "n_thin_slice": len(thin_ids),
+        "thin_slice_ids": thin_ids,
+        "n_joint_scenarios_shocked_extrapolated": len(shocked_extrap_scens),
+        "shocked_extrapolated_position_ids": shocked_extrap_pos_ids,
+        "n_joint_scenarios_unusable_model_input": len(unusable_scens),
+        "unusable_model_input_position_ids": unusable_pos_ids,
+        "n_joint_scenarios_incomplete": len(incomplete_scens),
+    }
+
+
+def _build_scenario_positions_df(
+    scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
+) -> pd.DataFrame:
+    records: List[Dict[str, Any]] = []
+    for sp in SPOT_SHOCKS_PCT:
+        for vp in VOL_SHOCKS_PTS:
+            for r in scen_pos_rows[(sp, vp)]:
+                records.append({
+                    "spot_shock_pct": int(sp),
+                    "vol_shock_pts": int(vp),
+                    "id": r["id"],
+                    "underlying": r["underlying"],
+                    "instrument": r["instrument"],
+                    "slice_id": r.get("slice_id", ""),
+                    "stickiness_rule": r.get("stickiness_rule", r.get("smile_stickiness", "")),
+                    "spot_base": r["spot_base"],
+                    "spot_shocked": r["spot_shocked"],
+                    "k_base": r.get("k_base", r.get("base_k")),
+                    "k_shocked": r.get("k_shocked"),
+                    "k_min": r.get("k_min"),
+                    "k_max": r.get("k_max"),
+                    "vol_base": r["vol"],
+                    "vol_shocked": r["vol_shocked"],
+                    "unit_price": r["unit_price"],
+                    "value_usd": r["value_usd"],
+                    "exact_pnl_usd": r.get("exact_pnl_usd"),
+                    "base_curve_status": r.get("base_curve_status", "flat"),
+                    "shocked_curve_status": r.get("shocked_curve_status", r.get("base_curve_status", "flat")),
+                    "reason": r.get("shocked_reason", r.get("base_curve_reason", "")),
+                    "priceable_status": r.get("priceable_status", "priceable"),
+                    "flags": ";".join(r["flags"]),
+                    "error": r["error"],
+                    "ok": bool(r["ok"]),
+                })
+    cols = [
+        "spot_shock_pct", "vol_shock_pts", "id", "underlying", "instrument",
+        "slice_id", "stickiness_rule", "spot_base", "spot_shocked",
+        "k_base", "k_shocked", "k_min", "k_max", "vol_base", "vol_shocked",
+        "unit_price", "value_usd", "exact_pnl_usd",
+        "base_curve_status", "shocked_curve_status", "reason", "priceable_status",
+        "flags", "error", "ok",
+    ]
+    return pd.DataFrame(records, columns=cols)
+
+
 # --------------------------------------------------------------------------------------
-# Orchestration & deterministic output writers (§8)
+# Orchestration & deterministic output writers (§8 & OE-70)
 # --------------------------------------------------------------------------------------
 @dataclass
 class OE40Output:
@@ -1324,46 +2753,62 @@ class OE40Output:
     risk_table: pd.DataFrame
     scenarios: pd.DataFrame
     invariants: Dict[str, Any]
+    scenario_positions: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def evaluate_book(
     book: BookSpec,
     bridge: BridgeLike,
     run_invariants: bool = True,
-    smile_slices: Optional[Dict[str, Dict[str, Any]]] = None,
+    smile_slices: Optional[Mapping[str, Any]] = None,
 ) -> OE40Output:
-    """Evaluate base exposures, 35-scenario shock grid, and mandatory INV-1..5 invariants."""
+    """Evaluate base exposures, 35-scenario shock grid, curve diagnostics, and mandatory INV-1..6."""
+    _verify_book_smile_bindings(book, smile_slices=smile_slices)
+
     zero_s = {u: 0 for u in book.underlyings}
-    base_rows = _evaluate_positions_batch(book, bridge, zero_s, zero_s)
-    for pos, br in zip(book.positions, base_rows):
-        br["vol_source"] = pos.vol_source
-        br["smile_stickiness"] = pos.smile_stickiness
-        br["smile_extrapolated"] = bool(pos.smile_extrapolated)
+    base_rows = _evaluate_positions_batch(book, bridge, zero_s, zero_s, smile_slices=smile_slices)
     rt_rows = build_risk_table(book, base_rows)
     scen_rows, scen_pos_rows = run_scenarios(book, base_rows, bridge, smile_slices=smile_slices)
 
-    invariants: Dict[str, Any] = {"spec": SPEC_REF, "valuation_label": book.valuation_label, "currency": book.currency}
+    curve_summary = _build_curve_status_summary(book, base_rows, scen_rows)
+    invariants: Dict[str, Any] = {
+        "spec": SPEC_REF,
+        "oe70_spec": OE70_SPEC_REF,
+        "schema_version": book.schema_version,
+        "valuation_label": book.valuation_label,
+        "valuation_date": book.valuation_date,
+        "valuation_date_verified": bool(book.valuation_date_verified),
+        "currency": book.currency,
+        "curve_status_summary": curve_summary,
+    }
     if run_invariants:
         inv1 = _check_inv1_offsetting(book, bridge, smile_slices=smile_slices)
         inv2 = _check_inv2_doubling(book, base_rows, rt_rows, scen_rows, bridge, smile_slices=smile_slices)
         inv3 = _check_inv3_zero_shock(base_rows, scen_rows, scen_pos_rows)
         inv4 = _check_inv4_fd_greeks(book, base_rows, bridge)
         inv5 = _check_inv5_sum_of_legs(book, scen_pos_rows, bridge, smile_slices=smile_slices)
+        inv6 = _check_inv6_model_binding(book, scen_pos_rows, smile_slices=smile_slices)
         invariants.update({
             "INV-1": inv1,
             "INV-2": inv2,
             "INV-3": inv3,
             "INV-4": inv4,
             "INV-5": inv5,
-            "all_passed": bool(inv1["passed"] and inv2["passed"] and inv3["passed"] and inv4["passed"] and inv5["passed"]),
+            "INV-6": inv6,
+            "all_passed": bool(
+                inv1["passed"] and inv2["passed"] and inv3["passed"]
+                and inv4["passed"] and inv5["passed"] and inv6["passed"]
+            ),
         })
     else:
         invariants["all_passed"] = None
 
     pos_records = [{**r, "flags": ";".join(r["flags"])} for r in base_rows]
     pos_cols = [
-        "id", "underlying", "instrument", "option_type", "exercise", "strike", "expiry", "vol", "steps",
-        "vol_source", "smile_stickiness", "smile_extrapolated",
+        "id", "underlying", "instrument", "option_type", "exercise", "strike", "expiry", "expiry_date",
+        "vol", "steps", "vol_source", "smile_stickiness", "smile_extrapolated",
+        "slice_id", "slice_sha256", "base_k", "k_min", "k_max", "base_curve_status", "base_curve_reason",
+        "priceable_status",
         "quantity", "multiplier", "notional_units", "spot_base", "rate", "dividend",
         "unit_price", "unit_delta", "unit_gamma", "unit_vega",
         "value_usd", "delta_shares", "delta_usd", "gamma_shares_per_usd", "gamma_pnl_1pct_usd", "vega_usd_per_volpt",
@@ -1372,7 +2817,15 @@ def evaluate_book(
     pos_df = pd.DataFrame(pos_records)[pos_cols]
     rt_df = pd.DataFrame(rt_rows)
     scen_df = pd.DataFrame(scen_rows)
-    return OE40Output(book=book, positions=pos_df, risk_table=rt_df, scenarios=scen_df, invariants=invariants)
+    scen_pos_df = _build_scenario_positions_df(scen_pos_rows)
+    return OE40Output(
+        book=book,
+        positions=pos_df,
+        risk_table=rt_df,
+        scenarios=scen_df,
+        invariants=invariants,
+        scenario_positions=scen_pos_df,
+    )
 
 
 def _fmt_num(v: Any, nd: int = 4) -> str:
@@ -1382,13 +2835,21 @@ def _fmt_num(v: Any, nd: int = 4) -> str:
 
 
 def render_risk_table_markdown(out: OE40Output) -> str:
+    val_date_note = (
+        f"verified `{out.book.valuation_date}`"
+        if out.book.valuation_date_verified
+        else "unverified (label-only)"
+    )
     lines = [
         f"# OE-40 Portfolio Risk Table — `{out.book.valuation_label}` ({out.book.currency})",
+        "",
+        f"- **Valuation date:** {val_date_note} | **Schema:** `{out.book.schema_version}`",
         "",
         "| Scope | Underlying | Positions | Value (USD) | Delta (shares) | Delta (USD) | Gamma (shares/$) | Gamma 1% P&L (USD) | Vega (USD/vol pt) | Incomplete | Cross-USD | Flags | Notes |",
         "| :- | :- | -: | -: | -: | -: | -: | -: | -: | -: | :- | :- | :- |",
     ]
-    for r in out.risk_table.to_dict(orient="records"):
+    records = out.risk_table.to_dict(orient="records")
+    for r in records:
         notes = "; ".join(x for x in (r.get("vega_note"), r.get("share_note")) if x)
         lines.append(
             f"| {r['scope']} | {r['underlying']} | {int(r['n_positions'])} "
@@ -1398,20 +2859,50 @@ def render_risk_table_markdown(out: OE40Output) -> str:
             f"| {int(r['incomplete_components'])} | {str(bool(r['cross_underlying_usd_total'])).lower()} "
             f"| {r['flags'] or '-'} | {notes or '-'} |"
         )
+
+    cross_rows = [r for r in records if r.get("scope") == "CROSS_UNDERLYING_USD"]
+    if cross_rows:
+        cr = cross_rows[0]
+        n_unrel = int(cr.get("n_unreliable_marks", 0))
+        n_extrap = int(cr.get("n_smile_extrapolated", 0))
+        n_thin = int(cr.get("n_thin_slice", 0))
+        if n_unrel > 0 or n_extrap > 0 or n_thin > 0:
+            lines.extend([
+                "",
+                "## Mark & Curve Reliability Warnings",
+                "",
+                f"> **WARNING:** {n_unrel} position mark(s) carry reliability flags (`{cr.get('unreliable_mark_ids') or '-'}`).",
+                "",
+                f"- **Smile-extrapolated base marks:** `{n_extrap}` (`{cr.get('smile_extrapolated_ids') or '-'}`)",
+                f"- **Thin-slice fallback marks:** `{n_thin}` (`{cr.get('thin_slice_ids') or '-'}`)",
+                f"- **Valuation date verified:** `{str(out.book.valuation_date_verified).lower()}`",
+            ])
+
     lines.append("")
     return "\n".join(lines)
 
 
-def write_outputs(out: OE40Output, out_dir: Path | str) -> Dict[str, Path]:
-    """Write ``oe40_positions.csv``, ``oe40_risk_table.csv/.md``, ``oe40_scenarios.csv``, ``oe40_invariants.json``."""
+def write_outputs(
+    out: OE40Output,
+    out_dir: Path | str,
+    include_scenario_positions: bool = False,
+) -> Dict[str, Path]:
+    """Write ``oe40_positions.csv``, ``oe40_risk_table.csv/.md``, ``oe40_scenarios.csv``, ``oe40_invariants.json``.
+
+    When ``include_scenario_positions=True``, also writes ``oe40_scenario_positions.csv``.
+    """
     out_p = Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
     written: Dict[str, Path] = {}
-    for fname, df in (
+    csv_targets: List[Tuple[str, pd.DataFrame]] = [
         ("oe40_positions.csv", out.positions),
         ("oe40_risk_table.csv", out.risk_table),
         ("oe40_scenarios.csv", out.scenarios),
-    ):
+    ]
+    if include_scenario_positions:
+        csv_targets.append(("oe40_scenario_positions.csv", out.scenario_positions))
+
+    for fname, df in csv_targets:
         p = out_p / fname
         p.write_text(df.to_csv(index=False, lineterminator="\n"), encoding="utf-8", newline="\n")
         written[fname] = p
@@ -1427,15 +2918,16 @@ def write_outputs(out: OE40Output, out_dir: Path | str) -> Dict[str, Path]:
 
 
 # --------------------------------------------------------------------------------------
-# CLI entry point (§8)
+# CLI entry point (§8 & OE-70)
 # --------------------------------------------------------------------------------------
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="OE-40 Offline Portfolio Risk and Scenario Engine")
+    p = argparse.ArgumentParser(description="OE-40 / OE-70 Offline Portfolio Risk and Scenario Engine")
     p.add_argument("--book", type=str, required=True, help="Path to portfolio book JSON file")
     p.add_argument("--out", type=str, required=True, help="Output directory for OE-40 risk/scenario/invariant files")
     p.add_argument("--pricer-bin", type=str, default=None, help="Path to compiled bsm_pricer_cli executable")
     p.add_argument("--bridge", choices=("batch", "persistent"), default="batch", help="Pricer bridge mode")
     p.add_argument("--smile-slices", type=str, default=None, help="Optional OE-31 slice registry JSON enabling vol_source='smile:<slice_id>'")
+    p.add_argument("--write-scenario-positions", action="store_true", help="Also write oe40_scenario_positions.csv per-position scenario curve diagnostics")
     return p
 
 
@@ -1449,7 +2941,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         bridge_b = BatchPricerBridge(args.pricer_bin)
         out = evaluate_book(book, bridge_b, run_invariants=True, smile_slices=smile_slices)
-    write_outputs(out, args.out)
+    write_outputs(out, args.out, include_scenario_positions=bool(args.write_scenario_positions))
     return 0
 
 

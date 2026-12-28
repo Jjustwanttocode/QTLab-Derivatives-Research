@@ -1,0 +1,43 @@
+{
+    "task_id":  "OE-70-RES",
+    "parent_id":  "OE-70-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "f0581531-0fdb-4bcd-8096-cf2f29537320",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-70 Specification and Shared-Memory Proposal",
+    "inputs":  [
+                   "docs/oe40_spec.md",
+                   "docs/oe31_note.md",
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe31_smile.py"
+               ],
+    "file_ownership":  [
+                           "docs/oe70_spec.md",
+                           ".workflow/memory/proposals/PROP-OE70-SPEC.json"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe70_spec.md",
+                           ".workflow/memory/proposals/PROP-OE70-SPEC.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+                             "Independently verified RC6 probe closed-form BSM math: S=K=100, T=0.25, r=q=0, QTV w(k)=0.01-0.02k+0.05k^2, +10% spot gives k1=-0.0953101798043249, w1=0.012360405114803135, sigma1=0.22235471764550566, sticky_moneyness PnL +$727.6677063148229 vs sticky_strike PnL +$696.618622418275 (drift $31.0490838965479).",
+                             "Confirmed oe31_smile.eval_slice_sigma clamps total variance via max(float(w), 1e-12), motivating direct raw w(k) evaluation in BoundSmileSlice.evaluate_at_k without modifying oe31_smile.py.",
+                             "Authored docs/oe70_spec.md and submitted .workflow/memory/proposals/PROP-OE70-SPEC.json via workflow.ps1 propose-memory."
+                         ],
+    "findings":  [
+                     "Frozen durable-binding contract (BoundSmileSlice + canonical SHA-256 + MappingProxyType + SmileBindingMismatchError + _verify_book_smile_bindings + oe40.book.v2 + INV-6) closes all three reproduced RC6 reliability defects while preserving v1 flat/smile backward compatibility and single-expiry scope."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead scrutinizes docs/oe70_spec.md and resolves PROP-OE70-SPEC; integrate with OE-70-BLD.",
+    "created_at":  "2026-12-28T14:30:34Z",
+    "updated_at":  "2026-12-28T14:35:32Z"
+}

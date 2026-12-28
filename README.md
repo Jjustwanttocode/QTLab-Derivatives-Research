@@ -8,13 +8,15 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 ([PDF](docs/reports/2026-12-22_m2b_ewma_volatility_study_report.pdf)), and the
 [release replay plan](docs/release_replay_plan.md).
 
-> **Release Candidate 6 (`RC6`, final options-engine release):** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`,
+> **Options-Engine Release Series (`RC1`–`RC6` MERGED on `main`) + `OE-70` Reliability Hardening:** `RC1` (`M1/M1B–M1D + M2A + OE-11 + OE-10`,
 > `5db560f`, PR #8), `RC2` (`M2B` causal EWMA volatility study, `06dbcd4`, PR #9), `RC3` (`OE-20 + OE-50 + OE-51`
 > FD, discrete-dividend, and deterministic Monte Carlo engines, `97f74b6`, PR #10), `RC4` (`OE-21 + OE-30`
-> exercise×vol 2×2 & chain eligibility studies, `d6dd556`, PR #11), and `RC5` (`OE-40 + OE-31` portfolio risk,
-> single-expiry smiles & pure-NumPy solver hardening, `1ef11c0`, PR #12) are **merged on `main`**. `RC6` completes
-> the series with **`OE-60`** (integrated offline end-to-end release demo & final consolidated release report; see
-> [docs/oe60_release_report.md](docs/oe60_release_report.md) and [docs/release_replay_plan.md](docs/release_replay_plan.md)).
+> exercise×vol 2×2 & chain eligibility studies, `d6dd556`, PR #11), `RC5` (`OE-40 + OE-31` portfolio risk,
+> single-expiry smiles & pure-NumPy solver hardening, `1ef11c0`, PR #12), and `RC6` (`OE-60` integrated offline
+> end-to-end release demo & consolidated release report, `67a749e`, PR #13) are **merged on `main`**. **`OE-70`**
+> adds durable immutable smile-slice binding (`oe40.book.v2`), no-clamping curve/stress diagnostics, and `INV-6`
+> model-binding verification to `OE-40`/`OE-60` (see [docs/oe70_spec.md](docs/oe70_spec.md),
+> [docs/oe40_note.md](docs/oe40_note.md) §7, and [docs/oe60_release_report.md](docs/oe60_release_report.md) §6).
 > `M2C` (SPY post-shock reversal) remains queued/backlog and not started.
 
 ## Milestone 1 & RC1–RC6 features
@@ -36,9 +38,9 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `oe51_mc_cli` & `qtlab_research.oe51_mc_study` (`OE-51`) | **Deterministic European & discrete arithmetic Asian Monte Carlo engine** (`cpp/src/mc.cpp`, `cpp/src/oe51_mc_cli.cpp`): `mt19937_64` + open-interval `uniform01_from_u64` + Wichura `AS 241` + `OE51-E1` stream seeding, bitwise thread-invariant (`1` vs `8` threads), `H-OE51-1/2` supported, strict CLI validation, and **explicit NO American MC claim (`T10`)** ([docs/oe51_spec.md](docs/oe51_spec.md), [docs/oe51_note.md](docs/oe51_note.md)). |
 | `qtlab_research.oe21_matched_study` (`OE-21`) | **Exploratory matched 2×2 `{Euro, Amer} × {RV60, EWMA(0.97)}` reanalysis** (`exploratory = true`, `promotion_of_097_authorized = false`): strict 6-key M2A/M2B join, `d^-` causality mutation audit, two-sided centered block bootstrap (`L = 6`, sensitivity `L in {2,4,6,8,12}`), runtime-verified UTF-8 LF §8 prospective seal (`feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88`, `status = pending_data`; [docs/oe21_spec.md](docs/oe21_spec.md), [docs/oe21_note.md](docs/oe21_note.md)). |
 | `qtlab_research.oe30_chain_report` (`OE-30`) | **11-stage offline option-chain eligibility census & held-out strike feasibility** (`63,362 = 45,185 retained + 18,177 excluded` on full cache; all 16 bad-row/flag states covered with strict `rows_in == rows_out` conservation; `MSTR` visible as `no_data`; unknown quote timestamps/sizes preserved verbatim; 6 vendor columns unused; [docs/oe30_spec.md](docs/oe30_spec.md), [docs/oe30_note.md](docs/oe30_note.md)). |
-| `qtlab_research.oe40_risk` (`OE-40`) | **Offline multi-underlying portfolio risk & 35-scenario spot×vol stress engine**: strict underlying-separated share exposures, null propagation on failures, 1st/2nd-order Taylor P&L attribution residuals, `INV-1..5` invariants, and opt-in `--smile-slices` §7 smile-mark hook (`sticky_strike` default + `sticky_moneyness`; [docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe40_note.md](docs/oe40_note.md)). |
+| `qtlab_research.oe40_risk` (`OE-40` / `OE-70`) | **Offline multi-underlying portfolio risk & 35-scenario spot×vol stress engine**: strict underlying-separated share exposures, null propagation on failures, 1st/2nd-order Taylor P&L attribution residuals, immutable `BoundSmileSlice` binding (`oe40.book.v2`, `SmileBindingMismatchError`), no-clamping raw `w(k)` curve diagnostics (`scenario_positions`, optional `--write-scenario-positions`), and `INV-1..6` invariants ([docs/oe40_spec.md](docs/oe40_spec.md), [docs/oe70_spec.md](docs/oe70_spec.md), [docs/oe40_note.md](docs/oe40_note.md)). |
 | `qtlab_research.oe31_smile` (`OE-31`) | **Single-expiry smile fitting (`FLAT`, `QTV`, `SVI`) & no-arbitrage audit** (`H-OE31-1` supported: `QTV - FLAT = -5.328 bps` with `0` QTV butterfly failures; `SVI - QTV = +0.035 bps` null; observed vs fitted arbitrage strictly separated; pure-NumPy Zeliade/Nelder–Mead solver hardened in `RC5`; [docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md)). |
-| `qtlab_research.oe60_release_demo` (`OE-60`) | **Integrated offline end-to-end release demo** (`data_provenance = "synthetic_offline_only"`, zero network/credentials/paid data, bitwise deterministic): exercises `OE-11` bridge parity, `OE-10` `K=108` IV flagging, `OE-30` chain eligibility, `OE-31` smile fitting, `OE-40` portfolio risk + smile hook (`INV-1..5`), and optional `OE-20`/`OE-50`/`OE-51` engines, with strictly separate `--compare-cache` summary ([docs/oe60_release_report.md](docs/oe60_release_report.md)). |
+| `qtlab_research.oe60_release_demo` (`OE-60`) | **Integrated offline end-to-end release demo** (`data_provenance = "synthetic_offline_only"`, zero network/credentials/paid data, bitwise deterministic): exercises `OE-11` bridge parity, `OE-10` `K=108` IV flagging, `OE-30` chain eligibility, `OE-31` smile fitting, `OE-40`/`OE-70` portfolio risk + durable smile binding (`INV-1..6`), and optional `OE-20`/`OE-50`/`OE-51` engines, with strictly separate `--compare-cache` summary ([docs/oe60_release_report.md](docs/oe60_release_report.md)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -364,14 +366,11 @@ $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
 .\.venv\Scripts\python.exe -m pytest python\tests\test_oe21_matched_study.py python\tests\test_oe30_chain_report.py -v
 ```
 
-### 12. OE-40 portfolio risk engine & OE-31 single-expiry smile fitting (`RC5`)
+### 12. OE-40 / OE-70 portfolio risk engine & OE-31 single-expiry smile fitting (`RC5` + `OE-70`)
 
-`RC5` adds multi-underlying portfolio risk evaluation and single-expiry smile fitting (with opt-in `--smile-slices`
-mark integration) on top of merged `RC1`–`RC4`:
+`RC5` adds multi-underlying portfolio risk evaluation and single-expiry smile fitting, and `OE-70` hardens smile binding and stress-curve reliability:
 
-- **`OE-40` (`docs/oe40_spec.md`, `docs/oe40_note.md`):** Multi-underlying book valuation, 35-scenario spot×vol stress
-  grid, 1st/2nd-order Taylor P&L attribution residuals, `INV-1..5` invariants, and opt-in `--smile-slices` §7 hook
-  (`sticky_strike` default + `sticky_moneyness`; raises `SmileHookDisabledError` when omitted).
+- **`OE-40` / `OE-70` (`docs/oe40_spec.md`, `docs/oe70_spec.md`, `docs/oe40_note.md`):** Multi-underlying book valuation, 35-scenario spot×vol stress grid, 1st/2nd-order Taylor P&L attribution residuals, immutable `BoundSmileSlice` binding (`oe40.book.v2`, `SmileBindingMismatchError`), no-clamping `w(k)` diagnostics (`--write-scenario-positions`), and `INV-1..6` invariants.
 - **`OE-31` (`docs/oe31_spec.md`, `docs/oe31_note.md`):** Pure-NumPy single-expiry smile fitting (`FLAT`, `QTV`,
   Zeliade Raw `SVI` with strict Nelder–Mead budget & exact boundary optimality), held-out interior scoring, and
   de-Americanised `C^E(K)` arbitrage diagnostics.
@@ -380,11 +379,12 @@ mark integration) on top of merged `RC1`–`RC4`:
 $env:PYTHONPATH = "$PWD\python"
 $env:QTLAB_REQUIRE_REAL_PRICER = "1"
 $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
-# Offline OE-40 sample book & OE-31 synthetic smile fixture
+# Offline OE-40 sample book, OE-70 multi-slice fixture & OE-31 synthetic smile fixture
 .\.venv\Scripts\python.exe -m qtlab_research.oe40_risk --book python\tests\fixtures\oe40_sample_book.json --out .\outputs\oe40_offline
+.\.venv\Scripts\python.exe -m qtlab_research.oe40_risk --book python\tests\fixtures\oe70_multi_slice_book.json --smile-slices python\tests\fixtures\oe70_multi_slice_registry.json --write-scenario-positions --out .\outputs\oe70_offline
 .\.venv\Scripts\python.exe -m qtlab_research.oe31_smile --offline-fixture --out .\outputs\oe31_offline
-# Targeted RC5 pytest checks (pure NumPy, zero scipy required)
-.\.venv\Scripts\python.exe -m pytest python\tests\test_oe40_risk.py python\tests\test_oe31_smile.py -v
+# Targeted OE-40 / OE-70 / OE-31 pytest checks (pure NumPy, zero scipy required)
+.\.venv\Scripts\python.exe -m pytest python\tests\test_oe40_risk.py python\tests\test_oe70_reliability.py python\tests\test_oe31_smile.py -v
 ```
 
 ### 13. Run OE-60 integrated offline release demo (`RC6`)

@@ -137,3 +137,9 @@ Let $A = \sum_i |\text{term}_i|$ be the absolute magnitude of the summed terms.
   - parallel vol shocks only, so no skew dynamics before OE-31;
   - American Greeks inherit the CRR lattice noise and the OE-10 exercise-region caveats;
   - continuous dividend yield.
+
+---
+
+## 11. OE-70 Reliability Addendum Reference
+
+Durable immutable smile-slice binding (`BoundSmileSlice`, `oe40.book.v2` canonical serialization + SHA-256 digests, `SmileBindingMismatchError`), strict underlying/date/maturity/market/forward/parameter binding checks, no-clamping raw `w(k)` evaluation (`unusable_model_input`), per-position scenario curve diagnostics (`scenario_positions`, optional `--write-scenario-positions`), base/shocked extrapolation & thin-slice propagation across `risk_table`/`scenarios`/Markdown warnings, and `INV-6` model-binding verification are specified in [docs/oe70_spec.md](oe70_spec.md) and extend §2, §4, §6, §7, and §8 above without altering frozen `INV-1..5` tolerances or default flat-book semantics.
