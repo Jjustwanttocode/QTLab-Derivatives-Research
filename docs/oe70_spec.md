@@ -264,21 +264,24 @@ Every position × scenario evaluation tracks **base curve status** and **shocked
 
 | Category | `base_curve_status` / `shocked_curve_status` | Position/Scenario `flags` | `priceable_status` | `ok` | Exact Repricing Behavior |
 | :- | :- | :- | :- | :- | :- |
-| Stock | `not_applicable` | *(none unless `invalid_spot`)* | `ok` | `True` | Priced at $q_i S'$ |
-| Flat option (valid) | `flat` | *(edge flags e.g. `expired_position`, `zero_vol_boundary`, `undefined_greek`)* | `ok` | `True` | Priced via C++ engine |
-| Feasible smile, $k \in [k_{\min}, k_{\max}]$ | `in_support` | *(none from curve)* | `ok` | `True` | Priced via C++ engine |
-| Feasible smile, $k \notin [k_{\min}, k_{\max}]$ with raw $w(k) > 0$ | `outside_support` | `smile_extrapolated` | `flagged_stress_estimate` | `True` | Priced via C++ engine; warning propagated |
-| Thin slice (`FLAT`), $k \in [k_{\min}, k_{\max}]$ | `thin_slice` | `thin_slice`, `smile_extrapolated` | `flagged_stress_estimate` | `True` | Priced via C++ engine; warning propagated |
-| Thin slice (`FLAT`), $k \notin [k_{\min}, k_{\max}]$ | `thin_slice_outside_support` | `thin_slice`, `smile_extrapolated` | `flagged_stress_estimate` | `True` | Priced via C++ engine; warning propagated |
+| Stock | `not_applicable` | *(none unless `invalid_spot`)* | `priceable` | `True` | Priced at $q_i S'$ |
+| Flat option (valid) | `flat` | *(edge flags e.g. `expired_position`, `zero_vol_boundary`, `undefined_greek`)* | `priceable` | `True` | Priced via C++ engine |
+| Feasible smile, $k \in [k_{\min}, k_{\max}]$ | `in_support` | *(none from curve)* | `priceable` | `True` | Priced via C++ engine |
+| Feasible smile, $k \notin [k_{\min}, k_{\max}]$ with raw $w(k) > 0$ | `outside_support` | `smile_extrapolated` | `priceable` | `True` | Priced via C++ engine; flagged stress estimate (`flagged_stress_estimate_ids`) |
+| Thin slice (`FLAT`), $k \in [k_{\min}, k_{\max}]$ | `thin_slice` | `thin_slice`, `smile_extrapolated` | `priceable` | `True` | Priced via C++ engine; flagged stress estimate (`flagged_stress_estimate_ids`) |
+| Thin slice (`FLAT`), $k \notin [k_{\min}, k_{\max}]$ | `thin_slice_outside_support` | `thin_slice`, `smile_extrapolated` | `priceable` | `True` | Priced via C++ engine; flagged stress estimate (`flagged_stress_estimate_ids`) |
 | Raw $w(k) \le 0$ or non-finite curve eval under shock | `unusable_model_input` | `unusable_model_input` | `unusable_model_input` | `False` | **Not priced**; `value_usd=None`, `exact_pnl_usd=None`, `scenario_status="incomplete"` |
 | Parallel shock drives $\sigma' < 0$ | *(base/shocked curve status preserved)* | `invalid_vol_shock` | `invalid_vol_shock` | `False` | **Not priced**; `value_usd=None`, `exact_pnl_usd=None`, `scenario_status="incomplete"` |
 | $S' \le 0$ or non-finite | *(unchanged / `invalid_spot`)* | `invalid_spot` | `invalid_spot` | `False` | **Not priced**; `value_usd=None`, `exact_pnl_usd=None`, `scenario_status="incomplete"` |
 | Engine returns `ok=False` | *(curve status preserved)* | `pricing_failure` | `pricing_failure` | `False` | `value_usd=None`, `exact_pnl_usd=None`, `scenario_status="incomplete"` |
 
+`priceable_status` takes values strictly in `{"priceable", "unusable_model_input", "invalid_vol_shock", "invalid_spot", "pricing_failure"}`. Flagged stress estimates (`outside_support`, `thin_slice`, `thin_slice_outside_support`) remain `priceable_status = "priceable"` and are explicitly tracked through `flags`, `n_flagged_stress_estimates`, and `flagged_stress_estimate_ids`.
+
 **Key boundary rules:**
 - Exact endpoints `k == k_min` and `k == k_max` are **`in_support`** on a `"feasible"` slice (closed interval `[k_min, k_max]`). `k_min - 1e-9` and `k_max + 1e-9` are **`outside_support`**.
 - Under `sticky_strike`, shocked curve evaluation holds $\sigma_0(K)$ fixed at $k_{\text{base}}$ (so `k_shocked = k_base` and `shocked_curve_status = base_curve_status`), then applies additive parallel `vol_shock_pts`.
 - Under `sticky_moneyness`, whenever $S' \ne S_0$ (including `explicit_spot_override` in `_evaluate_positions_batch`), the bound slice is re-evaluated at $k_{\text{shocked}} = \ln(K / (S' e^{(r-q)T}))$ via `pos.bound_smile.evaluate_at_k(k_shocked)` BEFORE applying additive parallel `vol_shock_pts`. If `evaluate_at_k` returns `None`, the position is immediately marked `unusable_model_input` (`ok = False`) rather than clamped or priced.
+- **Base-extrapolated position moving back into support under shock:** When a `sticky_moneyness` position starts `outside_support` at base and moves `in_support` under a spot shock, `n_base_smile_extrapolated` and `base_smile_extrapolated_ids` preserve the base-mark extrapolation disclosure while `scenario_status` and `flags` reflect the shocked evaluation state; downstream consumers evaluating scenario P&L (`V_shocked - V_base`) should therefore inspect `n_base_smile_extrapolated` alongside `scenario_status`.
 
 ### 5.2 Propagation Across All Outputs
 
@@ -299,13 +302,13 @@ Every position × scenario evaluation tracks **base curve status** and **shocked
      - `n_pricing_failures`, `pricing_failure_ids`
      - `n_invalid_vol_shocks`, `invalid_vol_shock_ids`
      - `n_flagged_stress_estimates`, `flagged_stress_estimate_ids`
-     - `scenario_status` (`"incomplete"` if any position in the slice has `ok=False`, else `"flagged_stress_estimate"` if any position is flagged extrapolated/thin, else `"complete"`)
+     - `scenario_status` (`"ok" | "flagged" | "incomplete"`: `"incomplete"` if any position in the slice has `ok=False`, else `"flagged"` if any shocked position is flagged extrapolated/thin, else `"ok"`)
      - `curve_diagnostics_json` (canonical sorted JSON object summarizing affected counts and IDs)
    - **Isolation rule:** In `joint_underlying`, only the underlying owning the affected position(s) carries its flags/IDs. In `isolated_total` (`shocked_underlying = u`), unshocked underlyings $v \ne u$ are held at base `(0, 0)`, so shocked extrapolation on $v$ NEVER leaks into $u$'s isolated shock (and shocked extrapolation on $u$ appears ONLY when $u$ is shocked).
    - **Non-cancellation rule:** Offsetting long/short positions whose P&L nets to exact `0.0` MUST STILL propagate all warning flags, counts, and affected position IDs into `oe40_scenarios.csv` and `oe40_risk_table.csv`.
    - **Partial-result & Taylor separation rule:** If any component fails (`unusable_model_input`, `invalid_vol_shock`, `invalid_spot`, `pricing_failure`), whole-slice `exact_pnl_usd = None` and `scenario_status = "incomplete"` (never zero-filled). Taylor columns (`taylor1_pnl_usd`, `taylor2_pnl_usd`, `exact_pnl_taylor_eligible_usd`) remain strictly separate and never fill in for missing exact repricing; any position with `vol_shocked is None` is excluded from Taylor and listed in `taylor_excluded_ids`.
 4. **Integrated Release Demo (`oe60_release_demo.py`):**
-   - Preserves every existing key in `demo_summary.json` and adds under `oe40_portfolio_risk`: `base_curve_status`, `valuation_date_verified`, `n_base_smile_extrapolated`, `n_shocked_smile_extrapolated_scenarios`, `shocked_extrapolated_position_ids`, `model_binding_verified`, `INV-6`, and on each extreme scenario entry: `flags`, `scenario_status`, and affected counts. `demo_report.md` renders these fields explicitly.
+   - Preserves every existing key in `demo_summary.json` and adds under `oe40_portfolio_risk`: `base_curve_status`, `valuation_date`, `valuation_date_verified`, `n_base_smile_extrapolated`, `n_shocked_smile_extrapolated_scenarios`, `shocked_extrapolated_position_ids`, `model_binding_verified`, `invariants.INV-6` (nested under `invariants`, matching `oe60_release_demo.py` and `docs/oe60_release_report.md` §6), and on each extreme scenario entry: `flags`, `scenario_status`, and affected counts. `demo_report.md` renders these fields explicitly.
 
 ---
 
@@ -318,7 +321,7 @@ All five original invariants (`INV-1..5`) remain intact with unchanged frozen to
    - Exact volatility parity: `max_vol_abs_diff == 0.0` (tolerance `0.0`), including exact agreement on `None` (`unusable_model_input`) states.
    - Exact curve-status and flag parity (`shocked_curve_status`, `priceable_status`, `smile_extrapolated`).
 3. **Anti-silent-downgrade check:** For any `sticky_moneyness` smile position where a non-zero spot shock produces a distinct valid `vol_shocked != _shocked_vol(pos.vol, vol_pts)` on the bound curve, verifies that the evaluated scenario row actually used the bound curve's shocked vol rather than reverting to `sticky_strike` (directly catching Defect 1 even when `INV-1..5` all pass).
-4. **Summary metadata:** `invariants["curve_status_summary"]` records `valuation_date`, `valuation_date_verified`, `n_bound_smile_slices`, bound slice digests, base curve status counts/IDs, and shocked extrapolation / unusable-input counts/IDs across the 35-scenario grid.
+4. **Summary metadata:** `invariants["curve_status_summary"]` records `valuation_date`, `valuation_date_verified`, `n_bound_slices`, bound slice digests, base curve status counts/IDs, and shocked extrapolation / unusable-input counts/IDs across the 35-scenario grid.
 
 ---
 
