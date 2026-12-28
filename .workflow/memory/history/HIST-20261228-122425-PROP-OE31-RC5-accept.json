@@ -1,0 +1,32 @@
+{
+    "history_id":  "HIST-20261228-122425-PROP-OE31-RC5-accept",
+    "timestamp":  "2026-12-28T12:24:25Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE31-RC5",
+                            "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC5-RES",
+                            "workstream":  "trading-research",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "OE-31 single-expiry smile fitting (FLAT/QTV/SVI), H-OE31-1 held-out interior scoring, arbitrage audit, and RC5 optimizer hardening",
+                            "content":  "Consolidated OE-31 specification, first-use off-ATM held-out results, and RC5 solver hardening (replayed on shared/RC5-oe40-oe31-risk-smile via fcfb5a7 + RC5 pure-numpy optimizer hardening; original freeze \u0026 note date 2026-12-27; dates_previously_inspected=true; zero post-hoc tuning; zero vendor IV/Greeks; zero scipy imports; docs/oe31_spec.md \u0026 docs/oe31_note.md). Coverage across 1,629 total expiries (14 contributing equities; MSTR no_data): 969 feasible (100% on 96-week schedule, 0 off-schedule, 3,559 held-out interior strikes = 7,118 held-out American N=500 legs; wings 0,1,|P|-2,|P|-1 always trained, interior indices 2,5,8,... held out so no wing extrapolation is scored), 535 thin (1\u003c=|P|\u003c7, FLAT-only fallback excluded from comparison), 125 empty (|P|=0); oe31_slice_registry.json exports 1,504 slices. OE-10 exclusions: iv_mid_not_ok=421, iv_unidentified=0, iv_weak_excluded_from_P=123. American parity residuals (17,245 paired strikes): mean +1.027, median +0.822, abs-median 1.313, [p05,p95]=[-4.734,+6.079] vol pts. Held-out accuracy (equal-stock / pooled-slice): FLAT (n=969) price MAE 19.535 / 18.695 bps, IV MAE 1.973 / 2.091 vol pts, inside-spread 34.00% / 38.97%, dist-outside 10.939 / 9.685 bps; QTV (n=969, 0 failures) price MAE 14.148 / 11.427 bps, IV MAE 1.311 / 1.135 vol pts, inside-spread 48.49% / 63.96%, dist-outside 6.741 / 4.243 bps; SVI (n=928, no imputation; 41/969 failed: 39 butterfly_violation + 2 w_nonpositive) price MAE 13.407 / 10.117 bps, IV MAE 1.241 / 1.007 vol pts, inside-spread 50.78% / 67.47%, dist-outside 6.078 / 3.076 bps; BEST (SVI-\u003eQTV-\u003eFLAT, n=969) price MAE 14.188 / 11.437 bps. Primary H-OE31-1 SUPPORTED (QTV - FLAT, 969 slices, 737 ticker-weeks, 92 cal weeks, B=10,000, seed=20260301): equal-stock week mean -5.328 bps, L=6 95% CI [-6.435, -4.355] (SE=0.522), two-sided p=1.00e-4 (all L in {2,4,6,8,12} p=1.00e-4, CI upper \u003c=-4.265; eq-stock slice -5.386, pooled -7.268 bps; QTV beats FLAT on 14/14 stocks). Secondary matched SVI-OK (n=928, 710 ticker-weeks): SVI - QTV = +0.035 bps, L=6 95% CI [-0.111, +0.171], p=0.6120 (null across all L in {2,4,6,8,12}, p in [0.580,0.616]; pooled +0.011 bps); SVI - FLAT = -5.582 bps, L=6 95% CI [-7.072, -4.450], p=1.00e-4 (CI upper \u003c=-4.354 across all L). Takeaway: 3-parameter convex QTV captures the smile gain over FLAT with 0 butterfly fit failures, whereas 5-parameter Raw SVI adds 41 fit failures + 183 wing-slope flags with no accuracy gain over QTV. Arbitrage separation on de-Americanised C^E (969 feasible slices): observed quotes have 422 mid / 40 robust violating slices (bounds 0/0, mono 14/9, convex 811/39); fitted 1,001-pt dense grid has FLAT=0, QTV=10 (all 10 discrete wing-edge monotonicity: 2 left-edge + 5 right-wing + 3 both; 0 g\u003c0/convex/bounds), SVI_slices_with_violation=222 across 967 curve-evaluated slices (= 39 dense-grid g\u003c-1e-10 butterfly fit failures + 183 SVI-OK wing-monotonicity flags: 133 left-edge + 50 right-wing; 0 dense-grid g\u003c0/convex/bounds among SVI-OK; plus 2 w_nonpositive slices failed prior to curve evaluation -\u003e 224 affected of 969). Synthetic S1-S9 PASS incl. S4 Gatheral-Jacquier (arXiv:1204.0646v4) / Axel Vogt Example 3.1 counterexample (-0.0410, 0.1331, 0.3586, 0.3060, 0.4153; min w=0.0116249\u003e0, min g=-0.03286 at k~0.879). RC5 pure-numpy solver hardening resolves both carried-forward OE-31 reviewer notes: (1) _nelder_mead_2d enforces strict evals\u003c=max_evals for all max_evals\u003e=1 (raising ValueError for \u003c=0) with per-evaluation guards; (2) _zeliade_inner_solve computes exact closed-form constrained optimum alpha* = _opt_alpha(beta, gamma) on clamped faces and feasible polygon vertices, plus deterministic 65-point 1-D rho profile search + golden-section refinement to 1e-13 across cone-boundary and general feasible rays, verified against pure-numpy KKT/dense-grid boundary tests.",
+                            "evidence_refs":  [
+                                                  "docs/oe31_spec.md",
+                                                  "docs/oe31_note.md",
+                                                  "python/qtlab_research/oe31_smile.py",
+                                                  "python/qtlab_research/oe31_fixture.py",
+                                                  "python/tests/test_oe31_smile.py"
+                                              ],
+                            "assumptions":  [
+                                                "dates_previously_inspected=true: 2024-2025 dates were previously inspected for ATM legs in M1C-M2B, while off-ATM held-out interior strikes were evaluated here for the first time with zero post-hoc tuning",
+                                                "Single-expiry independent fits only under continuous dividend yield q and de-Americanised BSM C^E diagnostic representation; calendar arbitrage is tested synthetically only (S5)",
+                                                "RC5 optimizer hardening uses pure NumPy only (zero scipy dependency) and preserves deterministic offline S1-S9 verification"
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-28T12:23:54Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Accepted consolidated OE-31 RC5 single-expiry smile finding with pure-numpy solver hardening."
+}

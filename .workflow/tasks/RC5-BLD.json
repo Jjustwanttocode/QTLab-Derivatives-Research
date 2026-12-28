@@ -1,0 +1,50 @@
+{
+    "task_id":  "RC5-BLD",
+    "parent_id":  "RC5-001",
+    "workstream":  "shared",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC5 Builder: port OE-40 then OE-31, fix Nelder-Mead \u0026 Zeliade, add KKT tests",
+    "inputs":  [
+                   "origin/main:d6dd556",
+                   "708a3cc",
+                   "fcfb5a7"
+               ],
+    "file_ownership":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "docs/release_replay_plan.md",
+                           "docs/oe40_spec.md",
+                           "docs/oe40_note.md",
+                           "docs/oe31_spec.md",
+                           "docs/oe31_note.md",
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/tests/fixtures/oe40_sample_book.json",
+                           "python/tests/test_oe40_risk.py",
+                           "python/qtlab_research/oe31_fixture.py",
+                           "python/qtlab_research/oe31_smile.py",
+                           "python/tests/test_oe31_smile.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-28T12:22:16Z",
+    "updated_at":  "2026-12-28T12:28:02Z"
+}

@@ -1,0 +1,57 @@
+{
+    "review_id":  "REV-RC5-DOM",
+    "task_id":  "RC5-REV-DOM",
+    "workstream":  "shared",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "7c6da65c-b008-445e-bc43-7b8d956c748e",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "Commit \u0026 record audit (origin/main d6dd556a1d795a3b6386e78c9e101613bcd6f94d .. shared/RC5-oe40-oe31-risk-smile 8645c0c29ca348080005ca42fe0e52c84504e492): 24 changed/added files verified; PROP-OE40-RC5 and PROP-OE31-RC5 accepted in .workflow/memory/canonical/{options-pricing,trading-research}.json with immutable HIST-20261228-122425-PROP-{OE31,OE40}-RC5-accept.json records; zero rehearsal REV-OE-* JSONs ported.",
+                     "OE-40 domain/methodology PASS (docs/oe40_spec.md, docs/oe40_note.md, python/qtlab_research/oe40_risk.py, python/tests/fixtures/oe40_sample_book.json, python/tests/test_oe40_risk.py): multi-underlying schema (SYN_A, SYN_B), strict single-underlying share-exposure summation (ValueError across tickers), null propagation \u0026 pricing_failure flagging, 7x5=35 spot x vol shock grid (joint_total, joint_underlying, isolated_total), 1st/2nd-order Taylor residuals matching outputs/oe40_sample/oe40_scenarios.csv \u0026 docs/oe40_note.md s4, INV-1..5 invariants, preserved SmileHookDisabledError when smile_slices is omitted, and single opt-in OE-31 s7 smile-mark hook (--smile-slices / load_smile_slices, sticky_strike default vs sticky_moneyness, smile_extrapolated) verified against full 1,504-entry outputs/oe31/oe31_slice_registry.json (969 feasible + 535 thin, all_passed=True).",
+                     "OE-31 methodology \u0026 solver math PASS (docs/oe31_spec.md, docs/oe31_note.md, python/qtlab_research/oe31_smile.py, python/qtlab_research/oe31_fixture.py, python/tests/test_oe31_smile.py): FLAT/QTV/SVI single-expiry framing with dates_previously_inspected=true, zero scipy imports, interior-only held-out scoring (wings 0, 1, |P|-2, |P|-1 always trained; interior indices 2, 5, 8, ... held out), S4 Gatheral-Jacquier/Vogt Example 3.1 verified (min_w=0.0116249, min_g=-0.03286 at k=0.879), H-OE31-1 supported (QTV - FLAT = -5.328 bps, L=6 95% CI [-6.435, -4.355], p=1.00e-4 across L in {2,4,6,8,12}), matched SVI - QTV = +0.035 bps (p=0.6120), exact s3.2 de-Americanised C^E(K) derivative identities \u0026 wing-monotonicity breakdown verified by dense-grid recomputation (QTV: 2L+5R+3B=10; SVI-OK: 133L+50R=183; SVI 222 = 39 g\u003c-1e-10 + 183 SVI-OK across 967 evaluated + 2 pre-failed w_nonpositive -\u003e 224 affected of 969), AAPL_2024-04-10_2024-05-10 extrapolated g=-1.1849 at k=-0.941, and dated RC5 solver-hardening note (2026-12-28) verified for strict _nelder_mead_2d budget and _zeliade_inner_solve exact closed-form alpha*=_opt_alpha(beta,gamma) + 65-pt 1-D rho profile + golden-section refinement (1e-13).",
+                     "Top-level doc reconciliation PASS: README.md, ROADMAP.md, and docs/release_replay_plan.md preserve all merged RC1-RC4 content (RC4 d6dd556 PR #11), mark RC5 active (OE-40 + OE-31), mark the carried-forward OE-31 solver note resolved in RC5, and keep OE-60 (and M2C) excluded for RC6/backlog.",
+                     "History \u0026 privacy audit PASS: all 4 outgoing commits (f80e8f2, 63ce6a8, 41facb6, 8645c0c) use GitHub no-reply identity for author and committer; zero secrets, restricted data, private emails, scipy imports, or personal local paths (Users|AppData|OneDrive) across all 24 changed files.",
+                     "Non-blocking evidence note 1 (OE-31 cache snapshot vs RC5 solver hardening): docs/oe31_note.md explicitly documents Implementation revision fcfb5a7 (2026-12-27) for outputs/oe31/oe31_summary.json (928/969 SVI-OK, 41 failed = 39 butterfly_violation + 2 w_nonpositive, SVI - QTV = +0.035 bps) and adds s6 (2026-12-28) for RC5 hardening. Re-running 8645c0c fit_svi across all 41 previously failed slices in outputs/oe30/oe30_row_ledger.parquet flips MSFT_2025-05-21_2025-06-20 from w_nonpositive to ok=True (min_w=0.001329, min_g=0.1360) because the hardened _zeliade_inner_solve escapes a suboptimal boundary clamp, while NVDA_2025-02-26_2025-03-28 remains w_nonpositive (min_w_analytic \u003c= 0 at the Lee corner despite min_w_grid=0.02598 \u003e 0). FLAT/QTV (H-OE31-1 = -5.328 bps) are unaffected; offline synthetic/KKT tests (35/35) validate 8645c0c directly while gitignored outputs/oe31/ remains the fcfb5a7 snapshot.",
+                     "Non-blocking evidence note 2 (test count \u0026 minor schema scope): docs/oe31_note.md lines 8 \u0026 113 state the fcfb5a7 count 32/32 (22 OE-31 + 10 OE-40), whereas 8645c0c adds 3 solver-hardening/KKT tests so 35/35 pass. In oe40_risk.py, _resolve_smile_vol does not enforce slice_entry[\"ticker\"]==pos.underlying or T_years==expiry (allowing synthetic slice mapping; production callers should supply matching slice IDs), and gitignored outputs/oe40_sample/oe40_positions.csv predates the s7 addendum columns while 8645c0c emits them cleanly."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/oe40_spec.md",
+                          "docs/oe40_note.md",
+                          "docs/oe31_spec.md",
+                          "docs/oe31_note.md",
+                          "README.md",
+                          "ROADMAP.md",
+                          "docs/release_replay_plan.md",
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/qtlab_research/oe31_smile.py",
+                          "python/qtlab_research/oe31_fixture.py",
+                          "python/tests/fixtures/oe40_sample_book.json",
+                          "python/tests/test_oe40_risk.py",
+                          "python/tests/test_oe31_smile.py",
+                          ".workflow/memory/proposals/PROP-OE40-RC5.json",
+                          ".workflow/memory/proposals/PROP-OE31-RC5.json",
+                          "outputs/oe31/oe31_summary.json",
+                          "outputs/oe31/oe31_slice_fits.csv",
+                          "outputs/oe40_sample/oe40_invariants.json",
+                          "outputs/oe40_sample/oe40_scenarios.csv"
+                      ],
+    "commands_executed":  [
+                              "git log --format=\"%H|%an|%ae|%cn|%ce|%s\" d6dd556a1d795a3b6386e78c9e101613bcd6f94d..8645c0c29ca348080005ca42fe0e52c84504e492",
+                              "git diff --name-status d6dd556a1d795a3b6386e78c9e101613bcd6f94d..8645c0c29ca348080005ca42fe0e52c84504e492",
+                              "cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -S . -B \u003cTEMP\u003e\\rc5_rev_dom_build \u0026\u0026 cmake --build \u003cTEMP\u003e\\rc5_rev_dom_build --target bsm_pricer_cli",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\rc5_rev_dom_build\\bsm_pricer_cli.exe python -B -m pytest python\\tests\\test_oe40_risk.py python\\tests\\test_oe31_smile.py -v -o cache_dir=\u003cTEMP\u003e\\pytest_cache_dom --basetemp=\u003cTEMP\u003e\\pytest_tmp_dom -\u003e 35 passed in 72.82s",
+                              "python -B -m qtlab_research.oe40_risk --book python\\tests\\fixtures\\oe40_sample_book.json --out \u003cTEMP\u003e\\rc5_dom_cli_oe40 --bridge persistent",
+                              "python -B (in-memory) dense-grid recomputation of outputs/oe31/oe31_slice_fits.csv -\u003e QTV 2L/5R/3B=10, SVI 39 g\u003c-1e-10 + 183 SVI-OK (133L/50R) across 967 evaluated + 2 w_nonpositive -\u003e 224 affected",
+                              "python -B (in-memory) 8645c0c fit_svi re-check of 41 failed slices in outputs/oe30/oe30_row_ledger.parquet + full 1,504-entry registry OE-40 smile-hook smoke test (all_passed=True)"
+                          ],
+    "assumptions":  [
+                        "Independent initial review submitted strictly prior to inspecting any sibling RC5 review file",
+                        "Verification build and pytest temp/cache directories placed strictly under \u003cTEMP\u003e and cleaned up without modifying repo-oe source or gitignored build/outputs directories"
+                    ],
+    "timestamp":  "2026-12-28T12:47:38Z",
+    "version":  1
+}

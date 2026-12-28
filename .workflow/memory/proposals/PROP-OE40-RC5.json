@@ -1,0 +1,29 @@
+{
+    "id":  "PROP-OE40-RC5",
+    "origin":  "researcher:f0581531-0fdb-4bcd-8096-cf2f29537320:RC5-RES",
+    "workstream":  "options-pricing",
+    "record_type":  "verified_finding",
+    "status":  "accepted",
+    "title":  "OE-40 offline multi-underlying portfolio risk engine, 35-scenario grid, Taylor residuals, INV-1..5, and opt-in OE-31 smile hook (RC5)",
+    "content":  "Consolidated OE-40 specification and verified implementation for RC5 (replayed on shared/RC5-oe40-oe31-risk-smile onto main@d6dd556 via 708a3cc before fcfb5a7 so the opt-in smile-mark hook enters once; original freeze \u0026 note date 2026-12-27; docs/oe40_spec.md \u0026 docs/oe40_note.md). Strict JSON portfolio book schema (python/qtlab_research/oe40_risk.py, synthetic sample book python/tests/fixtures/oe40_sample_book.json with 9 positions across SYN_A \u0026 SYN_B incl. a_expired_call T=0 and b_zero_vol_put sigma=0; unknown keys rejected; unchanged C++17 bsm_pricer_cli via BatchPricerBridge and PersistentPricerBridge with bitwise parity across all 5 generated outputs). Unit \u0026 missingness controls: share-denominated exposures (delta_shares, gamma_shares_per_usd) summed strictly within a single underlying (cross-underlying sum raises ValueError); cross-underlying USD totals tagged cross_underlying_usd_total=true; null engine Greeks remain null and propagate with exact incomplete_components counts (never coerced to 0). Instantaneous 7x5=35 joint spot x vol shock grid (spot in {-10,-5,-1,0,1,5,10}%, vol in {-5,-1,0,1,5} vol pts; joint and per-underlying isolation; invalid_vol_shock flags negative shocked vol). Exact full repricing vs 1st/2nd-order Taylor approximation on SYN-2026-12-27: 2nd-order residuals $0.20-$0.34 at +-1%/0pt, $13.01-$17.30 at +-1%/+-1pt, and $315.39-$880.86 (2.4%-6.0% rel) at +-10%/+-5pt corners without vanna/volga cross-terms. All 5 mandatory invariants PASS on sample book and 3 seeded random multi-underlying books (python/tests/test_oe40_risk.py): INV-1 offsetting book+(-book) pair=0.0, total rel=0.0 (\u003c=1e-12*A); INV-2 doubling exact bitwise 0.0; INV-3 zero shock exact 0.0; INV-4 smooth-region FD Greeks Euro max (Delta 2.24e-8\u003c=1e-6, Gamma*S 1.58e-7\u003c=1e-4, vega/S 3.57e-11\u003c=1e-6) and Amer max (Delta 1.29e-4\u003c=2e-3, Gamma*S 1.58e-2\u003c=4.23e-2, vega/S 0.0\u003c=1e-12); INV-5 exact sum-of-legs 0.0 USD (\u003c=1e-12*A). Optional s7 smile-mark hook (landed once via OE-31 fcfb5a7; docs/oe40_note.md s6 addendum): passing --smile-slices \u003coe31_slice_registry.json\u003e / load_smile_slices() enables vol_source=\"smile:\u003cslice_id\u003e\" consuming OE-31 arbitrage-checked slices (validated against S1-S9 incl. S4 Gatheral-Jacquier/Vogt Example 3.1), with sticky_strike (default) vs sticky_moneyness spot-shock dynamics, parallel vol shocks, smile_extrapolated=true on thin or out-of-training-range strikes, INV-1..5 propagation, and preserved SmileHookDisabledError whenever smile_slices is omitted.",
+    "evidence_refs":  [
+                          "docs/oe40_spec.md",
+                          "docs/oe40_note.md",
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/tests/fixtures/oe40_sample_book.json",
+                          "python/tests/test_oe40_risk.py"
+                      ],
+    "assumptions":  [
+                        "Instantaneous spot and parallel vol shocks only (no theta decay, rate shocks, or discrete dividend schedules)",
+                        "American CRR Greeks inherit N=500 lattice noise and OE-10 exercise-region caveats; frozen INV-4 tolerances kept unchanged",
+                        "RC5 replays OE-40 core (708a3cc) before OE-31 (fcfb5a7) so the opt-in s7 smile-mark hook is integrated exactly once"
+                    ],
+    "supersedes":  "",
+    "conflicts_with":  "",
+    "timestamp":  "2026-12-28T12:23:54Z",
+    "version":  1,
+    "resolved_at":  "2026-12-28T12:24:25Z",
+    "resolved_by":  "lead",
+    "canonical_id":  "MEM-PROP-OE40-RC5",
+    "resolution_note":  "Accepted consolidated OE-40 RC5 portfolio risk finding with single OE-31 smile-mark hook."
+}

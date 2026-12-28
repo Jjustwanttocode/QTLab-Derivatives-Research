@@ -1,0 +1,36 @@
+{
+    "task_id":  "RC5-REV-DOM",
+    "parent_id":  "RC5-001",
+    "workstream":  "shared",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "RC5 Independent Domain/Evidence Review",
+    "inputs":  [
+                   "shared/RC5-oe40-oe31-risk-smile:8645c0c"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-RC5-DOM.json"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "",
+    "created_at":  "2026-12-28T12:40:17Z",
+    "updated_at":  "2026-12-28T12:48:13Z"
+}

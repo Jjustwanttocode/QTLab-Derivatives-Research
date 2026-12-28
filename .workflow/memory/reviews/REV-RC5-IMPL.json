@@ -1,0 +1,52 @@
+{
+    "review_id":  "REV-RC5-IMPL",
+    "task_id":  "RC5-REV-IMPL",
+    "workstream":  "shared",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "d31eabef-967a-4373-ae92-7e7bbbf38fce",
+    "independent_initial":  true,
+    "verdict":  "pass",
+    "findings":  [
+                     "Git history \u0026 scope verified on shared/RC5-oe40-oe31-risk-smile @ 8645c0c29ca348080005ca42fe0e52c84504e492 vs origin/main @ d6dd556a1d795a3b6386e78c9e101613bcd6f94d: 13 non-.workflow/ files match expected RC5 scope; OE-40 (63ce6a8) landed strictly before OE-31 (41facb6); section 7 smile-mark hook applied once in 41facb6; zero edits to cpp/, CMakeLists.txt, .gitattributes, or docs/reports/*.pdf; zero scipy imports statically or dynamically; all 4 commits use GitHub no-reply identity and zero local paths/personal emails.",
+                     "RC5 solver hardening in python/qtlab_research/oe31_smile.py verified: _nelder_mead_2d enforces strict actual_calls == reported_evals \u003c= max_evals across 252 adversarial runs (max_evals in 1..40, 100, 500 across Rosenbrock, shrink-heavy quadratic bowl, box-wall, constant, and degenerate simplexes) and raises ValueError for max_evals \u003c= 0.",
+                     "_zeliade_inner_solve verified across 66 adversarial \u0026 random cases (sigma=1e-6, lee_cap=1e-3, |rho|=0.999/0.999999/0, negative w_obs, zero/flat w_obs, rank-deficient/one-sided strikes, skewed weights, bimodal w_obs, Lee+cone interior intersection, plus 40 random multi-scale surfaces) against an independent pure-NumPy 2-D (beta, gamma) triangle reference solver: worst_abs_gap = 2.220e-16, worst_rel_gap = 1.075e-16, all feasibility bounds satisfied.",
+                     "OE-40 portfolio risk engine, INV-1..5 invariants, schema rejections, null propagation, and opt-in --smile-slices hook (sticky_strike default, sticky_moneyness, smile_extrapolated, QTV/SVI/thin slices, invalid_vol_shock, expiry=0.0) verified via 35/35 pytest tests (QTLAB_REQUIRE_REAL_PRICER=1, zero scipy installed) and end-to-end CLI integration from oe31_smile --offline-fixture into oe40_risk --smile-slices (all_passed=true).",
+                     "Unverified areas / review boundary: built bsm_pricer_cli (7/7 Ninja Release targets, 0 warnings) in \u003cTEMP\u003e/rc5_rev_impl and ran the 35 targeted RC5 pytest tests plus verify-setup.ps1 and independent adversarial/CLI checks; full 432-test pytest suite and full 8-target CTest suite were not re-executed because cpp/, CMakeLists.txt, and non-RC5 modules are untouched in d6dd556..8645c0c."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "branch:shared/RC5-oe40-oe31-risk-smile",
+                          "head:8645c0c29ca348080005ca42fe0e52c84504e492",
+                          "base:d6dd556a1d795a3b6386e78c9e101613bcd6f94d",
+                          "python/qtlab_research/oe31_smile.py",
+                          "python/qtlab_research/oe31_fixture.py",
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/tests/test_oe31_smile.py",
+                          "python/tests/test_oe40_risk.py",
+                          "python/tests/fixtures/oe40_sample_book.json",
+                          "docs/oe31_spec.md",
+                          "docs/oe31_note.md",
+                          "docs/oe40_spec.md",
+                          "docs/oe40_note.md",
+                          "docs/release_replay_plan.md",
+                          "README.md",
+                          "ROADMAP.md"
+                      ],
+    "commands_executed":  [
+                              "git log --reverse --name-status d6dd556..8645c0c \u0026 git diff scope/scipy/leak audit",
+                              "powershell -NoProfile -ExecutionPolicy Bypass -File .workflow/scripts/verify-setup.ps1 -\u003e ALL WORKFLOW SETUP CHECKS PASSED",
+                              "cmd /c \"VsDevCmd.bat -arch=amd64 \u0026\u0026 cmake -S . -B \u003cTEMP\u003e\\rc5_rev_impl -G Ninja Multi-Config \u0026\u0026 cmake --build \u003cTEMP\u003e\\rc5_rev_impl --config Release --target bsm_pricer_cli\" -\u003e 7/7 targets, 0 warnings, exit 0",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cTEMP\u003e\\rc5_rev_impl\\Release\\bsm_pricer_cli.exe pytest python/tests/test_oe40_risk.py python/tests/test_oe31_smile.py -v -\u003e 35 passed, 0 skipped in 73.78s (scipy_installed=False)",
+                              "python \u003cTEMP\u003e\\rc5_rev_impl_probe.py (sys.modules[\"scipy\"]=None): 252 _nelder_mead_2d budget runs + 66 _zeliade_inner_solve adversarial/random runs vs independent 2-D reference -\u003e max gap 2.220e-16, exit 0",
+                              "python -m qtlab_research.oe40_risk --book python/tests/fixtures/oe40_sample_book.json --out \u003cTEMP\u003e\\rc5_rev_impl_cli_oe40 --pricer-bin \u003cTEMP\u003e\\rc5_rev_impl\\Release\\bsm_pricer_cli.exe --bridge batch -\u003e matches oe40_note.md table and INV-1..5 all_passed=true",
+                              "python -m qtlab_research.oe31_smile --offline-fixture --out \u003cTEMP\u003e\\rc5_rev_impl_oe31_out -\u003e python -m qtlab_research.oe40_risk --smile-slices \u003cTEMP\u003e\\rc5_rev_impl_oe31_out\\oe31_slice_registry.json --bridge persistent -\u003e exit 0, INV-1..5 all_passed=true"
+                          ],
+    "assumptions":  [
+                        "Independent review executed against clean HEAD 8645c0c29ca348080005ca42fe0e52c84504e492 prior to reading any sibling RC5 review.",
+                        "Temp build and probe files were created under \u003cTEMP\u003e only and removed prior to completion."
+                    ],
+    "timestamp":  "2026-12-28T12:46:15Z",
+    "version":  1
+}
