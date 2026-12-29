@@ -1,0 +1,49 @@
+{
+    "review_id":  "REV-OE-90-DOM-R1",
+    "task_id":  "OE-90-REV-DOM-R1",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "0c5828d8-0c37-4dbe-9dd8-065e24cbcb62",
+    "independent_initial":  false,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "CLOSED D1 (Adaptive log-mapped Heston quadrature \u0026 root-cause wording): Verified Path 245 step 61 (S=118.28, K=100, tau=0.0079, v=0.00355) against an independent 16,000-node composite Simpson oracle on u in (0, 2000): |diff|=7.976e-08 at K=100 (\u003c 1e-6), 4.341e-07 at K=95.123, 7.106e-09 at K=105.127 (actual p245[61]: 3.814e-07 at K=100, 8.847e-09 at K=105.127, 1.948e-06 at K=95.123). R3_HESTON_SV atm_call_63d 5 bps coverage rose 91.98% -\u003e 95.82%, RMSE $99.97 -\u003e $99.57 vs BSM $108.67 (+8.37%, 95% CI [+5.76%, +11.05%], CVaR95 0.9194x, p_holm=3.00e-4, gap=4.07). R3 ORACLE_REFERENCE is a strict upper bound at 0 bps ($94.15 vs SSVI $95.02, DEV $94.90), 5 bps ($98.77 vs SSVI $99.57, DEV $99.08), otm_put_63d ($79.97 vs $80.48), and portfolio_3leg ($85.93 vs $104.33); minor 10/25 bps friction lag vs DEV_MINVAR_SURFACE is disclosed. Root-cause attribution in docs/oe90_math_report.md cleanly distinguishes wing_quote_unidentified(leg=...) (Path 490 7/7 steps [56..62], R3/R5 portfolio_3leg) from rolling CNCS outside_strike_mesh.",
+                     "CLOSED D2 (Up-front proxy-tier disclosure): docs/oe90_math_report.md s1 and s4 explicitly disclose that the N=1,000 VAL runs use the 2-point noisy FD fast_observable_wing_smile proxy (0 oe80.calibrate_ssvi fits inside the N=1,000 loop), separately corroborated by the real rolling OE-80 SSVI/CNCS panel (369 CNCS + 749 SSVI fits, 738 cache hits, 0/369 leaks; R3 n_roll=25 $102.27 -\u003e $92.62, +9.43%, oracle $89.66, CNCS $236.82 at 10.92% cov) and 5-path daily benchmark ($73.96 vs fast $87.45 vs BSM $99.00).",
+                     "CLOSED D3 (R4_MERTON_JUMP merton_mv_delta oracle): Independently verified 21-point Gauss-Hermite merton_mv_delta against a 1,201-node composite midpoint integral over J ~ N(-0.08, 0.10^2) on [-7, +7] sigma (R4 params sd=0.16, lam=1.5, mu_j=-0.08, sigma_j=0.10): call K=100 tau=0.25 gh=0.4689191017 vs midpt=0.4689190827 (|diff|=1.902e-08; dV/dS=0.590642); put K=95 tau=0.25 |diff|=2.740e-08; call K=108 tau=0.12 |diff|=1.685e-07. R1 R4 ORACLE_REFERENCE matches docs/oe90_math_report.md s4.2 verbatim ($215.00 / $199.20 / $181.29; CVaR95 $682.28 / $629.45 / $477.70, down 24.5%-33.9% vs R0 dV_Merton/dS) and is the best policy on every R4 contract.",
+                     "CLOSED D4 \u0026 minors (Unified M^1 WW, R5 guard schema, SHA-256 seeds, archive, residuals \u0026 explorer): Both oe90_policies.py and oe90_experiment.py call whalley_wilmott_half_width_shares (M^1 scaling documented in spec s3.2 and report s2/s5.3), giving matched bsm_ww_band vs ssvi_ww_band planned inaction (5 bps: 24.50 vs 24.10; 25 bps: 34.98 vs 34.94). R5 emits coverage_guard_enforced=false and coverage_guard_ok=null (R3 true/true). Salted hash() replaced by hashlib.sha256 in oe90_experiment.py. R0 archive intact under outputs/oe90_experiment_r0_archive/ and s4.3 R0-vs-R1 table matches disk. Real non-zero discounted_telescoping_residual_usd verified (Path 490 SSVI 3.695e-13, Path 692 SSVI 1.251e-12 / BSM 1.137e-12; 29/30 non-zero in explorer_paths.json). Refreshed R1 HTML (2,841,761 B, SHA-256 33a4f03ce343bc284d23ac6723d410c46640e9903d5d5b03ac2652d06e7efb75, 0 remote URLs) and JSON (4,692,996 B, SHA-256 2990cc495a14f9de5d579b89676ef867be29862555786f2d10795c6bbcb88075) match verbatim. docs/oe90_spec.md finalized with Bartlett (2006) Issue 4 note, and OE-10 through OE-80.1 disclosures (incl. OE-21 seal feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88) are preserved with zero privacy hits and 0 ORACLE_REFERENCE entries in decisions/paired_vs_bsm.",
+                     "NOTE N1 (Non-blocking editorial typo in docs/oe90_spec.md s7): Line 225 reads \"27.79% of eligible M2A American puts flagged under T5/T8\", whereas canonical MEM-PROP-OE10-RESULT and docs/oe90_math_report.md s8.3 accurately state 27.79% (545/1,961) is the primary synthetic American stress grid T5 false-alarm miss (historical M2A legs were 2,269/2,269 reliable with 0 flags). Correct wording opportunistically.",
+                     "NOTE N2 (Non-blocking lower-bound digit in docs/oe90_math_report.md s4): Line 112 prints explorer_paths.json non-zero discounted_telescoping_residual_usd range as [1.421e-14, 3.865e-12]; on disk across the 30 policy entries, 29/30 are non-zero in [1.066e-14, 3.865e-12] (1 entry is exact 0.0). Both are machine-precision residuals well below tol=1e-10."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "docs/oe90_spec.md",
+                          "docs/oe90_math_report.md",
+                          "python/qtlab_research/oe90_dynamics.py",
+                          "python/qtlab_research/oe90_policies.py",
+                          "python/qtlab_research/oe90_experiment.py",
+                          "outputs/oe90_experiment/manifest.json",
+                          "outputs/oe90_experiment/dev_pilot_summary.json",
+                          "outputs/oe90_experiment/val_results_summary.json",
+                          "outputs/oe90_experiment/rolling_oe80_study.json",
+                          "outputs/oe90_experiment/recalibration_vs_approx.json",
+                          "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                          "outputs/oe90_experiment/explorer_paths.json",
+                          "outputs/oe90_experiment_r0_archive/val_results_summary.json",
+                          "outputs/oe90_explorer/oe90_hedging_explorer.html",
+                          "outputs/oe90_explorer/oe90_explorer_data.json"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git log --oneline 0163c298f3297e0ab993545b4125322e5b0dd9cc..92fdfb5f82b7e91879f16a1500d5254325949cdf; git diff --stat 0163c298f3297e0ab993545b4125322e5b0dd9cc..92fdfb5f82b7e91879f16a1500d5254325949cdf",
+                              "git diff 0163c298f3297e0ab993545b4125322e5b0dd9cc..8a28c44 -- python/qtlab_research/oe90_dynamics.py python/qtlab_research/oe90_policies.py python/qtlab_research/oe90_experiment.py",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python \u003cPYTHON\u003e -B \u003cTEMP\u003e\\audit_oe90_r1.py"
+                          ],
+    "assumptions":  [
+                        "Round-1 confirmation review on exact head 92fdfb5f82b7e91879f16a1500d5254325949cdf (delta 0163c29..92fdfb5); REV-OE-90-DOM.json left untouched and sibling implementation review files not read.",
+                        "Independent high-order composite Simpson Heston oracle (N=16000, U_max=2000) and 1,201-node composite midpoint Merton jump-covariance check executed in fresh Python with zero scipy/cvxpy.",
+                        "Non-blocking notes N1 and N2 do not alter any numeric claim, decision state, or guard result."
+                    ],
+    "timestamp":  "2026-12-29T10:57:28Z",
+    "version":  1
+}

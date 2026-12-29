@@ -1,0 +1,37 @@
+{
+    "history_id":  "HIST-20261229-094959-PROP-OE90-RESULT-accept",
+    "timestamp":  "2026-12-29T09:49:59Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE90-RESULT",
+                            "origin":  "researcher",
+                            "workstream":  "options-pricing",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "OE-90 Synthetic European Dynamic Hedging Study Results (surface_wins_after_costs on R3 Heston 5 bps)",
+                            "content":  "Pre-registered OE-90 research run (DEV_SEED=20260910 n_pilot=200 -\u003e n_val_frozen=1000, VAL_SEED=20260920, BOOT_SEED=20260999 B=10000; zero scipy/cvxpy; cpp_bsm_parity max diff 4.263e-14 across 15 samples) yields frozen headline_decision_state = surface_wins_after_costs on primary R3_HESTON_SV atm_call_63d at 5 bps ($0 fee, V_0=$419.21): SURFACE_SSVI_TOTAL_DELTA reduces RMSE from $108.67 (25.92% V_0) to $99.97 (23.85% V_0), a +8.01% paired relative reduction (+$8.70 USD, 95% CI [+5.32%, +10.71%], Holm-Bonferroni p_adj=3.00e-4), improving CVaR95 ($253.03 vs $273.85, ratio 0.9240x \u003c= 1.10x) at 91.98% coverage (\u003e= 85%). Alexander-Nogueira (2007, J. Banking \u0026 Finance 31(6):1839-1861) / Bartlett (2006) sign contrast is empirically confirmed: SURFACE_SSVI_STICKY_MONEYNESS loses by -15.87% ($125.91, bsm_wins_after_costs). Break-even half-spread exceeds 25 bps on R3 atm_call_63d (+$11.01 to +$2.56 across 0-25 bps), though edge drops below the 5% materiality floor at 25 bps (+1.75%, inconclusive) and 5 bps + $1/trade (+4.10%, inconclusive). Secondary no-trade bands (kappa_ww=0.5, h_fix=0.02) do not beat daily RMSE at 5 bps (-0.45% / -0.49%) but significantly improve RMSE at 25 bps (+4.30% WW band, +1.36% fixed band, p_holm=3.00e-4). Real rolling OE-80 calibration executes 369 CNCS fits + 749 SSVI fits (738 cache hits, 0/369 strike/maturity leaks, 319.95 s fit / 2590.93 s total wall time; peak_ram_mb=0.0 disclosed as unmeasured Windows fallback) and confirms CNCS_KNOT_DIAGNOSTIC failure ($235.34 RMSE, 9.59% coverage on R3) while full daily OE-80 SSVI beats periodic-5d and fast-wing proxies on the 5-path panel ($73.97 vs $89.14 / $89.18 vs BSM $99.00). Key failure boundaries documented: R1/R2 single options tie (inconclusive), R3/R5 portfolio_3leg fail tail guard due to support-exit hold_last (bsm_wins_after_costs, CVaR95 ratio 1.1586x / 1.1328x), R5 atm_call_63d fallback_cost = +$3.16 RMSE (78.19% coverage), and reconciled counterexample VAL Path 245 loses +$131.91 (-$161.56 vs -$29.66) despite 7.45x tighter wing price fit ($0.0347 vs $0.2588). Offline explorer verified (2,828,704 B HTML, 0 remote URLs, SHA-256 248661c344777e909d6a5c0d27f0b0671d85c4c54d5ae5cddda3641b7b0bf9de). Scoped strictly to simulated European replication; no real-market alpha or fair-value claim.",
+                            "evidence_refs":  [
+                                                  "docs/oe90_math_report.md",
+                                                  "docs/oe90_spec.md",
+                                                  "outputs/oe90_experiment/manifest.json",
+                                                  "outputs/oe90_experiment/dev_pilot_summary.json",
+                                                  "outputs/oe90_experiment/val_results_summary.json",
+                                                  "outputs/oe90_experiment/rolling_oe80_study.json",
+                                                  "outputs/oe90_experiment/recalibration_vs_approx.json",
+                                                  "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                                                  "outputs/oe90_explorer/oe90_hedging_explorer.html",
+                                                  "outputs/oe90_explorer/oe90_explorer_data.json"
+                                              ],
+                            "assumptions":  [
+                                                "Synthetic offline European cash-settled options under continuous carry (r=0.04, q=0.01, ACT/365); no American exercise, discrete dividends, live market data, or trading-edge claims.",
+                                                "manifest.json peak_ram_mb=0.0 is an unmeasured Windows ctypes/resource fallback, not actual zero memory usage.",
+                                                "Branch options-pricing/OE-90-dynamic-hedging is stacked on OE-80.1 parent commit 8fc6e71; all prior OE-10 through OE-80.1 disclosures remain intact."
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-29T09:48:28Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Verified verbatim metrics from executed outputs/oe90_experiment/ and outputs/oe90_explorer/; peak_ram_mb Windows fallback transparently disclosed; all OE-10..OE-80.1 disclosures preserved."
+}

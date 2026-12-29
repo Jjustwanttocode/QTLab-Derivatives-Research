@@ -1,0 +1,42 @@
+{
+    "task_id":  "OE-90-CORE",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-90 Ledger, Consistent Multi-Regime Dynamics \u0026 Policies",
+    "inputs":  [
+                   "docs/oe90_spec.md",
+                   "python/qtlab_research/oe80_surface.py",
+                   "python/qtlab_research/oe80_validator.py"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe90_ledger.py",
+                           "python/qtlab_research/oe90_dynamics.py",
+                           "python/qtlab_research/oe90_policies.py"
+                       ],
+    "artifact_paths":  [
+                           "python/qtlab_research/oe90_ledger.py",
+                           "python/qtlab_research/oe90_dynamics.py",
+                           "python/qtlab_research/oe90_policies.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Integrated and verified 30/30 with OE-90-VAL.",
+    "created_at":  "2026-12-29T08:20:54Z",
+    "updated_at":  "2026-12-29T08:36:03Z"
+}

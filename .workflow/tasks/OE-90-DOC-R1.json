@@ -1,0 +1,45 @@
+{
+    "task_id":  "OE-90-DOC-R1",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-90 R1 Math Report Update \u0026 R0-vs-R1 Comparison",
+    "inputs":  [
+                   "docs/oe90_math_report.md",
+                   "outputs/oe90_experiment/manifest.json",
+                   "outputs/oe90_experiment/val_results_summary.json",
+                   "outputs/oe90_experiment/rolling_oe80_study.json",
+                   "outputs/oe90_experiment/recalibration_vs_approx.json",
+                   "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                   "outputs/oe90_experiment_r0_archive/val_results_summary.json",
+                   "outputs/oe90_explorer/oe90_hedging_explorer.html"
+               ],
+    "file_ownership":  [
+                           "docs/oe90_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE90-RESULT-R1.json"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe90_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE90-RESULT-R1.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Committed docs/oe90_math_report.md; running R1 independent confirmations.",
+    "created_at":  "2026-12-29T10:49:59Z",
+    "updated_at":  "2026-12-29T10:55:25Z"
+}

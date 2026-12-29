@@ -1,0 +1,40 @@
+{
+    "history_id":  "HIST-20261229-105514-PROP-OE90-RESULT-R1-accept",
+    "timestamp":  "2026-12-29T10:55:14Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE90-RESULT-R1",
+                            "origin":  "researcher",
+                            "workstream":  "options-pricing",
+                            "record_type":  "verified_finding",
+                            "status":  "proposed",
+                            "title":  "OE-90 R1 Verified Results (Adaptive Heston Quad, Merton MV Oracle, Unified M^1 WW Bands)",
+                            "content":  "Clean R1 OE-90 research run after OE-90-CORR-R1 (8a28c44: adaptive log-mapped Heston quadrature up to n_quad=512, 21-point Gauss-Hermite merton_mv_delta oracle, unified M^1 whalley_wilmott_half_width_shares, fill_delay_steps=1 validator fix, SHA-256 bootstrap seeds, real non-zero ledger reconciliation residuals, R5 coverage_guard_enforced=false; R0 record 0163c29 preserved in outputs/oe90_experiment_r0_archive/; zero scipy/cvxpy; cpp_bsm_parity max diff 4.263e-14 across 15 samples) confirms headline_decision_state = surface_wins_after_costs on primary R3_HESTON_SV atm_call_63d at 5 bps ($0 fee, N=1000 paired VAL paths using the 2-point noisy FD fast_observable_wing_smile proxy, V_0=$419.21): SURFACE_SSVI_TOTAL_DELTA cuts RMSE from $108.67 (25.92% V_0) to $99.57 (23.75% V_0), a +8.37% paired relative reduction (+$9.10 USD, 95% CI [+5.76%, +11.05%], Holm-Bonferroni p_adj=3.00e-4), improving CVaR95 ($251.78 vs $273.85, ratio 0.9194x \u003c= 1.10x) at 95.82% coverage (\u003e= 85%, gap_risk=4.07, 2.63 wing_quote_unidentified steps/path). Alexander-Nogueira (2007, J. Banking \u0026 Finance 31(6):1839-1861) / Bartlett (2006, Wilmott Jul/Aug 2006 Issue 4 pp. 2-4) sign contrast holds: SURFACE_SSVI_STICKY_MONEYNESS loses by -15.75% ($125.78, bsm_wins_after_costs). R1 fixes restore both oracles as strict upper bounds: R3 ORACLE_REFERENCE drops from $105.89 to $98.77 ($79.97 otm_put, $85.93 portfolio_3leg), and R4 merton_mv_delta ORACLE_REFERENCE drops from $248.76 to $215.00 ($199.20 otm_put, $181.29 portfolio_3leg; CVaR95 down 24-34%). Break-even half-spread exceeds 25 bps on R3 atm_call_63d (+$11.15 to +$3.49 across 0-25 bps), compressing below 5% materiality at 25 bps (+2.38%, inconclusive) and 5bps_fee1 (+3.82%, inconclusive). Unified M^1 WW bands match planned inaction across BSM and SSVI (24.50 vs 24.10 at 5 bps; 34.98 vs 34.94 at 25 bps), do not beat daily RMSE at 5 bps (-0.52% / -0.65%), and win at 25 bps (ssvi_ww_band +4.17%, $136.89 vs $142.85, p_holm=3.00e-4; bsm_ww_band $140.57 vs $146.34). Real rolling OE-80 corroboration executes 369 CNCS + 749 SSVI fits (738 cache hits, 0/369 leaks, 306.86 s fit / 2613.41 s total; peak_ram_mb=0.0 disclosed as unmeasured Windows fallback), confirming R3 rolling SSVI (+9.43%), CNCS_KNOT_DIAGNOSTIC failure ($236.82 RMSE, 10.92% cov), and 5-path full daily SSVI superiority ($73.96 vs $87.45 fast-wing vs $89.14 periodic-5d vs $99.00 BSM). Key failure boundaries: R1/R2 single options tie; R3/R5 portfolio_3leg lose to BSM via wing_quote_unidentified hold_last (-6.01%/-9.37%, CVaR95 ratio 1.1683x/1.3085x); R5 atm_call_63d fallback_cost=+$3.35 (81.48% cov, coverage_guard_ok=null); reconciled counterexample VAL Path 490 loses +$113.73 (-$121.02 vs +$7.28, 7 wing_quote_unidentified steps, disc_tele=3.695e-13) despite 2.63x tighter wing fit ($0.0990 vs $0.2603); worst SSVI Path 692 loses -$558.99 vs -$562.18 (disc_tele=1.251e-12). R1 offline explorer verified: 2,841,761 B HTML (SHA-256 33a4f03ce343bc284d23ac6723d410c46640e9903d5d5b03ac2652d06e7efb75, 0 remote URLs), 4,692,996 B JSON (SHA-256 2990cc495a14f9de5d579b89676ef867be29862555786f2d10795c6bbcb88075). Scoped strictly to simulated European replication; no real-market alpha or fair-value claim.",
+                            "evidence_refs":  [
+                                                  "docs/oe90_math_report.md",
+                                                  "docs/oe90_spec.md",
+                                                  "outputs/oe90_experiment/manifest.json",
+                                                  "outputs/oe90_experiment/dev_pilot_summary.json",
+                                                  "outputs/oe90_experiment/val_results_summary.json",
+                                                  "outputs/oe90_experiment/rolling_oe80_study.json",
+                                                  "outputs/oe90_experiment/recalibration_vs_approx.json",
+                                                  "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                                                  "outputs/oe90_experiment/explorer_paths.json",
+                                                  "outputs/oe90_experiment_r0_archive/val_results_summary.json",
+                                                  "outputs/oe90_explorer/oe90_hedging_explorer.html",
+                                                  "outputs/oe90_explorer/oe90_explorer_data.json"
+                                              ],
+                            "assumptions":  [
+                                                "N=1,000 VAL surface sweeps use the observable 2-point noisy FD fast_observable_wing_smile proxy (0 oe80.calibrate_ssvi fits), separately corroborated by real rolling OE-80 SSVI/CNCS fits (369 CNCS + 749 SSVI, 0/369 leaks) and the 5-path daily-vs-periodic-vs-fast panel.",
+                                                "Synthetic offline European cash-settled options under continuous carry (r=0.04, q=0.01, ACT/365); multi-tenor portfolio_3leg closes surviving 126d leg at exact Q-model 63d mark; no American exercise, discrete dividends, live market data, or trading-edge claims.",
+                                                "manifest.json peak_ram_mb=0.0 is an unmeasured Windows ctypes/resource fallback, not actual zero memory usage.",
+                                                "Branch options-pricing/OE-90-dynamic-hedging is stacked on OE-80.1 parent commit 8fc6e71; R0 validation archive preserved at outputs/oe90_experiment_r0_archive/; all OE-10 through OE-80.1 disclosures remain intact."
+                                            ],
+                            "supersedes":  "PROP-OE90-RESULT",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-29T10:54:37Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Verified clean R1 metrics (adaptive Heston quadrature, merton_mv_delta, unified M^1 WW bands, real telescoping residuals), R0-vs-R1 comparison table, up-front proxy-tier disclosure, and refreshed explorer hashes."
+}

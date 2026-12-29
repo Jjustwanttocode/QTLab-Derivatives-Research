@@ -19,6 +19,10 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 > `OE-31` baseline, `oe40.book.v3` surface stress with `INV-7..9`, benchmark harness, and self-contained offline HTML
 > explorer) on local branch `options-pricing/OE-80-multi-expiry-surface-and-stress` (local only, not pushed / no PR; see
 > [docs/oe80_spec.md](docs/oe80_spec.md) and [docs/oe40_note.md](docs/oe40_note.md) §8).
+> **`OE-90`** adds a pre-registered synthetic dynamic hedging study under multi-expiry surfaces and transaction costs
+> (`oe90_ledger`, `oe90_dynamics`, `oe90_policies`, `oe90_validator`, `oe90_experiment`, and zero-URL offline HTML5
+> `oe90_explorer`) as a local research study on `options-pricing/OE-90-dynamic-hedging` (local only, not pushed / no PR;
+> see [docs/oe90_spec.md](docs/oe90_spec.md) and [docs/oe90_math_report.md](docs/oe90_math_report.md)).
 > `M2C` (SPY post-shock reversal) remains queued/backlog and not started.
 
 ## Milestone 1 & RC1–RC6 features
@@ -44,6 +48,7 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 | `qtlab_research.oe31_smile` (`OE-31`) | **Single-expiry smile fitting (`FLAT`, `QTV`, `SVI`) & no-arbitrage audit** (`H-OE31-1` supported: `QTV - FLAT = -5.328 bps` with `0` QTV butterfly failures; `SVI - QTV = +0.035 bps` null; observed vs fitted arbitrage strictly separated; pure-NumPy Zeliade/Nelder–Mead solver hardened in `RC5`; [docs/oe31_spec.md](docs/oe31_spec.md), [docs/oe31_note.md](docs/oe31_note.md)). |
 | `qtlab_research.oe60_release_demo` (`OE-60`) | **Integrated offline end-to-end release demo** (`data_provenance = "synthetic_offline_only"`, zero network/credentials/paid data, bitwise deterministic): exercises `OE-11` bridge parity, `OE-10` `K=108` IV flagging, `OE-30` chain eligibility, `OE-31` smile fitting, `OE-40`/`OE-70` portfolio risk + durable smile binding (`INV-1..6`), and optional `OE-20`/`OE-50`/`OE-51` engines, with strictly separate `--compare-cache` summary ([docs/oe60_release_report.md](docs/oe60_release_report.md)). |
 | `qtlab_research.oe80_*` (`OE-80`, local branch) | **Arbitrage-free multi-expiry European option surface engine & offline explorer** (pure NumPy, zero `scipy`/`cvxpy`): `oe80_lp_qp` (Mehrotra IPM LP/QP + Two-Phase Simplex with Farkas certificates), `oe80_surface` (`CNCS` strict Stage 1 feasibility / opt-in repair + Stage 2 smoothness QP + shared-variable book LP bounds, `SSVI` Theorem 4.1/4.2 challenger, read-only `OE31_LINEARTOTALVAR` baseline), `oe80_validator`, `oe80_fixtures` (`F1..F6` DEV/VAL), `oe80_benchmark` (dual qualification, 2-underlying `oe40.book.v3` 35-shock stress `INV-1..9`, 5 falsification traps), and `oe80_explorer` (zero-URL offline HTML5 explorer; [docs/oe80_spec.md](docs/oe80_spec.md)). |
+| `qtlab_research.oe90_*` (`OE-90`, local research study) | **Pre-registered synthetic dynamic hedging study under multi-expiry surfaces & transaction costs** (pure NumPy, zero `scipy`/`cvxpy`, `data_provenance = "synthetic_offline_only"`): `oe90_ledger` (exact 8-stage causal ledger, `L1`–`L6` proofs, delayed fill & `hold_last`), `oe90_dynamics` (`R1`–`R5` regimes, Albrecher-Heston CF & Merton jump pricers, withheld strike/maturity chain quotes), `oe90_policies` (analytic SSVI MV/SM total delta, `SurfaceCalibrationCache`, WW/fixed no-trade bands), `oe90_validator` (independent reconciler, 5 bug traps, Simpson/trapezoidal Heston & C++ BSM parity checks), `oe90_experiment` (`DEV` pilot sizing + clean `VAL` run + Holm–Bonferroni paired bootstrap + deterministic `replay`), and `oe90_explorer` (zero-URL offline HTML5 explorer; [docs/oe90_spec.md](docs/oe90_spec.md), [docs/oe90_math_report.md](docs/oe90_math_report.md)). |
 | `qtlab_research.demo_m1` | Prices an ATM 30-day call at the last forecast date using the 60d and 20d vol estimates ("Theoretical Scenario Values"), compares exact repricing with first-order Vega + Vomma convexity, and keeps realised-vol results in a separate "Retrospective Evaluation" section. |
 
 ## Repository map
@@ -52,8 +57,8 @@ identifiability diagnostics (`options-pricing`) and a Python SPY/equity volatili
 CMakeLists.txt            C++17 build (library, bsm_pricer_cli, oe51_mc_cli, 8 CTest suites: test_bsm, test_american, test_iv, test_cli_m2a, test_oe10_diagnostics, test_oe20_benchmark, test_oe50_discrete_div, test_oe51_mc)
 cpp/                      include/qtlab/{bsm,american,implied_vol,iv_diagnostics,fd_reference,discrete_div_fd,mc}.hpp, src/{bsm,american,implied_vol,iv_diagnostics,bsm_cli,fd_reference,discrete_div_fd,mc,oe51_mc_cli}.cpp, tests/{test_bsm,test_american,test_iv,test_cli_m2a,test_oe10_diagnostics,test_oe20_benchmark,test_oe50_discrete_div,test_oe51_mc}.cpp
 pyproject.toml            Python package `qtlab-research` (src layout: python/)
-python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, oe60_release_demo, oe80_{lp_qp,surface,validator,fixtures,benchmark,explorer}, fixtures/
-python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, OE-60 offline release demo, OE-70 reliability, OE-80 multi-expiry surface & portfolio stress, real-binary integration)
+python/qtlab_research/    alpaca_client, volatility_study, pricer_bridge, demo_m1, nyse_calendar, m1b_*, m1c_*, m1d_*, m2a_*, m2b_*, oe20_benchmark, oe21_*, oe30_*, oe31_*, oe40_risk, oe50_discrete_div, oe51_mc_study, oe60_release_demo, oe80_{lp_qp,surface,validator,fixtures,benchmark,explorer}, oe90_{ledger,dynamics,policies,validator,experiment,explorer}, fixtures/
+python/tests/             pytest suite (M1/M1B–M1D, M2A, M2B, OE-11/OE-10, OE-20/OE-50/OE-51, OE-21/OE-30, OE-40/OE-31, OE-60 offline release demo, OE-70 reliability, OE-80 multi-expiry surface & portfolio stress, OE-90 dynamic hedging & offline explorer, real-binary integration)
 tests/fixtures/oe20/      pinned upstream QuantLib d3c77695 reference vectors (LF-pinned via .gitattributes)
 python/scripts/           make_offline_fixture.py, make_m1b_offline_fixture.py (regenerate the synthetic fixtures)
 docs/                     m1_*, m1b/m1c/m1d, m2a_*, m2b_*, oe00_release_map.md, oe11_batch_benchmark.md, oe10_*, oe20_*, oe21_*, oe30_*, oe31_*, oe40_*, oe50_*, oe51_*, oe60_release_report.md, release_replay_plan.md, reports/*.pdf
@@ -434,6 +439,28 @@ $env:QTLAB_PRICER_BIN = "$PWD\build\Release\bsm_pricer_cli.exe"
 ```
 
 > **Branch status:** `OE-80` is implemented on local branch `options-pricing/OE-80-multi-expiry-surface-and-stress` (base `main` @ `83969e3`, local only — not pushed / no PR). See [docs/oe80_spec.md](docs/oe80_spec.md) and [docs/oe40_note.md](docs/oe40_note.md) §8.
+
+### 15. Run OE-90 synthetic dynamic hedging study & offline explorer (Local Research Study)
+
+`OE-90` evaluates forecast-free dynamic hedging policies (`BSM_OBSERVED_IV`, `SURFACE_SSVI_TOTAL_DELTA`,
+`SURFACE_SSVI_STICKY_MONEYNESS`, `CNCS_KNOT_DIAGNOSTIC`, `DEV_MINVAR_SURFACE`, plus isolated `ORACLE_REFERENCE`) across
+five synthetic regimes (`R1`–`R5`), single options and a 3-leg multi-tenor portfolio, transaction-cost sweeps, and
+DEV-selected Whalley–Wilmott / fixed no-trade bands (`data_provenance = "synthetic_offline_only"`, zero `scipy`/`cvxpy`):
+
+```powershell
+$env:PYTHONPATH = "$PWD\python"
+$env:OMP_NUM_THREADS = "2"; $env:OPENBLAS_NUM_THREADS = "2"; $env:MKL_NUM_THREADS = "2"
+# Smoke or full pre-registered DEV->VAL research run
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe90_experiment --config smoke --out .\outputs\oe90_experiment
+# Deterministic single-path replay against frozen manifest.json
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe90_experiment replay --manifest .\outputs\oe90_experiment\manifest.json --path-id 0 --regime R3_HESTON_SV --policy SURFACE_SSVI_TOTAL_DELTA
+# Generate 100% self-contained offline HTML5 explorer (zero http/https URLs)
+.\.venv\Scripts\python.exe -B -m qtlab_research.oe90_explorer --data-dir .\outputs\oe90_experiment --out .\outputs\oe90_explorer
+# OE-90 ledger, dynamics, validator, experiment & explorer pytest suites
+.\.venv\Scripts\python.exe -B -m pytest python\tests\test_oe90_ledger_and_dynamics.py python\tests\test_oe90_hedging_and_explorer.py -v
+```
+
+> **Branch status:** `OE-90` is a local research study on `options-pricing/OE-90-dynamic-hedging` (local only — not pushed / no PR). See [docs/oe90_spec.md](docs/oe90_spec.md) and [docs/oe90_math_report.md](docs/oe90_math_report.md). All prior `OE-10`–`OE-80` methodological disclosures remain intact.
 
 ## Safety and scope notes
 

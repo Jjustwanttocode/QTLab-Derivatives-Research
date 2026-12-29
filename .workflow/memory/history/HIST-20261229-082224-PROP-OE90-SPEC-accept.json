@@ -1,0 +1,26 @@
+{
+    "history_id":  "HIST-20261229-082224-PROP-OE90-SPEC-accept",
+    "timestamp":  "2026-12-29T08:22:24Z",
+    "actor":  "lead",
+    "action":  "accept",
+    "proposal_before":  {
+                            "id":  "PROP-OE90-SPEC",
+                            "origin":  "researcher",
+                            "workstream":  "options-pricing",
+                            "record_type":  "decision",
+                            "status":  "proposed",
+                            "title":  "OE-90 Frozen Dynamic Hedging Protocol",
+                            "content":  "Primary: R3_HESTON_SV, common initial funding V_0, 5 bps baseline (0/2/5/10/25 sweep), \u003e=5% paired RMSE reduction + 95% bootstrap CI + Holm-Bonferroni, CVaR95 \u003c= 1.10x, coverage \u003e= 85%, Alexander \u0026 Nogueira (2007) Vol 31(6):1839-1861, SURFACE_SSVI_TOTAL_DELTA vs Delta_SM sign separation.",
+                            "evidence_refs":  [
+                                                  "docs/oe90_spec.md"
+                                              ],
+                            "assumptions":  [
+
+                                            ],
+                            "supersedes":  "",
+                            "conflicts_with":  "",
+                            "timestamp":  "2026-12-29T08:22:22Z",
+                            "version":  1
+                        },
+    "resolution_note":  "Verified primary citations, Delta_MV vs Delta_SM sign derivation, disjoint DEV/VAL seeds, and explicit no_winner_inconclusive state before any VAL run."
+}

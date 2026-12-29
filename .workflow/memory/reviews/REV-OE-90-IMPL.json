@@ -1,0 +1,46 @@
+{
+    "review_id":  "REV-OE-90-IMPL",
+    "task_id":  "OE-90-REV-IMPL",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "e0a10957-6000-4e32-9572-02a06b9ce418",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "SCOPE_OK: git diff --name-only 8fc6e71..0163c29 touches strictly 12 files (README.md, ROADMAP.md, docs/oe90_spec.md, docs/oe90_math_report.md, 6 oe90_*.py modules, 2 test_oe90_*.py files); zero edits to cpp/, CMakeLists.txt, oe31_smile.py, or OE-80 modules; zero scipy/cvxpy imports; zero tracked outputs/; zero private paths/emails/handoff filenames in OE-90 source/tests/docs.",
+                     "PRIMARY_PATH_OK: All 37 OE-90 pytest checks pass with QTLAB_REQUIRE_REAL_PRICER=1 (L1-L6 exact hand checks, H1-H5 traps, 5 accounting bug traps, causality/non-anticipation, C++ bsm_pricer_cli parity, Simpson/trapezoidal Heston oracle, SSVI analytic skew/delta FD checks, deterministic replay, and offline explorer tests). Headline R3_HESTON_SV atm_call_63d 5bps_fee0 comparison (band_mode=none, fill_delay_steps=0) is unaffected by D1-D5.",
+                     "MEDIUM_D1_WW_BAND_ASYMMETRY: oe90_experiment.py::_apply_schedule_and_band (lines 321-325) multiplies unit-gamma WW band by gross_units (scales as gross_units^1), whereas oe90_policies.py::_apply_band_and_schedule (lines 336-339) places book_gamma_shares inside (Gamma^2)^(1/3) (scales as gross_units^(2/3)). Because ssvi_ww_band uses oe90_experiment._apply_schedule_and_band while bsm_ww_band uses oe90_policies.build_policy, ssvi_ww_band gets a 100^(1/3)=4.64158883x wider band than bsm_ww_band on atm_call_63d (and 400^(1/3)=7.368x on portfolio_3leg), skewing val_results_summary.json matched_counterfactuals and docs/oe90_math_report.md section 5.3.",
+                     "MEDIUM_D2_DELAY1_RECONCILER_FALSE_REJECT: In oe90_ledger.py (lines 328-365) with fill_delay_steps=1, events[k].decision_status records step k newly emitted decision while events[k].trade_shares executes step k-1 queued pending decision. Thus a valid unavailable_signal (or planned_inaction) immediately after a rebalance yields events[1]=(unavailable_signal, trade_shares=50.0, model_available=True). oe90_validator.py::reconcile_ledger_export (lines 582-598) rejects this valid ledger with trade_during_unavailable_signal. Also oe90_validator.py line 1353 comment is stale relative to actual k-1-\u003ek delayed-fill indexing.",
+                     "LOW_D3_HASH_BOOTSTRAP_SEED: oe90_experiment.py line 1188 computes bootstrap seed via built-in hash(), which changes with PYTHONHASHSEED (non-deterministic cross-process bootstrap p-values/CIs in val_results_summary.json). Use hashlib.sha256 as in _path_rng and _wing_rng.",
+                     "LOW_D4_MAX_ABS_DIFF_KEY_MISMATCH: oe90_experiment.py lines 1633 and 1839 read rec.get(\"max_abs_diff\", 0.0), which does not exist in reconcile_ledger_export output (keys: ok, parameters_used, recomputed, violation_codes, violations). Silently reports max_abs_diff=0.0 in counterexample_and_worst_paths.json, explorer_paths.json, replay_path, and docs/oe90_math_report.md section 7 instead of rec[\"recomputed\"][\"max_step_residual_usd\"] / discounted_telescoping_residual_usd.",
+                     "LOW_D5_HESTON_XI_ZERO_GUARD: oe90_dynamics.py::heston_option_and_mv_delta (lines 399-410) lacks the xi \u003c= 1e-5 BSM-limit guard present in heston_calls_vectorized_albrecher, raising ZeroDivisionError on xi=0.0.",
+                     "NOTE_N1_PORTFOLIO_3LEG_REPLAY: replay_path on portfolio_3leg reports export.discounted_error_usd=-10.8635 (intrinsic payoff on surviving 126d leg at t=0.25) alongside effective_discounted_error_usd=+6.4390 (exact Q-model closeout mark). Document clearly for CLI callers.",
+                     "NOTE_N2_WINDOWS_PEAK_RAM: manifest.json peak_ram_mb=0.0 due to Windows ctypes GetProcessMemoryInfo fallback; already disclosed in docs/oe90_math_report.md section 6.1.",
+                     "NOTE_N3_PATH245_UNAVAILABLE_REASON: On R3 atm_call_63d Path 245, the 12 unavailable_signal steps in the fast_observable_wing_smile tier are wing_quote_unidentified(leg=atm_c63) (deep-ITM call IV inversion hitting lower bound), not OE-80 outside_strike_mesh; clarify wording in docs/oe90_math_report.md section 7.1.",
+                     "NOTE_N4_REPORT_CLI_PATH: docs/oe90_math_report.md line 299 references cpp/build/Release/bsm_pricer_cli.exe, which does not exist; actual binary path is build/Release/bsm_pricer_cli.exe.",
+                     "NOTE_N5_CNCS_CADENCE_AND_EXPLORER_OK: CNCS_KNOT_DIAGNOSTIC runs at rebalance_every=cad while SSVI uses periodic daily shape carry-forward (clearly commented). On-disk outputs/oe90_explorer/oe90_hedging_explorer.html verified 2828704 bytes, SHA256=248661C344777E909D6A5C0D27F0B0671D85C4C54D5AE5CDDDA3641B7B0BF9DE, 0 http/https URLs, 0 privacy hits, valid embedded JSON with headline surface_wins_after_costs. abs(V_0) normalization verified consistent across ledger/validator/experiment (long call E=-2.5 -\u003e -50.0% of abs(V_0)). _clean_decision_dust verified (5e-13/-5e-13-\u003e0.0, 2e-12 unchanged). Invalid inputs all raise ValueError."
+                 ],
+    "reproducible_defects":  [
+                                 "D1 [MEDIUM] oe90_experiment.py:321-325 vs oe90_policies.py:336-339: matched tau=0.24, S=K=100, r=0.04, q=0.01, sigma=0.20, bps=5, kappa=0.5 gives hw_pol=0.53241544 vs hw_exp=2.47125355 (ratio=4.64158883 == 100^(1/3)). In val_results_summary.json R3 atm_call_63d 5bps_fee0, ssvi_ww_band planned_inaction=21.947 (trades=37.001, cost=16.94) vs bsm_ww_band planned_inaction=7.98 (trades=55.842, cost=18.63).",
+                                 "D2 [MEDIUM] oe90_ledger.py:328-365 vs oe90_validator.py:582-598: fill_delay_steps=1 with dec(0)=rebalance(50), dec(1)=unavailable_signal, dec(2)=rebalance(70) emits events=[(0,rebalance,0.0,True),(1,unavailable_signal,50.0,True),(2,rebalance,0.0,False),(3,expiry_liquidate,-50.085072290959076,True)]; reconcile_ledger_export returns ok=False, violations=[trade_during_unavailable_signal].",
+                                 "D3 [LOW] oe90_experiment.py:1188: hash-derived bootstrap seed changes across PYTHONHASHSEED: 1-\u003e20272709, 2-\u003e20305784, 42-\u003e20318231.",
+                                 "D4 [LOW] oe90_experiment.py:1633,1839: reconcile_ledger_export has no top-level max_abs_diff key; counterexample_and_worst_paths.json reports max_abs_diff=0.0 on Path 245 and Path 692 while ledger max_reconcile_residual_usd is 4.263e-13 and 1.251e-12 (discounted_telescoping_residual_usd is 4.547e-13 and 1.137e-12).",
+                                 "D5 [LOW] oe90_dynamics.py:399-410: heston_option_and_mv_delta(100,100,0.25,0.04,0.01,0.04,2.0,0.04,0.0,-0.70) raises ZeroDivisionError: float division by zero."
+                             ],
+    "evidence_refs":  [
+
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git branch --show-current; git status --short; git diff --stat 8fc6e7133d602f0c22b6ebc2eea3e0ef5e12c4e0..0163c298f3297e0ab993545b4125322e5b0dd9cc",
+                              "git diff --name-only 8fc6e7133d602f0c22b6ebc2eea3e0ef5e12c4e0..0163c298f3297e0ab993545b4125322e5b0dd9cc; git ls-files outputs/ docs/oe90* python/qtlab_research/oe90* python/tests/test_oe90*",
+                              "Select-String leak/dependency/URL scan across all oe90_*.py, test_oe90_*.py, README.md, ROADMAP.md, docs/oe90_spec.md, docs/oe90_math_report.md",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cREPO_ROOT\u003e\\build\\Release\\bsm_pricer_cli.exe PYTHONPATH=\u003cREPO_ROOT\u003e\\python \u003cREPO_ROOT\u003e\\..\\repo\\.venv\\Scripts\\python.exe -B -m pytest -q -ra python/tests/test_oe90_ledger_and_dynamics.py python/tests/test_oe90_hedging_and_explorer.py",
+                              "Independent adversarial probe executed from \u003cTEMP\u003e\\oe90_impl_probe.py (deleted after run) covering D1-D5, invalid inputs, long-option abs(V_0), _clean_decision_dust, portfolio_3leg replay, Path 245 deterministic replay, and on-disk explorer HTML audit",
+                              "Inline matched-tau=0.24 WW band ratio check and reconcile_ledger_export residual inspection on Path 245 and Path 692"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-29T09:56:30Z",
+    "version":  1
+}
