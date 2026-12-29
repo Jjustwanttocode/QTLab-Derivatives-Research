@@ -1,0 +1,42 @@
+{
+    "task_id":  "OE-80-1-FIX-R1",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "running",
+    "correction_round":  1,
+    "title":  "OE-80.1 R1 Fix for DEF-OE80-1-IMPL-01 and Minor Notes",
+    "inputs":  [
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe80_validator.py",
+                   "docs/oe80_math_report.md"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/qtlab_research/oe80_validator.py",
+                           "python/tests/test_oe80_handchecks_and_validator.py",
+                           "python/tests/test_oe80_surface_and_portfolio.py",
+                           "docs/oe80_math_report.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "builder applying DEF-OE80-1-IMPL-01 fix on oe80-1-r1.",
+    "created_at":  "2026-12-29T08:06:59Z",
+    "updated_at":  "2026-12-29T08:07:13Z"
+}

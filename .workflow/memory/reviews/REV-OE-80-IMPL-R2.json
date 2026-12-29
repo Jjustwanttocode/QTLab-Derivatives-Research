@@ -1,0 +1,37 @@
+{
+    "review_id":  "REV-OE-80-IMPL-R2",
+    "task_id":  "OE-80-REV-IMPL-R2",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "a20fe8b7-e4d0-4d6a-a10d-776076433b60",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "PASS (core OE-80.1 real-pricer \u0026 math scope): Audited full diff 67d819aaac4418788c4fa07246a851b9e7edd062..5595196afe3bee31bcffd3dfe4cc489e683525d6 across all 7 changed files (commits 31db111 and 5595196). Zero edits to cpp/, CMakeLists.txt, or python/qtlab_research/oe31_smile.py; zero scipy/cvxpy imports; zero private paths/emails/handoff filenames; zero position-ID/order/quantity/171-172-173 heuristics in python/qtlab_research/.",
+                     "PASS (targeted real-pricer tests): pytest -q -ra python/tests/test_oe80_handchecks_and_validator.py python/tests/test_oe80_surface_and_portfolio.py with OMP_NUM_THREADS=2, OPENBLAS_NUM_THREADS=2, MKL_NUM_THREADS=2, QTLAB_REQUIRE_REAL_PRICER=1, QTLAB_PRICER_BIN=\u003cREPO_ROOT\u003e\\build\\Release\\bsm_pricer_cli.exe, PYTHONPATH=\u003cREPO_ROOT\u003e\\python -\u003e 88 passed in 175.34s (0:02:55).",
+                     "PASS (independent math \u0026 witness reproduction): Independently reproduced SYN_A (-10%, 0 pt) sticky_strike shifted-knot flat-shelf positive slope (m=0, j=6: x=1.15-\u003e1.2778, c=3.3059e-4-\u003e9.3636e-7, iv=0.264609; j=7: x=1.22-\u003e1.3556, c=3.3059e-4-\u003e4.9026e-6, iv=0.357887; slope=5.099411e-05; max_slope_viol=8.610834e-05), exact 171/172/173 call butterfly witness table (Base resid=+9.331e-14, SS(0,+1) bfly=-0.271450 resid=+9.067e-06, SS(0,+5) bfly=-1.337383 resid=+4.467e-05, SS(+10,0) bfly=-4.091718 resid=+1.242e-04, SS(+10,+5) bfly=-5.023563 resid=+1.525e-04, SM(+10,0) bfly=+11.158227 resid=-3.388e-04), benchmark counts (sticky_moneyness 20 ok / 15 incomplete, 129 unusable, (+5,+5) localized 3-leg repriced_butterfly viol=1.561e-05; sticky_strike 13 ok / 22 incomplete, 198 unusable, all INV-1..9 True), and Taylor separation on (-10,0)/(-10,+5) SS and (+5,+5) SM.",
+                     "PASS (localization, invariance, cache isolation, parity/calendar/left-anchor, INV-8 tamper): Verified mixed call/put unequal-spacing butterfly (170.5/171.8/173.5) clears unit_price/value_usd/exact_pnl_usd/batch Greeks while preserving vol_shocked and leaving T_180 and SYN_B ok; calendar T_75/T_180 violation leaves T_365 ok; 5 random order/ID/quantity permutations match identically; SM/SS order reversal at (-10,0) has zero cross-convention cache pollution; stressed_cache keys include (surface_id, sha256, round(s_ratio,12), vol_pts, stickiness) and cal_cache keys include (surface_id, sha256); near-duplicate strikes (dx=6.7e-14, dc=6.7e-6), left-anchor butterfly, left-anchor calendar chord, BadBridge(inf/neg/above_F), and INV-8 tampered (0,0)/(5,0) mid calls (+5.00 USD and +0.001 USD above chord) are all caught.",
+                     "DEF-OE80-1-IMPL-01 (medium, blocking per audit-scope item 4): Non-finite (NaN) repriced unit_price bypasses _audit_repriced_surface_cohorts (oe40_risk.py:1425-1460), standalone oe80_validator.audit_repriced_scenario_outputs (oe80_validator.py:1763-1767), INV-5 (oe40_risk.py:3742), and INV-8. Missing/non-finite unit_price with ok=True (None/NaN/inf) is silently skipped in audit_repriced_scenario_outputs (returns ok=True, n_records_checked=0). Not triggered by current strict-JSON real-pricer benchmark outputs, but violates the defensive invariant that no invalid returned mark can claim ok.",
+                     "NOTE-OE80-1-IMPL-02 (low, non-blocking): Tail calendar dominance for x_a \u003e x_{b,max} (c_a \u003e c_{b,max}) is not checked in _audit_repriced_surface_cohorts (oe40_risk.py:1536) or audit_repriced_scenario_outputs (oe80_validator.py:1918), which guard on xb_arr[0] \u003c= xa \u003c= xb_arr[-1]. Matches docs/oe80_spec.md section 4.3 convex-chord specification, zero false positives; easy monotonic-tail strengthening.",
+                     "NOTE-OE80-1-IMPL-03 (low, non-blocking): _check_inv6_model_binding (oe40_risk.py:3853-3864) allows cohort_invalidated rows without checking unit_price is None, value_usd is None, and exact_pnl_usd is None (synthetic repriced_fake row with unit_price=12.5133 passed INV-6 with n_status_mismatches=0). Cannot let an invalid mark claim ok=True.",
+                     "NOTE-OE80-1-IMPL-04 (info, non-blocking): Direct edge cases: _audit_stressed_surface (oe40_risk.py:1316-1326) treats unknown stickiness strings as sticky_moneyness in its else branch (blocked earlier by validate_book); round(s_ratio, 12) collides for s_ratio differing by 2e-13 (unreachable on integer SPOT_SHOCKS_PCT); low-vega unidentified knots clamp to intrinsic max(0, 1-x_sh) (verified 0 such knots with c-lb \u003e 1e-8 exist in SYN_A); audit_repriced_scenario_outputs cohort key omits surface_sha256 (unique surface_id within BookSpec)."
+                 ],
+    "reproducible_defects":  [
+                                 "DEF-OE80-1-IMPL-01 [medium]: python/qtlab_research/oe40_risk.py:1425-1460 (_audit_repriced_surface_cohorts) omits math.isfinite(p_u) so NaN gives max(0.0, lb - nan, nan - 1.0)==0.0; python/qtlab_research/oe80_validator.py:1763-1767 (audit_repriced_scenario_outputs) silently skips ok=True rows with unit_price=None|NaN|inf; python/qtlab_research/oe40_risk.py:3742 (INV-5) evaluates nan \u003e tol as False. Repro (\u003cTEMP\u003e probe, deleted after): BadBridge returning {ok:True, price:nan} on SYN_A (+5%, 0 pt) yields batch ok=True status=in_common_support unit_price=nan, scenario_positions ok=True unit_price=nan value_usd=nan, scenario_status=ok exact_pnl_usd=nan, INV-5=True, INV-6=True, INV-8=True, repriced_scenario_audit.ok=True (all_passed=False via another invariant); direct audit_repriced_scenario_outputs([{ok:True, unit_price:None|nan|inf,...}]) returns ok=True n_records_checked=0. Fix: invalidate non-finite p_u in _audit_repriced_surface_cohorts, flag ok=True with missing/non-finite unit_price in audit_repriced_scenario_outputs, and guard math.isfinite in INV-5."
+                             ],
+    "evidence_refs":  [
+                          "git_head=5595196afe3bee31bcffd3dfe4cc489e683525d6",
+                          "diff_range=67d819aaac4418788c4fa07246a851b9e7edd062..5595196afe3bee31bcffd3dfe4cc489e683525d6",
+                          "pytest_targeted=88_passed_in_175.34s_real_pricer",
+                          "temp_probe=\u003cTEMP\u003e/probe_oe80_1_impl_r2.py_and_probe2_oe80_1.py_(executed_and_deleted)",
+                          "independence=REV-OE-80-DOM-R2.json_not_read"
+                      ],
+    "commands_executed":  [
+
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-29T08:04:58Z",
+    "version":  1
+}

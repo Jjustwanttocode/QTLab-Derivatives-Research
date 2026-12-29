@@ -1,0 +1,36 @@
+{
+    "review_id":  "REV-OE-80-IMPL-R2-D1",
+    "task_id":  "OE-80-REV-IMPL-R2-D1",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "a20fe8b7-e4d0-4d6a-a10d-776076433b60",
+    "independent_initial":  false,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS (delta diff \u0026 hygiene): Audited full diff 5595196afe3bee31bcffd3dfe4cc489e683525d6..b5dd28647fa3a8e3af17fde6f2efa66bee7dbb44 across all 5 changed files (+229 / -50). Minimal, targeted changes; prior review JSONs untouched; zero private paths/emails/banned imports.",
+                     "CLOSED DEF-OE80-1-IMPL-01: Verified BadBridge returning {ok:True, price:nan|inf|-inf|None} on SYN_A (+5%, 0 pt) yields batch ok=False unit_price=None reason=repriced_nonfinite_price, scenario_positions ok=False, scenario_status=incomplete, INV-5=True, INV-6=True, INV-8=True. Verified standalone oe80_validator.audit_repriced_scenario_outputs flags ok=False (n_records_checked=1, type=nonfinite_or_missing_price) for price=None/nan/inf/-inf, non-finite metadata (strike=nan, spot_shocked=inf, rate=nan, dividend=-inf), DF==0.0 (r=q=100, T=8), and overflow c_sh (unit_price=1e308, r=q=5, T=20). Verified direct _audit_repriced_surface_cohorts catches DF==0.0 (repriced_nonfinite_df) and overflow c_sh (repriced_nonfinite_price). Verified direct INV-5 rejects raw NaN value_usd (passed=False).",
+                     "CLOSED NOTE-OE80-1-IMPL-03: Verified _check_inv6_model_binding (oe40_risk.py:3895-3897) rejects tampered cohort_invalidated (0, +5) rows retaining unit_price=1.23, value_usd=123.0, or exact_pnl_usd=-5.0 (each gives passed=False, n_status_mismatches=1).",
+                     "PASS (targeted real-pricer pytest): pytest -q -ra python/tests/test_oe80_handchecks_and_validator.py python/tests/test_oe80_surface_and_portfolio.py with OMP_NUM_THREADS=2, OPENBLAS_NUM_THREADS=2, MKL_NUM_THREADS=2, QTLAB_REQUIRE_REAL_PRICER=1, QTLAB_PRICER_BIN=\u003cREPO_ROOT\u003e\\build\\Release\\bsm_pricer_cli.exe, PYTHONPATH=\u003cREPO_ROOT\u003e\\python -\u003e 96 passed in 103.83s (0:01:43).",
+                     "PASS (docs/oe80_math_report.md): Header, executive summary item 3 (SM 20 ok / 15 incomplete, SS 13 ok / 22 incomplete, invalid_stressed_surface), and section 5.1 column header (Norm. Slopes dc/dx [s_L, s_R]) are clean and consistent with verified benchmark outputs and unchanged 5595196 explorer hashes.",
+                     "NOTE (non-blocking, carried forward / info): NOTE-OE80-1-IMPL-02 (low: tail calendar dominance for x_a \u003e x_{b,max} not checked; matches docs/oe80_spec.md section 4.3) and NOTE-OE80-1-IMPL-04 (info: direct-call edge cases) remain non-blocking. Additional info note NOTE-OE80-1-IMPL-D1-01: extreme rate=800.0, expiry=1.0 raises OverflowError inside math.exp((r - q) * T) in audit_repriced_scenario_outputs (oe80_validator.py:1817) - fails loudly rather than silently passing."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "git_head=b5dd28647fa3a8e3af17fde6f2efa66bee7dbb44",
+                          "diff_range=5595196afe3bee31bcffd3dfe4cc489e683525d6..b5dd28647fa3a8e3af17fde6f2efa66bee7dbb44",
+                          "pytest_targeted=96_passed_in_103.83s_real_pricer",
+                          "delta_probes=\u003cTEMP\u003e/probe_delta_b5dd286*.py_(executed_and_deleted)",
+                          "closed_defects=DEF-OE80-1-IMPL-01",
+                          "NOTE-OE80-1-IMPL-03"
+                      ],
+    "commands_executed":  [
+
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-29T08:18:09Z",
+    "version":  1
+}
