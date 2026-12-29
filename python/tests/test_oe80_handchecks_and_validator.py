@@ -805,3 +805,14 @@ def test_audit_repriced_scenario_outputs_catches_all_five_arbitrage_classes():
     rep_cc = val.audit_repriced_scenario_outputs(recs_cc, tol=1e-7)
     assert rep_cc["ok"] is False
     assert any(v["type"] == "calendar_chord" for v in rep_cc["violations"])
+
+
+@pytest.mark.parametrize("bad_price", [None, float("nan"), float("inf"), float("-inf")])
+def test_audit_repriced_scenario_outputs_flags_nonfinite_or_missing_price_when_ok(bad_price):
+    recs = [r for r in _make_bsm_repriced_records(strikes=(150.0,), expiries=(0.25,)) if r["option_type"] == "call"]
+    recs[0]["ok"] = True
+    recs[0]["unit_price"] = bad_price
+    rep = val.audit_repriced_scenario_outputs(recs, tol=1e-7)
+    assert rep["ok"] is False
+    assert rep["n_records_checked"] == 1
+    assert any(v["type"] == "nonfinite_or_missing_price" for v in rep["violations"])

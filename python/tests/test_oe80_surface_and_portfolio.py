@@ -764,3 +764,95 @@ def test_post_pricing_cohort_catches_parity_and_calendar_chord_violations() -> N
 
     b_cal = oe40._evaluate_positions_batch(bk_cal, _InvertedCalBridge(), {"SYN_A": 5}, {"SYN_A": 0})
     assert all(not r["ok"] and r["shocked_curve_status"] == "invalid_stressed_surface" and "repriced_calendar_" in r["shocked_reason"] for r in b_cal)
+
+
+@pytest.mark.parametrize("bad_price", [float("nan"), float("inf"), None])
+def test_nonfinite_or_none_pricer_output_caught_by_cohort_audit_and_invariants(bad_price: object) -> None:
+    _, smap, surf_a, e_75 = _build_syn_a_butterfly_book(stickiness="sticky_moneyness")
+    raw = {
+        "schema_version": oe40.SURFACE_BOOK_SCHEMA_VERSION,
+        "valuation_label": "OE80_1_R1_BAD_PRICE",
+        "valuation_date": surf_a.valuation_date,
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": float(surf_a.spot), "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}},
+        "positions": [
+            {
+                "id": "ATM_CALL",
+                "underlying": "SYN_A",
+                "instrument": "option",
+                "type": "call",
+                "exercise": "european",
+                "strike": round(float(e_75["F"]), 2),
+                "expiry": float(e_75["T_years"]),
+                "expiry_date": str(e_75["expiry_date"]),
+                "quantity": 1,
+                "multiplier": 100,
+                "vol_source": "surface:SYN_A_CNCS_DEV",
+                "smile_stickiness": "sticky_moneyness",
+            }
+        ],
+    }
+    bk = oe40.validate_book(raw, surfaces=smap)
+
+    class _BadBridge:
+        def run(self, requests, raise_on_error: bool = False):  # type: ignore[no-untyped-def]
+            out = []
+            for req in requests:
+                # Inject bad_price whenever spot is shocked to +10% while base & other spot shocks price normally
+                if abs(req["spot"] - 1.10 * surf_a.spot) < 1e-6:
+                    out.append({"ok": True, "price": bad_price, "delta": 0.5, "gamma": 0.01, "vega": 0.2})
+                else:
+                    p = val.bsm_call_price(req["spot"], req["strike"], req["expiry"], req["rate"], req["dividend"], req["vol"])
+                    out.append({"ok": True, "price": p, "delta": 0.5, "gamma": 0.01, "vega": 0.2})
+            return out
+
+    # 1. Direct _audit_repriced_surface_cohorts catches bad_price on ok=True row
+    b_rows = oe40._evaluate_positions_batch(bk, _BadBridge(), {"SYN_A": 10}, {"SYN_A": 0})
+    assert b_rows[0]["ok"] is False
+    assert b_rows[0]["unit_price"] is None and b_rows[0]["value_usd"] is None
+    assert b_rows[0]["shocked_curve_status"] == "invalid_stressed_surface"
+    assert "repriced_nonfinite_price" in b_rows[0]["shocked_reason"]
+
+    # 2. Full evaluate_book marks (+10, 0) incomplete with exact_pnl_usd=None and passes INV-5, INV-6, INV-8
+    out = oe40.evaluate_book(bk, _BadBridge(), run_invariants=True)
+    sc_10_0 = out.scenarios[
+        (out.scenarios["scope"] == "joint_total")
+        & (out.scenarios["spot_shock_pct"] == 10)
+        & (out.scenarios["vol_shock_pts"] == 0)
+    ].iloc[0]
+    assert sc_10_0["scenario_status"] == "incomplete"
+    assert sc_10_0["exact_pnl_usd"] is None or (isinstance(sc_10_0["exact_pnl_usd"], float) and math.isnan(sc_10_0["exact_pnl_usd"]))
+    assert out.invariants["INV-5"]["passed"] is True
+    assert out.invariants["INV-6"]["passed"] is True
+    assert out.invariants["INV-8"]["passed"] is True
+
+    # 3. Direct INV-5 guard rejects raw NaN even if cohort audit were bypassed
+    base_rows = oe40._evaluate_positions_batch(bk, _BadBridge(), {"SYN_A": 0}, {"SYN_A": 0})
+    _, scen_pos_rows = oe40.run_scenarios(bk, base_rows, _BadBridge())
+    scen_pos_nan = copy.deepcopy(scen_pos_rows)
+    scen_pos_nan[(10, 0)][0]["value_usd"] = float("nan")
+    scen_pos_nan[(10, 0)][0]["ok"] = True
+    inv5_nan = oe40._check_inv5_sum_of_legs(bk, scen_pos_nan, _BadBridge())
+    assert inv5_nan["passed"] is False
+
+
+def test_inv6_rejects_tampered_cohort_invalidated_row_with_non_none_price() -> None:
+    pbin = _require_real_pricer()
+    bridge = BatchPricerBridge(pbin)
+    raw, smap, _, _ = _build_syn_a_butterfly_book(stickiness="sticky_strike")
+    bk = oe40.validate_book(raw, surfaces=smap)
+    base_rows = oe40._evaluate_positions_batch(bk, bridge, {"SYN_A": 0}, {"SYN_A": 0})
+    _, scen_pos_rows = oe40.run_scenarios(bk, base_rows, bridge)
+
+    # Confirm clean INV-6 passes first
+    assert oe40._check_inv6_model_binding(bk, scen_pos_rows)["passed"] is True
+
+    # Tamper a cohort-invalidated (0, +5) row to retain a non-None unit_price -> INV-6 must fail!
+    tampered = copy.deepcopy(scen_pos_rows)
+    row_t = tampered[(0, 5)][0]
+    assert row_t["shocked_curve_status"] == "invalid_stressed_surface"
+    assert row_t["unit_price"] is None
+    row_t["unit_price"] = 1.23
+    inv6_bad = oe40._check_inv6_model_binding(bk, tampered)
+    assert inv6_bad["passed"] is False
+    assert inv6_bad["n_status_mismatches"] >= 1

@@ -1758,15 +1758,36 @@ def audit_repriced_scenario_outputs(
     """
     cohorts: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
     n_records = 0
+    max_bound = 0.0
+    max_parity = 0.0
+    max_slope = 0.0
+    max_bfly = 0.0
+    max_cal = 0.0
+    violations: List[Dict[str, Any]] = []
 
     for idx, rec in enumerate(scenario_records):
         if not rec.get("ok", True):
             continue
-        price = rec.get("unit_price")
-        if price is None or not _is_finite_number(price):
-            continue
         opt_type = str(rec.get("option_type", "")).lower()
         if opt_type not in ("call", "put"):
+            continue
+        rec_id = str(rec.get("id", f"rec_{idx}"))
+        scen_key = rec.get("scenario_key", "default")
+        surf_id = str(rec.get("surface_id", rec.get("slice_id", "")))
+        und = str(rec.get("underlying", ""))
+        stick = str(rec.get("stickiness_rule", rec.get("smile_stickiness", "")))
+
+        price = rec.get("unit_price")
+        if price is None or not _is_finite_number(price):
+            n_records += 1
+            violations.append({
+                "type": "nonfinite_or_missing_price",
+                "scenario_key": scen_key,
+                "surface_id": surf_id,
+                "underlying": und,
+                "unit_price": None if price is None else str(price),
+                "leg_ids": [rec_id],
+            })
             continue
         strike = rec.get("strike")
         expiry = rec.get("expiry")
@@ -1774,6 +1795,15 @@ def audit_repriced_scenario_outputs(
         rate = rec.get("rate")
         div = rec.get("dividend")
         if not all(_is_finite_number(v) for v in (strike, expiry, spot_sh, rate, div)):
+            n_records += 1
+            violations.append({
+                "type": "nonfinite_or_missing_price",
+                "scenario_key": scen_key,
+                "surface_id": surf_id,
+                "underlying": und,
+                "detail": "nonfinite_contract_or_market_metadata",
+                "leg_ids": [rec_id],
+            })
             continue
         K = float(strike)
         T = float(expiry)
@@ -1787,15 +1817,31 @@ def audit_repriced_scenario_outputs(
         F_sh = S_sh * math.exp((r - q) * T)
         DF = D * F_sh
         if not math.isfinite(DF) or DF <= 0.0:
+            n_records += 1
+            violations.append({
+                "type": "nonfinite_or_missing_price",
+                "scenario_key": scen_key,
+                "surface_id": surf_id,
+                "underlying": und,
+                "detail": f"nonfinite_or_nonpositive_DF={DF!r}",
+                "leg_ids": [rec_id],
+            })
             continue
         x_sh = K / F_sh
         p_u = float(price)
         c_sh = (p_u / DF) if opt_type == "call" else (p_u / DF + 1.0 - x_sh)
+        if not math.isfinite(x_sh) or not math.isfinite(c_sh):
+            n_records += 1
+            violations.append({
+                "type": "nonfinite_or_missing_price",
+                "scenario_key": scen_key,
+                "surface_id": surf_id,
+                "underlying": und,
+                "detail": f"nonfinite_normalized_price(x={x_sh!r},c={c_sh!r})",
+                "leg_ids": [rec_id],
+            })
+            continue
 
-        scen_key = rec.get("scenario_key", "default")
-        surf_id = str(rec.get("surface_id", rec.get("slice_id", "")))
-        und = str(rec.get("underlying", ""))
-        stick = str(rec.get("stickiness_rule", rec.get("smile_stickiness", "")))
         ckey = (
             scen_key,
             surf_id,
@@ -1806,7 +1852,7 @@ def audit_repriced_scenario_outputs(
             round(q, 12),
         )
         cohorts.setdefault(ckey, []).append({
-            "id": str(rec.get("id", f"rec_{idx}")),
+            "id": rec_id,
             "option_type": opt_type,
             "strike": K,
             "T": T,
@@ -1817,13 +1863,6 @@ def audit_repriced_scenario_outputs(
             "DF": DF,
         })
         n_records += 1
-
-    max_bound = 0.0
-    max_parity = 0.0
-    max_slope = 0.0
-    max_bfly = 0.0
-    max_cal = 0.0
-    violations: List[Dict[str, Any]] = []
 
     for ckey in sorted(cohorts.keys(), key=lambda t: str(t)):
         items = cohorts[ckey]
@@ -1844,9 +1883,9 @@ def audit_repriced_scenario_outputs(
                 v_lo = max(0.0, lb - it["c"])
                 v_hi = max(0.0, it["c"] - 1.0)
                 vb = max(v_lo, v_hi)
-                if vb > max_bound:
+                if math.isfinite(vb) and vb > max_bound:
                     max_bound = vb
-                if vb > tol:
+                if not math.isfinite(vb) or vb > tol:
                     violations.append({
                         "type": "bound",
                         "cohort_key": ckey,
@@ -1854,7 +1893,7 @@ def audit_repriced_scenario_outputs(
                         "T": it["T"],
                         "x": it["x"],
                         "c": it["c"],
-                        "residual": vb,
+                        "residual": vb if math.isfinite(vb) else None,
                         "leg_ids": [it["id"]],
                     })
 

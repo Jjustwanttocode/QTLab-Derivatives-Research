@@ -1396,13 +1396,15 @@ def _audit_repriced_surface_cohorts(
         return 0
 
     cohorts: Dict[Tuple[Any, ...], List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
+    affected: Dict[Tuple[Tuple[Any, ...], float], List[str]] = {}
+    row_membership: Dict[Tuple[Tuple[Any, ...], float], List[int]] = {}
+
     for idx, (pos, row) in enumerate(zip(book.positions, rows)):
         if (
             pos.instrument != "option"
             or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:"))
             or pos.bound_surface is None
             or not row.get("ok", False)
-            or row.get("unit_price") is None
         ):
             continue
         if shocked_underlyings is not None and pos.underlying not in shocked_underlyings:
@@ -1416,14 +1418,7 @@ def _audit_repriced_surface_cohorts(
         K = float(pos.strike)
         if T <= 0.0 or K <= 0.0:
             continue
-        D = math.exp(-mkt.rate * T)
-        F_sh = s_sh * math.exp((mkt.rate - mkt.dividend) * T)
-        DF = D * F_sh
-        if not math.isfinite(DF) or DF <= 0.0:
-            continue
-        x_sh = K / F_sh
-        p_u = float(row["unit_price"])
-        c_sh = (p_u / DF) if pos.option_type == "call" else (p_u / DF + 1.0 - x_sh)
+        T_k = round(T, 12)
         ckey = (
             pos.bound_surface.surface_id,
             pos.bound_surface.sha256,
@@ -1433,20 +1428,42 @@ def _audit_repriced_surface_cohorts(
             round(mkt.rate, 12),
             round(mkt.dividend, 12),
         )
-        cohorts.setdefault(ckey, []).append((idx, pos, row, T, round(T, 12), x_sh, c_sh))
+        row_membership.setdefault((ckey, T_k), []).append(idx)
 
-    if not cohorts:
+        D = math.exp(-mkt.rate * T)
+        F_sh = s_sh * math.exp((mkt.rate - mkt.dividend) * T)
+        DF = D * F_sh
+        if not math.isfinite(DF) or DF <= 0.0:
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_df(T={T:.6g},DF={DF!r},legs=[{pos.id}])"
+            )
+            continue
+
+        raw_p = row.get("unit_price")
+        if raw_p is None or not _is_finite_number(raw_p):
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_price(T={T:.6g},unit_price={raw_p!r},legs=[{pos.id}])"
+            )
+            continue
+
+        x_sh = K / F_sh
+        p_u = float(raw_p)
+        c_sh = (p_u / DF) if pos.option_type == "call" else (p_u / DF + 1.0 - x_sh)
+        if not math.isfinite(x_sh) or not math.isfinite(c_sh):
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_price(T={T:.6g},x={x_sh!r},c={c_sh!r},legs=[{pos.id}])"
+            )
+            continue
+        cohorts.setdefault(ckey, []).append((idx, pos, row, T, T_k, x_sh, c_sh))
+
+    if not cohorts and not affected:
         return 0
-
-    affected: Dict[Tuple[Tuple[Any, ...], float], List[str]] = {}
-    row_membership: Dict[Tuple[Tuple[Any, ...], float], List[int]] = {}
 
     for ckey, entries in cohorts.items():
         by_exp: Dict[float, List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
         for ent in entries:
             T_k = ent[4]
             by_exp.setdefault(T_k, []).append(ent)
-            row_membership.setdefault((ckey, T_k), []).append(ent[0])
 
         sorted_T = sorted(by_exp.keys())
         exp_points: Dict[float, List[Tuple[float, float, List[str]]]] = {}
@@ -1457,7 +1474,7 @@ def _audit_repriced_surface_cohorts(
             for _, pos, _, T_val, _, x_sh, c_sh in sl_entries:
                 lb = max(0.0, 1.0 - x_sh)
                 v_b = max(0.0, lb - c_sh, c_sh - 1.0)
-                if v_b > tol:
+                if not math.isfinite(v_b) or v_b > tol:
                     affected.setdefault((ckey, T_k), []).append(
                         f"repriced_bound(T={T_val:.6g},x={x_sh:.6g},c={c_sh:.6g},viol={v_b:.3e},legs=[{pos.id}])"
                     )
@@ -2675,7 +2692,8 @@ def _evaluate_positions_batch(
                 ):
                     row[k] = None
                 continue
-            p_u = float(resp["price"])
+            raw_p_resp = resp.get("price")
+            p_u = None if raw_p_resp is None else float(raw_p_resp)
             d_u = None if resp["delta"] is None else float(resp["delta"])
             g_u = None if resp["gamma"] is None else float(resp["gamma"])
             v_u = None if resp["vega"] is None else float(resp["vega"])
@@ -2685,7 +2703,7 @@ def _evaluate_positions_batch(
             row["unit_delta"] = d_u
             row["unit_gamma"] = g_u
             row["unit_vega"] = v_u
-            row["value_usd"] = float(n_units * p_u)
+            row["value_usd"] = None if p_u is None else float(n_units * p_u)
             row["delta_shares"] = None if d_u is None else float(n_units * d_u)
             row["delta_usd"] = None if d_u is None else float(n_units * d_u * s_val)
             row["gamma_shares_per_usd"] = None if g_u is None else float(n_units * g_u)
@@ -3218,13 +3236,14 @@ def run_scenarios(
                 row["value_usd"] = None
                 row["exact_pnl_usd"] = None
             else:
-                p_u = float(resp["price"])
+                raw_p_resp = resp.get("price")
+                p_u = None if raw_p_resp is None else float(raw_p_resp)
                 if resp["delta"] is None or resp["gamma"] is None or resp["vega"] is None:
                     row["flags"] = sorted(set(row["flags"]) | {"undefined_greek"})
                 row["unit_price"] = p_u
-                val_usd = float(row["notional_units"] * p_u)
+                val_usd = None if p_u is None else float(row["notional_units"] * p_u)
                 row["value_usd"] = val_usd
-                if br["value_usd"] is None:
+                if br["value_usd"] is None or val_usd is None:
                     row["exact_pnl_usd"] = None
                 else:
                     row["exact_pnl_usd"] = (
@@ -3658,6 +3677,7 @@ def _check_inv5_sum_of_legs(
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
     leg_vals: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
     leg_unit_prices: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
+    leg_ok_flags: Dict[Tuple[int, Tuple[int, int]], bool] = {}
     stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
     cal_cache: Dict[Tuple[str, str], Any] = {}
     for pos_idx, pos in enumerate(book.positions):
@@ -3668,6 +3688,7 @@ def _check_inv5_sum_of_legs(
                 s_val = _shocked_spot(mkt.spot, sp)
                 leg_unit_prices[(pos_idx, (sp, vp))] = float(s_val)
                 leg_vals[(pos_idx, (sp, vp))] = float(n_u * s_val)
+                leg_ok_flags[(pos_idx, (sp, vp))] = True
             continue
         reqs_leg: List[Dict[str, Any]] = []
         pairs_leg: List[Tuple[int, int]] = []
@@ -3680,16 +3701,19 @@ def _check_inv5_sum_of_legs(
                 if s_val <= 0.0 or p_status != "priceable":
                     leg_unit_prices[(pos_idx, (sp, vp))] = None
                     leg_vals[(pos_idx, (sp, vp))] = None
+                    leg_ok_flags[(pos_idx, (sp, vp))] = False
                     continue
                 if direct_p is not None and v_val is None:
                     leg_unit_prices[(pos_idx, (sp, vp))] = float(direct_p)
                     leg_vals[(pos_idx, (sp, vp))] = float(n_u * direct_p)
+                    leg_ok_flags[(pos_idx, (sp, vp))] = True
                     continue
             else:
                 v_val, _, _, _, _, p_status = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
             if s_val <= 0.0 or v_val is None or p_status != "priceable" or v_val < 0.0:
                 leg_unit_prices[(pos_idx, (sp, vp))] = None
                 leg_vals[(pos_idx, (sp, vp))] = None
+                leg_ok_flags[(pos_idx, (sp, vp))] = False
                 continue
             reqs_leg.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
             pairs_leg.append((sp, vp))
@@ -3697,12 +3721,15 @@ def _check_inv5_sum_of_legs(
             resps = bridge.run(reqs_leg, raise_on_error=False)
             for pair, resp in zip(pairs_leg, resps):
                 if resp.get("ok"):
-                    p_u = float(resp["price"])
+                    raw_p = resp.get("price")
+                    p_u = None if raw_p is None else float(raw_p)
                     leg_unit_prices[(pos_idx, pair)] = p_u
-                    leg_vals[(pos_idx, pair)] = float(n_u * p_u)
+                    leg_vals[(pos_idx, pair)] = None if p_u is None else float(n_u * p_u)
+                    leg_ok_flags[(pos_idx, pair)] = True
                 else:
                     leg_unit_prices[(pos_idx, pair)] = None
                     leg_vals[(pos_idx, pair)] = None
+                    leg_ok_flags[(pos_idx, pair)] = False
 
     # Apply the same post-pricing cohort audit to independently priced surface legs
     if book.bound_surfaces:
@@ -3721,7 +3748,7 @@ def _check_inv5_sum_of_legs(
                     "spot_shocked": s_val,
                     "unit_price": p_u,
                     "value_usd": leg_vals.get((pos_idx, (sp, vp))),
-                    "ok": p_u is not None,
+                    "ok": bool(leg_ok_flags.get((pos_idx, (sp, vp)), False)),
                     "flags": [],
                 })
             _audit_repriced_surface_cohorts(book, ind_rows, tol=1e-7, shocked_underlyings=all_unds)
@@ -3747,12 +3774,19 @@ def _check_inv5_sum_of_legs(
         ind_sum = float(math.fsum(float(v) for v in ind_vals if v is not None))
         A = float(math.fsum(abs(float(v)) for v in ind_vals if v is not None))
         diff = abs(book_val - ind_sum)
-        rel = diff / A if A > 0.0 else diff
-        max_abs = max(max_abs, diff)
-        max_rel_A = max(max_rel_A, rel)
         n_checked += 1
-        if diff > INV5_REL_TOL * A:
+        if not (
+            math.isfinite(book_val)
+            and math.isfinite(ind_sum)
+            and math.isfinite(A)
+            and math.isfinite(diff)
+            and diff <= INV5_REL_TOL * A
+        ):
             ok = False
+        else:
+            rel = diff / A if A > 0.0 else diff
+            max_abs = max(max_abs, diff)
+            max_rel_A = max(max_rel_A, rel)
 
     return {
         "passed": bool(ok),
@@ -3858,6 +3892,9 @@ def _check_inv6_model_binding(
                         and obs_status == "invalid_stressed_surface"
                         and sr.get("ok") is False
                         and sr.get("priceable_status") == "invalid_stressed_surface"
+                        and sr.get("unit_price") is None
+                        and sr.get("value_usd") is None
+                        and sr.get("exact_pnl_usd") is None
                         and "repriced_" in str(sr.get("shocked_reason", ""))
                     )
                     if not cohort_invalidated:
