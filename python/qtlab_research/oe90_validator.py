@@ -552,26 +552,35 @@ def reconcile_ledger_export(
                     diff=diff,
                 )
 
-        # Decision status and trade rules
+        # Decision status and trade rules (under fill_delay_steps == 1, step k executes
+        # step k-1's queued decision; step k=0 executes no trade while queueing k=0's decision).
         trade_k = float(ev["trade_shares"])
         if k < last_idx:
             if status_k not in _VALID_PRE_EXPIRY_STATUSES:
                 _add_viol("invalid_decision_status", f"step {k}: status={status_k!r}", step_idx=k)
             if status_k == "planned_inaction":
                 n_planned_inaction += 1
+            elif status_k == "unavailable_signal":
+                n_unavailable_signal += 1
+
+            exec_status_k = (
+                ("planned_inaction" if k == 0 else str(events[k - 1]["decision_status"]))
+                if fill_delay_steps == 1
+                else status_k
+            )
+            if exec_status_k == "planned_inaction":
                 if abs(trade_k) > tol:
                     _add_viol(
                         "trade_during_planned_inaction",
-                        f"step {k}: trade_shares={trade_k} must be 0 during planned_inaction",
+                        f"step {k}: trade_shares={trade_k} must be 0 during executing planned_inaction",
                         step_idx=k,
                         diff=abs(trade_k),
                     )
-            elif status_k == "unavailable_signal":
-                n_unavailable_signal += 1
+            elif exec_status_k == "unavailable_signal":
                 if abs(trade_k) > tol:
                     _add_viol(
                         "trade_during_unavailable_signal",
-                        f"step {k}: trade_shares={trade_k} must be 0 during unavailable_signal (hold_last)",
+                        f"step {k}: trade_shares={trade_k} must be 0 during executing unavailable_signal (hold_last)",
                         step_idx=k,
                         diff=abs(trade_k),
                     )
@@ -1409,8 +1418,8 @@ def verify_causality_non_anticipation(
         for j in range(0, k_cut + 1):
             ev_b = base_res.events[j]
             ev_m = mut_res.events[j]
-            # At j == k_cut under fill_delay == 1, decision/trade_shares are causal (must be bitwise identical)
-            # while spot_fill executes at spots[k_cut + 1] (which was mutated by design).
+            # Under causal k-1 -> k fill_delay == 1, step j executes step j-1's queued order at
+            # spots[j] (so all decision and fill fields for j <= k_cut depend only on <= k_cut).
             fields_to_check = decision_fields if (fill_delay == 1 and j == k_cut) else (decision_fields + fill_fields)
             for fname in fields_to_check:
                 vb = getattr(ev_b, fname)

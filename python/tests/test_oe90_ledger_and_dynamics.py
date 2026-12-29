@@ -783,3 +783,147 @@ def test_stratified_cpp_bsm_pricer_parity(real_pricer):
     assert report["n_subprocesses"] == 1
     for metric, diff in report["max_abs_diff"].items():
         assert diff < 1e-10, f"C++ parity metric {metric!r} exceeded 1e-10: {diff:.3e}"
+
+
+# --------------------------------------------------------------------------------------
+# 12. OE-90-CORR-R1 Regression Tests (DOM D1/D3/D4 & IMPL D1/D2/D5)
+# --------------------------------------------------------------------------------------
+
+def test_adaptive_heston_low_v_short_tau_path245_step61_accuracy():
+    """DOM D1: Path 245 step 61 (low v0 << theta, short tau) auto-escalates to < 1e-6 vs n_quad=512/1024."""
+    S, K, tau, r, q = 118.28, 100.0, 0.0079, 0.04, 0.01
+    v0, kappa, theta, xi, rho = 0.00355, 2.0, 0.04, 0.50, -0.70
+
+    c_auto = dyn.heston_call_price_albrecher(S, K, tau, r, q, v0, kappa, theta, xi, rho, n_quad=64)
+    c_512 = dyn.heston_call_price_albrecher(S, K, tau, r, q, v0, kappa, theta, xi, rho, n_quad=512)
+    c_1024 = dyn.heston_call_price_albrecher(S, K, tau, r, q, v0, kappa, theta, xi, rho, n_quad=1024)
+    c_simp = val.independent_heston_trapezoidal_call(S, K, tau, r, q, v0, kappa, theta, xi, rho, rule="simpson")
+
+    assert abs(c_auto - c_512) < 1e-12
+    assert abs(c_auto - c_1024) < 1e-6, f"Path 245 step 61 auto vs 1024 err={abs(c_auto - c_1024):.3e}"
+    assert abs(c_auto - c_simp) < 1e-6, f"Path 245 step 61 auto vs simpson err={abs(c_auto - c_simp):.3e}"
+
+    hm_auto = dyn.heston_option_and_mv_delta(S, K, tau, r, q, v0, kappa, theta, xi, rho, n_quad=64)
+    hm_1024 = dyn.heston_option_and_mv_delta(S, K, tau, r, q, v0, kappa, theta, xi, rho, n_quad=1024)
+    assert abs(hm_auto["price"] - hm_1024["price"]) < 1e-6
+    assert abs(hm_auto["mv_delta"] - hm_1024["mv_delta"]) < 1e-5
+
+
+def test_heston_option_and_mv_delta_xi_zero_exact_bsm_limit():
+    """IMPL D5: xi == 0.0 must not raise ZeroDivisionError and must match exact BSM limit."""
+    S, K, tau, r, q = 100.0, 100.0, 0.25, 0.04, 0.01
+    v0, kappa, theta, rho = 0.04, 2.0, 0.04, -0.70
+    for opt in ("call", "put"):
+        out = dyn.heston_option_and_mv_delta(S, K, tau, r, q, v0, kappa, theta, 0.0, rho, option_type=opt)
+        bg = dyn.bsm_greeks(S, K, tau, r, q, math.sqrt(v0), option_type=opt)
+        assert out["price"] == pytest.approx(bg["price"], abs=1e-12)
+        assert out["dV_dS"] == pytest.approx(bg["delta"], abs=1e-12)
+        assert out["mv_delta"] == pytest.approx(bg["delta"], abs=1e-12)
+        assert out["bs_delta"] == pytest.approx(bg["delta"], abs=1e-12)
+        assert out["dV_dv"] == 0.0
+
+
+def test_merton_mv_delta_strictly_below_price_delta_and_matches_fd_covariance_ratio():
+    """DOM D3: 21-point Gauss-Hermite merton_mv_delta < dV_Merton/dS on negative jumps and matches FD ratio."""
+    S, K, tau, r, q = 100.0, 100.0, 0.25, 0.04, 0.01
+    sigma_d, lam, mu_j, sigma_j = 0.16, 1.5, -0.08, 0.10
+
+    d_price = dyn.merton_price_delta(S, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call")
+    d_mv = dyn.merton_mv_delta(S, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call")
+    assert d_mv < d_price, f"Expected merton_mv_delta < dV_Merton/dS on negative jumps, got {d_mv} vs {d_price}"
+
+    # Independent high-order 61-point Gauss-Hermite + central-FD verification of covariance ratio
+    hS = 1e-4 * S
+    d_fd = (
+        dyn.merton_jump_price(S + hS, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call")
+        - dyn.merton_jump_price(S - hS, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call")
+    ) / (2.0 * hS)
+    assert abs(d_price - d_fd) < 1e-6
+
+    x61, w61 = np.polynomial.hermite.hermgauss(61)
+    prob_w = w61 / math.sqrt(math.pi)
+    j_vals = mu_j + sigma_j * math.sqrt(2.0) * x61
+    y_vals = np.exp(j_vals) - 1.0
+    v0 = dyn.merton_jump_price(S, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call")
+    vj = np.array(
+        [dyn.merton_jump_price(S * float(math.exp(float(j))), K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type="call") for j in j_vals]
+    )
+    ind_mv = (
+        (sigma_d ** 2) * (S ** 2) * d_fd + lam * S * float(np.dot(prob_w, y_vals * (vj - v0)))
+    ) / (
+        (sigma_d ** 2) * (S ** 2) + lam * (S ** 2) * float(np.dot(prob_w, y_vals ** 2))
+    )
+    assert abs(d_mv - ind_mv) < 1e-6, f"merton_mv_delta mismatch: got={d_mv}, ref={ind_mv}"
+
+    # Verify R4 path generator wires merton_mv_delta into oracle_mv_deltas_by_leg
+    leg = led.OptionLeg("r4_c", "call", strike=100.0, expiry=0.25, quantity=-1.0, multiplier=100.0)
+    p_r4 = dyn.generate_regime_paths("R4_MERTON_JUMP", "DEV", 1, [leg], n_steps=4, T=0.25, include_chain_quotes=False)[0]
+    assert abs(float(p_r4.oracle_mv_deltas_by_leg["r4_c"][0]) - d_mv) < 1e-6
+
+
+def test_whalley_wilmott_scale_invariance_and_policy_experiment_parity():
+    """IMPL D1 / DOM D4: M^1 scale-invariant WW helper matches identically across oe90_policies and oe90_experiment."""
+    from qtlab_research import oe90_experiment as exp
+
+    hw_100 = pol.whalley_wilmott_half_width_shares(
+        spot=100.0, tau=0.25, rate=0.04, lam=5e-4, book_gamma_shares=3.5, gross_units=100.0, kappa_ww=1.0,
+    )
+    hw_200 = pol.whalley_wilmott_half_width_shares(
+        spot=100.0, tau=0.25, rate=0.04, lam=5e-4, book_gamma_shares=7.0, gross_units=200.0, kappa_ww=1.0,
+    )
+    assert hw_100 > 0.0
+    assert hw_200 == pytest.approx(2.0 * hw_100, rel=1e-12)
+    assert pol.whalley_wilmott_half_width_shares(100.0, 0.25, 0.04, 5e-4, 3.5, 0.0, 1.0) == 0.0
+
+    # Verify identical suppression/rebalance decision between oe90_policies.build_policy and oe90_experiment._apply_schedule_and_band
+    leg = led.OptionLeg("ww_c", "call", strike=100.0, expiry=0.25, quantity=-1.0, multiplier=100.0)
+    bg = dyn.bsm_greeks(100.0, 100.0, 0.20, 0.04, 0.01, 0.22, "call")
+    target_sh = 100.0 * bg["delta"]
+    book_g = 100.0 * bg["gamma"]
+    obs = dyn.ObservedMarketState(
+        step_idx=1, t=0.05, tau_remaining_list=(0.20,), spot=100.0, rate=0.04, dividend=0.01,
+        observed_atm_iv=0.22, chain_quotes_bundle_or_None=None, is_outage=False,
+        prev_spots=(100.0, 100.0), prev_times=(0.0, 0.05),
+    )
+    p_fn = pol.build_policy("BSM_OBSERVED_IV", [leg], band_mode="whalley_wilmott", band_param=1.0, half_spread_bps=5.0)
+    # Prime entry_iv at k=0 then test just inside and just outside the WW band at k=1
+    p_fn(0, obs, 0.0)
+    hw = pol.whalley_wilmott_half_width_shares(100.0, 0.20, 0.04, 5e-4, book_g, 100.0, 1.0)
+    for offset in (0.5 * hw, 1.5 * hw):
+        cur_sh = target_sh - offset
+        dec_pol = p_fn(1, obs, cur_sh)
+        dec_exp = exp._apply_schedule_and_band(
+            1, target_sh, cur_sh, 100.0, 0.04, 0.20, book_g,
+            rebalance_every=1, band_mode="whalley_wilmott", band_param=1.0,
+            half_spread_bps=5.0, gross_units=100.0, raw_delta_unit=bg["delta"], clipped=False,
+        )
+        assert dec_pol.status == dec_exp.status
+        assert dec_pol.target_shares == pytest.approx(dec_exp.target_shares, abs=1e-12)
+
+
+def test_fill_delay_steps_1_with_unavailable_signal_reconciles_cleanly():
+    """IMPL D2: fill_delay_steps=1 with unavailable_signal on step k=1 passes reconcile_ledger_export."""
+    leg = led.OptionLeg("fd_c", "call", strike=100.0, expiry=0.25, quantity=-1.0, multiplier=100.0)
+    cfg = led.LedgerConfig(rate=0.04, dividend=0.01, half_spread_bps=5.0, fixed_fee_usd=1.0, fill_delay_steps=1)
+    times = [0.0, 0.0625, 0.125, 0.1875, 0.25]
+    spots = [100.0, 102.0, 99.0, 103.0, 105.0]
+    bench = [420.0, 510.0, 350.0, 540.0, 500.0]
+    statuses = ["rebalance", "unavailable_signal", "rebalance", "planned_inaction"]
+    targets = [55.0, 99.0, 48.0, 62.0]
+
+    def _dec(k: int, _obs: Any) -> led.DecisionRecord:
+        return led.DecisionRecord(
+            target_shares=targets[k],
+            status=statuses[k],
+            model_available=(statuses[k] != "unavailable_signal"),
+        )
+
+    res = led.run_path_ledger([leg], times, spots, bench, _dec, common_v0_usd=420.0, config=cfg, policy_id="delay1_outage")
+    exported = led.export_events_dict(res)
+    rec = val.reconcile_ledger_export(exported, [leg], tol=1e-10)
+    assert rec["ok"] is True, f"Delayed-fill + unavailable_signal reconciliation failed: {rec['violations']}"
+    # Step 1 executes step 0's rebalance (55 sh); step 2 executes step 1's unavailable_signal (0 trade!)
+    assert abs(res.events[0].trade_shares) == 0.0
+    assert abs(res.events[1].trade_shares - 55.0) <= 1e-12
+    assert abs(res.events[2].trade_shares) == 0.0
+    assert abs(res.events[3].trade_shares) > 1.0

@@ -63,6 +63,7 @@ from .oe90_policies import (
     _extract_ssvi_params_at_tau,
     build_policy,
     ssvi_total_delta,
+    whalley_wilmott_half_width_shares,
 )
 
 EXPERIMENT_SCHEMA_VERSION = "oe90.experiment.v1"
@@ -275,7 +276,7 @@ def _compute_observable_wing_smiles(
                 prices = heston_calls_vectorized_albrecher(
                     S_k, strikes, tau_l, r_k, q_k,
                     max(v_k, 1e-6), float(params["kappa"]), float(params["theta"]),
-                    float(params["xi"]), float(params["rho"]), n_quad=48,
+                    float(params["xi"]), float(params["rho"]), n_quad=64,
                 )
                 iv_lo = invert_bsm_iv(S_k, K_lo, tau_l, r_k, q_k, float(prices[0]), "call")
                 iv_hi = invert_bsm_iv(S_k, K_hi, tau_l, r_k, q_k, float(prices[1]), "call")
@@ -347,10 +348,15 @@ def _apply_schedule_and_band(
         if band_mode == "fixed":
             band_sh = float(band_param) * gross_units
         elif band_mode == "whalley_wilmott":
-            g_unit = abs(book_gamma) / max(gross_units, 1e-12)
-            inner = 1.5 * math.exp(-r_k * max(tau_ref, 0.0)) * max(lam, 1e-12) * S_k * (g_unit * g_unit)
-            band_unit = float(band_param) * (inner ** (1.0 / 3.0)) if lam > 0.0 else 0.0
-            band_sh = band_unit * gross_units
+            band_sh = whalley_wilmott_half_width_shares(
+                spot=S_k,
+                tau=tau_ref,
+                rate=r_k,
+                lam=lam,
+                book_gamma_shares=book_gamma,
+                gross_units=gross_units,
+                kappa_ww=float(band_param),
+            )
         else:
             band_sh = 0.0
         if abs(target_shares - current_shares) <= band_sh:
@@ -853,14 +859,14 @@ def classify_decision_state(
     tail_guard_ok = (cvar_ratio <= 1.10)
 
     cov = float(chal_metrics["mean_coverage_rate"])
-    coverage_guard_ok = (cov >= 0.85) if enforce_coverage_guard else True
+    cov_pass = (cov >= 0.85) if enforce_coverage_guard else True
 
     chal_sig_material = (rel >= 0.05) and (ci_lo > 0.0) and (p_adj < 0.05)
     bsm_sig_material = (rel <= -0.05) and (ci_hi < 0.0) and (p_adj < 0.05)
 
-    if chal_sig_material and tail_guard_ok and coverage_guard_ok:
+    if chal_sig_material and tail_guard_ok and cov_pass:
         state = "surface_wins_after_costs"
-    elif (rel > 0.0) and (not tail_guard_ok or not coverage_guard_ok):
+    elif (rel > 0.0) and (not tail_guard_ok or not cov_pass):
         state = "disqualified_coverage_or_tail_guard"
     elif bsm_sig_material or (not tail_guard_ok and rel <= 0.0):
         state = "bsm_wins_after_costs"
@@ -875,7 +881,8 @@ def classify_decision_state(
         "cvar95_ratio_vs_bsm": float(cvar_ratio),
         "tail_guard_ok": bool(tail_guard_ok),
         "coverage_rate": cov,
-        "coverage_guard_ok": bool(coverage_guard_ok),
+        "coverage_guard_enforced": bool(enforce_coverage_guard),
+        "coverage_guard_ok": (None if not enforce_coverage_guard else bool(cov >= 0.85)),
     }
 
 
@@ -1169,7 +1176,12 @@ def _evaluate_regime_val(
             challengers = ("SURFACE_SSVI_TOTAL_DELTA", "SURFACE_SSVI_STICKY_MONEYNESS", "DEV_MINVAR_SURFACE")
             raw_tests: Dict[str, Dict[str, Any]] = {}
             for ch in challengers:
-                seed_ch = BOOT_SEED + (abs(hash((regime, cname, cost_key, ch))) % 100000)
+                seed_ch = BOOT_SEED + (
+                    int.from_bytes(
+                        hashlib.sha256(f"{regime}|{cname}|{cost_key}|{ch}".encode("utf-8")).digest()[:4],
+                        "big",
+                    ) % 100000
+                )
                 raw_tests[ch] = paired_bootstrap_rmse_test(
                     pol_errors["BSM_OBSERVED_IV"], pol_errors[ch],
                     n_bootstrap=n_bootstrap, seed=seed_ch,
@@ -1612,7 +1624,7 @@ def _build_counterexamples_and_explorer_paths(
             true_c = float(heston_calls_vectorized_albrecher(
                 S_k, np.array([K_test]), tau_l, r, q,
                 max(v_k, 1e-6), float(params_r3["kappa"]), float(params_r3["theta"]),
-                float(params_r3["xi"]), float(params_r3["rho"]), n_quad=48,
+                float(params_r3["xi"]), float(params_r3["rho"]), n_quad=64,
             )[0])
             bsm_c = bsm_greeks(S_k, K_test, tau_l, r, q, obs.observed_atm_iv, "call")["price"]
             sig_smile = max(0.01, sig_mid + dsig_dk * (k_log - math.log(legs[0].strike / F_k)))
@@ -1625,11 +1637,16 @@ def _build_counterexamples_and_explorer_paths(
         rec = oe90_validator.reconcile_ledger_export(exp, legs_spec, tol=1e-10)
         if not rec["ok"]:
             raise AssertionError(f"Export reconciliation failed for {lr.policy_id} path {lr.path_id}: {rec['violations']}")
+        recomp = rec["recomputed"]
+        max_step_res = float(recomp["max_step_residual_usd"])
+        disc_tel_res = float(recomp["discounted_telescoping_residual_usd"])
         return {
             "export": exp,
             "reconciliation": {
                 "ok": bool(rec["ok"]),
-                "max_abs_diff": float(rec.get("max_abs_diff", 0.0)),
+                "max_step_residual_usd": max_step_res,
+                "discounted_telescoping_residual_usd": disc_tel_res,
+                "max_abs_diff": max(max_step_res, disc_tel_res),
                 "violations_count": len(rec.get("violations", [])),
             },
         }
@@ -1981,6 +1998,9 @@ def replay_path(
     )
     exp = export_events_dict(lr)
     rec = oe90_validator.reconcile_ledger_export(exp, legs_spec, tol=1e-10)
+    recomp = rec.get("recomputed", {})
+    max_step_res = float(recomp["max_step_residual_usd"]) if "max_step_residual_usd" in recomp else None
+    disc_tel_res = float(recomp["discounted_telescoping_residual_usd"]) if "discounted_telescoping_residual_usd" in recomp else None
     return {
         "schema_version": EXPERIMENT_SCHEMA_VERSION,
         "manifest_config": m.get("config_name"),
@@ -1992,7 +2012,9 @@ def replay_path(
         "effective_discounted_error_usd": float(eff_e),
         "reconciliation": {
             "ok": bool(rec["ok"]),
-            "max_abs_diff": float(rec.get("max_abs_diff", 0.0)),
+            "max_step_residual_usd": max_step_res,
+            "discounted_telescoping_residual_usd": disc_tel_res,
+            "max_abs_diff": (max(max_step_res, disc_tel_res) if (max_step_res is not None and disc_tel_res is not None) else None),
             "violations": rec.get("violations", []),
         },
         "export": exp,

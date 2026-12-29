@@ -270,6 +270,28 @@ def _cncs_raw_knot_delta(
     return cl_d, abs(cl_d - raw_d) > 1e-15
 
 
+def whalley_wilmott_half_width_shares(
+    spot: float,
+    tau: float,
+    rate: float,
+    lam: float,
+    book_gamma_shares: float,
+    gross_units: float,
+    kappa_ww: float,
+) -> float:
+    """Canonical ``M^1`` scale-invariant Whalley-Wilmott (1997) no-trade band half-width in shares.
+
+    Under contract-size scaling ``M`` (``gross_units = sum |q_i| * m_i``) with risk aversion
+    scaled inversely with notional ``gamma_risk ~ 1 / M``:
+      ``H_shares = M * kappa_WW * (1.5 * exp(-r * tau) * lam * S * (Gamma_book / M)^2)^(1/3)``.
+    """
+    if gross_units <= 0.0 or kappa_ww <= 0.0 or lam <= 0.0 or spot <= 0.0 or abs(book_gamma_shares) <= 1e-12:
+        return 0.0
+    g_unit = abs(float(book_gamma_shares)) / float(gross_units)
+    core = 1.5 * math.exp(-float(rate) * max(float(tau), 0.0)) * float(lam) * float(spot) * (g_unit * g_unit)
+    return float(gross_units) * float(kappa_ww) * (core ** (1.0 / 3.0))
+
+
 # --------------------------------------------------------------------------------------
 # Policy Factory
 # --------------------------------------------------------------------------------------
@@ -330,13 +352,15 @@ def build_policy(
             if band_mode == "fixed":
                 hw_shares = float(band_param) * gross_units
             else:
-                # Whalley & Wilmott (1997) asymptotic no-trade band half-width in shares:
-                # H_shares = kappa_WW * (1.5 * exp(-r*tau) * lam * S * Gamma_book^2)^(1/3)
-                if lam <= 0.0 or abs(book_gamma_shares) <= 1e-12:
-                    hw_shares = 0.0
-                else:
-                    core = 1.5 * math.exp(-r_k * tau_ref) * lam * S_k * (book_gamma_shares ** 2)
-                    hw_shares = float(band_param) * (core ** (1.0 / 3.0))
+                hw_shares = whalley_wilmott_half_width_shares(
+                    spot=S_k,
+                    tau=tau_ref,
+                    rate=r_k,
+                    lam=lam,
+                    book_gamma_shares=book_gamma_shares,
+                    gross_units=gross_units,
+                    kappa_ww=float(band_param),
+                )
             if abs(target_shares - current_shares) <= hw_shares:
                 return DecisionRecord(
                     target_shares=current_shares,

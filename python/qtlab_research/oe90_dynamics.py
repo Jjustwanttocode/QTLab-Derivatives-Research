@@ -58,7 +58,11 @@ REGIME_PARAMS: Dict[str, Dict[str, Any]] = {
 
 _SQRT2 = math.sqrt(2.0)
 _INV_SQRT2PI = 1.0 / math.sqrt(2.0 * math.pi)
+_INV_SQRTPI = 1.0 / math.sqrt(math.pi)
 _GL_CACHE: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
+_GH21_X, _GH21_W = np.polynomial.hermite.hermgauss(21)
+_GH21_Z = _SQRT2 * _GH21_X
+_GH21_PROB_W = _INV_SQRTPI * _GH21_W
 _BASE_VAL_DATE = datetime.date(2026, 9, 1)
 
 
@@ -199,24 +203,39 @@ def invert_bsm_iv(
 # --------------------------------------------------------------------------------------
 # Albrecher et al. (2007) "Little Heston Trap" Pricer & Exact Oracle MV Delta
 # --------------------------------------------------------------------------------------
+def _effective_heston_n_quad(n_quad: int, v0: float, tau: float) -> int:
+    """Auto-escalate Gauss-Legendre order for low integrated variance ``v0 * tau``."""
+    var_t = max(float(v0), 1e-6) * max(float(tau), 0.0)
+    if var_t >= 0.01:
+        min_n = 64
+    elif var_t >= 0.002:
+        min_n = 128
+    elif var_t >= 0.0005:
+        min_n = 256
+    else:
+        min_n = 512
+    return max(int(n_quad), min_n)
+
+
 def _get_heston_quad_nodes(
     n_quad: int,
     tau: float,
     v0: float,
     theta: float,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Adaptive-scale algebraic Gauss-Legendre map ``u = L * (1 + z) / (1 - z)`` on ``(0, inf)``."""
+    """Adaptive-scale log-mapped Gauss-Legendre rule ``u = -L * ln((1 + z) / 2)`` on ``(0, inf)``."""
     nq = max(16, int(n_quad))
     cached = _GL_CACHE.get(nq)
     if cached is None:
         z, w = np.polynomial.legendre.leggauss(nq)
-        u0 = (1.0 + z) / (1.0 - z)
-        w0 = 2.0 * w / ((1.0 - z) ** 2)
+        x = 0.5 * (z + 1.0)
+        u0 = -np.log(x)
+        w0 = 0.5 * w / x
         cached = (u0, w0)
         _GL_CACHE[nq] = cached
     u0, w0 = cached
-    v_eff = max(0.5 * (v0 + theta) if tau > 0.1 else v0, 1e-5)
-    L = max(15.0, min(600.0, 2.0 / math.sqrt(max(v_eff * tau, 1e-8))))
+    v_eff = min(max(float(v0), 1e-4), max(float(theta), 1e-4))
+    L = max(35.0, min(800.0, 2.5 / math.sqrt(max(v_eff * tau, 1e-8))))
     return L * u0, L * w0
 
 
@@ -271,7 +290,8 @@ def heston_calls_vectorized_albrecher(
         sig_eff = math.sqrt(max(theta + (v0 - theta) * (1.0 - math.exp(-kappa * tau)) / max(kappa * tau, 1e-12), 1e-12))
         return np.array([bsm_price(S, float(k), tau, r, q, sig_eff, "call") for k in K_arr], dtype=np.float64)
 
-    u, w = _get_heston_quad_nodes(n_quad, tau, v0, theta)
+    eff_n_quad = _effective_heston_n_quad(n_quad, v0, tau)
+    u, w = _get_heston_quad_nodes(eff_n_quad, tau, v0, theta)
     phi_u, _ = _heston_cf_albrecher(u, tau, r, q, v0, kappa, theta, xi, rho)
     phi_u_m_i, _ = _heston_cf_albrecher(u - 1j, tau, r, q, v0, kappa, theta, xi, rho)
     phi_m_i = math.exp((r - q) * tau)
@@ -363,8 +383,25 @@ def heston_option_and_mv_delta(
             "price": float(p), "dV_dS": float(dlt), "dV_dv": 0.0,
             "mv_delta": float(dlt), "bs_iv": 0.0, "bs_delta": float(dlt), "bs_vega_raw": 0.0,
         }
+    if xi <= 1e-5:
+        # Exact deterministic integrated-variance BSM limit (guards xi -> 0 without ZeroDivisionError)
+        alpha_k = (1.0 - math.exp(-kappa * tau)) / (kappa * tau) if kappa * tau > 1e-12 else 1.0
+        v_bar = max(theta + (v0 - theta) * alpha_k, 1e-12)
+        sig_eff = math.sqrt(v_bar)
+        bg = bsm_greeks(S, K, tau, r, q, sig_eff, option_type)
+        dV_dv_lim = (bg["vega_raw"] / (2.0 * sig_eff)) * alpha_k if (xi > 0.0 and sig_eff > 1e-12) else 0.0
+        return {
+            "price": float(bg["price"]),
+            "dV_dS": float(bg["delta"]),
+            "dV_dv": float(dV_dv_lim),
+            "mv_delta": float(bg["delta"]),
+            "bs_iv": float(sig_eff),
+            "bs_delta": float(bg["delta"]),
+            "bs_vega_raw": float(bg["vega_raw"]),
+        }
 
-    u, w = _get_heston_quad_nodes(n_quad, tau, v0, theta)
+    eff_n_quad = _effective_heston_n_quad(n_quad, v0, tau)
+    u, w = _get_heston_quad_nodes(eff_n_quad, tau, v0, theta)
     phi_u, D_u = _heston_cf_albrecher(u, tau, r, q, v0, kappa, theta, xi, rho)
     phi_u_m_i, D_u_m_i = _heston_cf_albrecher(u - 1j, tau, r, q, v0, kappa, theta, xi, rho)
     phi_m_i = math.exp((r - q) * tau)
@@ -449,6 +486,94 @@ def merton_jump_price(
         sig_n = math.sqrt(sigma_d * sigma_d + (n * sigma_j * sigma_j) / tau)
         total += pois_w * bsm_price(S, K, tau, r_n, q, sig_n, option_type=option_type)
     return float(total)
+
+
+def merton_price_delta(
+    S: float,
+    K: float,
+    tau: float,
+    r: float,
+    q: float,
+    sigma_d: float,
+    lam: float,
+    mu_j: float,
+    sigma_j: float,
+    option_type: str = "call",
+    max_terms: int = 40,
+) -> float:
+    """Exact Merton (1976) partial price delta ``dV_Merton/dS`` via Poisson-weighted BSM series."""
+    if tau <= 0.0:
+        if option_type == "call":
+            return 1.0 if S > K else (0.5 if S == K else 0.0)
+        return -1.0 if S < K else (-0.5 if S == K else 0.0)
+    kappa_j = math.exp(mu_j + 0.5 * sigma_j * sigma_j) - 1.0
+    lam_p = lam * (1.0 + kappa_j)
+    lam_t = lam_p * tau
+    total = 0.0
+    pois_w = math.exp(-lam_t)
+    for n in range(max_terms):
+        if n > 0:
+            pois_w *= lam_t / n
+        if pois_w < 1e-16 and n > lam_t + 5.0:
+            break
+        r_n = r - lam * kappa_j + (n * (mu_j + 0.5 * sigma_j * sigma_j)) / tau
+        sig_n = math.sqrt(sigma_d * sigma_d + (n * sigma_j * sigma_j) / tau)
+        total += pois_w * bsm_greeks(S, K, tau, r_n, q, sig_n, option_type=option_type)["delta"]
+    return float(total)
+
+
+def merton_mv_delta(
+    S: float,
+    K: float,
+    tau: float,
+    r: float,
+    q: float,
+    sigma_d: float,
+    lam: float,
+    mu_j: float,
+    sigma_j: float,
+    option_type: str = "call",
+    max_terms: int = 40,
+) -> float:
+    """Exact 21-point Gauss-Hermite Merton (1976) minimum-variance delta.
+
+    Minimizes instantaneous ``Var(dV - Delta * dS)`` across combined Brownian diffusion
+    and compound Poisson jump shocks ``J ~ N(mu_j, sigma_j^2)``:
+      ``Delta_MV = (sigma_d^2 * S^2 * dV/dS + lam * S * E[(e^J - 1)(V(S e^J) - V(S))]) /
+                   (sigma_d^2 * S^2 + lam * S^2 * E[(e^J - 1)^2])``.
+    """
+    if tau <= 0.0:
+        if option_type == "call":
+            return 1.0 if S > K else (0.5 if S == K else 0.0)
+        return -1.0 if S < K else (-0.5 if S == K else 0.0)
+    dV_dS = merton_price_delta(
+        S, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type=option_type, max_terms=max_terms,
+    )
+    if lam <= 0.0:
+        return float(dV_dS)
+    v_curr = merton_jump_price(
+        S, K, tau, r, q, sigma_d, lam, mu_j, sigma_j, option_type=option_type, max_terms=max_terms,
+    )
+    j_nodes = mu_j + sigma_j * _GH21_Z
+    y_nodes = np.exp(j_nodes) - 1.0
+    v_jumped = np.array(
+        [
+            merton_jump_price(
+                S * float(math.exp(float(jn))), K, tau, r, q,
+                sigma_d, lam, mu_j, sigma_j, option_type=option_type, max_terms=max_terms,
+            )
+            for jn in j_nodes
+        ],
+        dtype=np.float64,
+    )
+    e_cov_jump = float(np.dot(_GH21_PROB_W, y_nodes * (v_jumped - v_curr)))
+    e_var_jump = float(np.dot(_GH21_PROB_W, y_nodes * y_nodes))
+    s2 = S * S
+    num = (sigma_d * sigma_d) * s2 * dV_dS + lam * S * e_cov_jump
+    den = (sigma_d * sigma_d) * s2 + lam * s2 * e_var_jump
+    if den <= 1e-18:
+        return float(dV_dS)
+    return float(num / den)
 
 
 def term_vol_effective_sigma(
@@ -825,28 +950,21 @@ def generate_regime_paths(
                     hm = heston_option_and_mv_delta(
                         S_k, leg.strike, tau_l, r, q, max(v_k, 1e-6),
                         float(params["kappa"]), float(params["theta"]), float(params["xi"]), float(params["rho"]),
-                        option_type=leg.option_type, n_quad=48,
+                        option_type=leg.option_type, n_quad=64,
                     )
                     p_u, d_mv = hm["price"], hm["mv_delta"]
                 else:
-                    # R4_MERTON_JUMP: exact Merton price and central-FD Merton minimum-variance delta
+                    # R4_MERTON_JUMP: exact Merton price and 21-point Gauss-Hermite minimum-variance delta
                     p_u = merton_jump_price(
                         S_k, leg.strike, tau_l, r, q,
                         float(params["sigma_d"]), float(params["lam"]), float(params["mu_j"]), float(params["sigma_j"]),
                         option_type=leg.option_type, max_terms=35,
                     )
-                    h_s = 1e-3 * S_k
-                    p_hi = merton_jump_price(
-                        S_k + h_s, leg.strike, tau_l, r, q,
+                    d_mv = merton_mv_delta(
+                        S_k, leg.strike, tau_l, r, q,
                         float(params["sigma_d"]), float(params["lam"]), float(params["mu_j"]), float(params["sigma_j"]),
                         option_type=leg.option_type, max_terms=35,
                     )
-                    p_lo = merton_jump_price(
-                        S_k - h_s, leg.strike, tau_l, r, q,
-                        float(params["sigma_d"]), float(params["lam"]), float(params["mu_j"]), float(params["sigma_j"]),
-                        option_type=leg.option_type, max_terms=35,
-                    )
-                    d_mv = (p_hi - p_lo) / (2.0 * h_s)
                 bench_by_leg[leg.leg_id][k] = float(p_u)
                 oracle_by_leg[leg.leg_id][k] = float(d_mv)
 

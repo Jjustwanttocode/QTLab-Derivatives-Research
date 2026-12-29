@@ -242,3 +242,82 @@ def test_explorer_empty_state_html(tmp_path: Path) -> None:
     assert "OE-90 Experiment Data Missing or Incomplete" in html_text
     assert not REMOTE_URL_RE.search(html_text)
     assert not PRIVACY_RE.search(html_text)
+
+
+def test_bootstrap_seed_invariant_across_pythonhashseed() -> None:
+    """IMPL D3: oe90_experiment uses deterministic SHA-256 seeds (no built-in hash() dependence)."""
+    import os
+    import subprocess
+    import sys
+
+    src = Path(oe90_experiment.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "hash":
+            raise AssertionError("oe90_experiment.py must not call built-in hash() for deterministic seeding")
+
+    snippet = (
+        "import hashlib, json; "
+        "from qtlab_research import oe90_experiment as e; "
+        "s = e.BOOT_SEED + (int.from_bytes(hashlib.sha256(b'R3_HESTON_SV|atm_call_63d|5bps_fee0|SURFACE_SSVI_TOTAL_DELTA').digest()[:4], 'big') % 100000); "
+        "r = e.paired_bootstrap_rmse_test([10.0, -25.0, 40.0, -15.0], [8.0, -20.0, 35.0, -12.0], n_bootstrap=500, seed=s); "
+        "print(json.dumps({'seed': s, 'ci': r['paired_rel_rmse_reduction_ci95'], 'p': r['p_value_raw']}, sort_keys=True))"
+    )
+    outputs = []
+    for hseed in ("1", "42"):
+        env = dict(os.environ)
+        env["PYTHONHASHSEED"] = hseed
+        out = subprocess.check_output([sys.executable, "-B", "-c", snippet], env=env, text=True).strip()
+        outputs.append(out)
+    assert outputs[0] == outputs[1], f"Bootstrap output differed across PYTHONHASHSEED: {outputs}"
+
+
+def test_reconciliation_residuals_and_r5_coverage_guard_semantics(smoke_run_dir: Path, tmp_path: Path) -> None:
+    """IMPL D4 & DOM minor: real recomputed residuals exported (no fake 0.0) and R5 coverage_guard_ok is None."""
+    exp_doc = json.loads((smoke_run_dir / "explorer_paths.json").read_text(encoding="utf-8"))
+    found_nonzero = False
+    for entry in exp_doc["paths"]:
+        legs_spec = entry["legs"]
+        for pid, pack in entry["policies"].items():
+            rec_info = pack["reconciliation"]
+            assert rec_info["ok"] is True
+            assert "max_step_residual_usd" in rec_info
+            assert "discounted_telescoping_residual_usd" in rec_info
+            assert rec_info["max_step_residual_usd"] is not None
+            assert rec_info["discounted_telescoping_residual_usd"] is not None
+            recheck = oe90_validator.reconcile_ledger_export(pack["export"], legs_spec, tol=1e-10)
+            assert rec_info["max_step_residual_usd"] == pytest.approx(
+                recheck["recomputed"]["max_step_residual_usd"], abs=1e-15
+            )
+            assert rec_info["discounted_telescoping_residual_usd"] == pytest.approx(
+                recheck["recomputed"]["discounted_telescoping_residual_usd"], abs=1e-15
+            )
+            if rec_info["max_step_residual_usd"] > 0.0 or rec_info["discounted_telescoping_residual_usd"] > 0.0:
+                found_nonzero = True
+    assert found_nonzero, "Expected non-zero floating-point reconciliation residual in exported paths (not fake 0.0)"
+
+    # Also verify replay_path populates real recomputed residuals
+    entry0 = exp_doc["paths"][0]
+    rep = oe90_experiment.replay_path(
+        smoke_run_dir / "manifest.json",
+        entry0["path_id"],
+        entry0["regime"],
+        "SURFACE_SSVI_TOTAL_DELTA",
+        contract=entry0["contract"],
+        half_spread_bps=entry0["half_spread_bps"],
+        fixed_fee=entry0["fixed_fee_usd"],
+    )
+    assert rep["reconciliation"]["ok"] is True
+    assert "max_step_residual_usd" in rep["reconciliation"]
+    assert "discounted_telescoping_residual_usd" in rep["reconciliation"]
+    assert rep["reconciliation"]["max_step_residual_usd"] is not None
+
+    # DOM minor: R5 must report coverage_guard_enforced=False and coverage_guard_ok=None
+    val_sum = json.loads((smoke_run_dir / "val_results_summary.json").read_text(encoding="utf-8"))
+    r5_dec = val_sum["regimes"]["R5_SPARSE_NOISY_OUTAGE"]["atm_call_63d"]["cost_grid"]["5bps_fee0"]["decisions"]["SURFACE_SSVI_TOTAL_DELTA"]
+    assert r5_dec["coverage_guard_enforced"] is False
+    assert r5_dec["coverage_guard_ok"] is None
+
+    r3_dec = val_sum["regimes"]["R3_HESTON_SV"]["atm_call_63d"]["cost_grid"]["5bps_fee0"]["decisions"]["SURFACE_SSVI_TOTAL_DELTA"]
+    assert r3_dec["coverage_guard_enforced"] is True
+    assert isinstance(r3_dec["coverage_guard_ok"], bool)
