@@ -241,14 +241,19 @@ def test_signed_2_underlying_portfolio_stress_inv1_to_9_and_edge_cases() -> None
     pbin = _require_real_pricer()
     pf = bench.run_portfolio_stress_benchmark(pricer_bin=pbin)
 
-    for mode_name in ("sticky_strike", "sticky_moneyness"):
+    expected_counts = {
+        "sticky_strike": (13, 22),
+        "sticky_moneyness": (20, 15),
+    }
+    for mode_name, (exp_ok, exp_inc) in expected_counts.items():
         m = pf["modes"][mode_name]
         assert m["schema_version"] == oe40.SURFACE_BOOK_SCHEMA_VERSION
         assert m["n_joint_scenarios"] == 35
-        assert m["n_complete_joint_scenarios"] == 21
-        assert m["n_incomplete_joint_scenarios"] == 14
-        assert m["n_ok_joint_scenarios"] == 21
+        assert m["n_complete_joint_scenarios"] == exp_ok
+        assert m["n_incomplete_joint_scenarios"] == exp_inc
+        assert m["n_ok_joint_scenarios"] == exp_ok
         assert m["n_flagged_joint_scenarios"] == 0
+        assert len(m["invalidated_scenario_witnesses"]) >= exp_inc
         assert m["all_invariants_passed"], f"{mode_name} invariants failed: {m['invariants_passed']}"
         for i in range(1, 10):
             assert m["invariants_passed"][f"INV-{i}"] is True
@@ -368,18 +373,18 @@ def test_benchmark_explorer_offline_html_determinism_and_cli(tmp_path: Path) -> 
     ):
         assert dom_id in html_text
 
-    # Embedded JSON parses cleanly and reflects 21/35 complete joint shocks (DEF-OE80-IMPL-01)
+    # Embedded JSON parses cleanly and reflects updated OE-80.1 counts (20/15 SM, 13/22 SS)
     m = re.search(r'<script id="oe80-data" type="application/json">(.*?)</script>', html_text, re.DOTALL)
     assert m is not None
     embedded = json.loads(m.group(1))
     assert embedded["schema_version"] == explorer.EXPLORER_SCHEMA_VERSION
     assert embedded["data_provenance"] == "synthetic_offline_only"
-    for mode_name in ("sticky_strike", "sticky_moneyness"):
+    for mode_name, (exp_ok, exp_inc) in (("sticky_strike", (13, 22)), ("sticky_moneyness", (20, 15))):
         pf_m = embedded["portfolio_stress"]["modes"][mode_name]
-        assert pf_m["n_complete_joint_scenarios"] == 21
-        assert pf_m["n_incomplete_joint_scenarios"] == 14
+        assert pf_m["n_complete_joint_scenarios"] == exp_ok
+        assert pf_m["n_incomplete_joint_scenarios"] == exp_inc
         assert pf_m["n_joint_scenarios"] == 35
-        assert pf_m["n_ok_joint_scenarios"] == 21
+        assert pf_m["n_ok_joint_scenarios"] == exp_ok
         assert pf_m["n_flagged_joint_scenarios"] == 0
 
     # CLI wiring through oe80_surface.main for explorer & calibrate/query/explain/portfolio
@@ -470,3 +475,292 @@ def test_forged_position_surface_metadata_rejected_with_zero_pricer_calls(
     with pytest.raises(oe40.SurfaceBindingMismatchError):
         oe40.evaluate_book(forged_book, spy, run_invariants=False)
     assert spy.calls == 0
+
+
+# --------------------------------------------------------------------------------------
+# 8. OE-80.1 Stressed Repriced-Mark Cohort Audit & Shift-Aware Knot Audit Regressions
+# --------------------------------------------------------------------------------------
+def _build_syn_a_butterfly_book(
+    strikes=(171.0, 172.0, 173.0),
+    option_types=("call", "call", "call"),
+    quantities=(1, -2, 1),
+    leg_ids=("A_BFLY_LOW", "A_BFLY_MID", "A_BFLY_HIGH"),
+    stickiness: str = "sticky_strike",
+    include_syn_b: bool = False,
+):
+    _, surfaces_map, _, surf_a = bench.build_portfolio_stress_book_and_artifacts("sticky_strike")
+    e_75 = [e for e in surf_a.expiries if abs(float(e["T_years"]) - 75.0 / 365.0) < 1e-6][0]
+    markets = {"SYN_A": {"spot": float(surf_a.spot), "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}}
+    positions = []
+    for lid, K, opt, qty in zip(leg_ids, strikes, option_types, quantities):
+        positions.append({
+            "id": lid,
+            "underlying": "SYN_A",
+            "instrument": "option",
+            "type": opt,
+            "exercise": "european",
+            "strike": float(K),
+            "expiry": float(e_75["T_years"]),
+            "expiry_date": str(e_75["expiry_date"]),
+            "quantity": int(qty),
+            "multiplier": 100,
+            "vol_source": "surface:SYN_A_CNCS_DEV",
+            "smile_stickiness": stickiness,
+        })
+    if include_syn_b:
+        markets["SYN_B"] = {"spot": 120.0, "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}
+        positions.append({
+            "id": "B_FLAT_CTRL",
+            "underlying": "SYN_B",
+            "instrument": "option",
+            "type": "call",
+            "exercise": "european",
+            "strike": 120.0,
+            "expiry": float(e_75["T_years"]),
+            "quantity": 2,
+            "multiplier": 100,
+            "vol": 0.24,
+            "vol_source": "flat",
+            "smile_stickiness": "sticky_strike",
+        })
+    raw = {
+        "schema_version": oe40.SURFACE_BOOK_SCHEMA_VERSION,
+        "valuation_label": f"OE80_1_BFLY_{stickiness.upper()}",
+        "valuation_date": surf_a.valuation_date,
+        "currency": "USD",
+        "markets": markets,
+        "positions": positions,
+    }
+    return raw, surfaces_map, surf_a, e_75
+
+
+def test_butterfly_171_172_173_witness_both_conventions_and_batch_and_roundtrip(tmp_path: Path) -> None:
+    pbin = _require_real_pricer()
+    bridge = BatchPricerBridge(pbin)
+
+    for stickiness in ("sticky_strike", "sticky_moneyness"):
+        raw, smap, _, _ = _build_syn_a_butterfly_book(stickiness=stickiness, include_syn_b=True)
+        bk = oe40.validate_book(raw, surfaces=smap)
+        out = oe40.evaluate_book(bk, bridge, run_invariants=True)
+        assert out.invariants["all_passed"] is True
+        assert out.invariants["INV-8"]["passed"] is True
+        assert out.invariants["INV-8"]["repriced_scenario_audit"]["ok"] is True
+
+        def _row_state(sp: int, vp: int):
+            sub = out.scenario_positions[
+                (out.scenario_positions["spot_shock_pct"] == sp)
+                & (out.scenario_positions["vol_shock_pts"] == vp)
+                & (out.scenario_positions["underlying"] == "SYN_A")
+            ]
+            return sub
+
+        # Base (0,0) stays ok (butterfly noise ~ -2.79e-9 << tol)
+        s00 = _row_state(0, 0)
+        assert bool(s00["ok"].all())
+        assert abs(float(s00["value_usd"].sum())) < 1e-6
+
+        # (0,+1) and (0,+5) caught under BOTH conventions via repriced_butterfly
+        for vp in (1, 5):
+            sv = _row_state(0, vp)
+            assert not bool(sv["ok"].any())
+            assert set(sv["shocked_curve_status"]) == {"invalid_stressed_surface"}
+            assert sv["value_usd"].isna().all()
+            assert all("repriced_butterfly" in str(r) for r in sv["reason"])
+            # Unaffected SYN_B control stays ok!
+            sb = out.scenario_positions[
+                (out.scenario_positions["spot_shock_pct"] == 0)
+                & (out.scenario_positions["vol_shock_pts"] == vp)
+                & (out.scenario_positions["underlying"] == "SYN_B")
+            ]
+            assert bool(sb["ok"].all())
+            assert sb["value_usd"].notna().all()
+
+        # (+10,0) and (+10,+5): caught under sticky_strike, valid positive control under sticky_moneyness
+        s10_0 = _row_state(10, 0)
+        s10_5 = _row_state(10, 5)
+        if stickiness == "sticky_strike":
+            assert not bool(s10_0["ok"].any())
+            assert not bool(s10_5["ok"].any())
+            assert all("repriced_butterfly" in str(r) for r in s10_0["reason"])
+            assert all("repriced_butterfly" in str(r) for r in s10_5["reason"])
+        else:
+            assert bool(s10_0["ok"].all())
+            assert abs(float(s10_0["value_usd"].sum()) - 11.158227305) < 1e-5
+            assert bool(s10_5["ok"].all())
+            assert float(s10_5["value_usd"].sum()) > 10.0
+
+        # Direct _evaluate_positions_batch stressed call clears prices AND Greeks
+        b_rows = oe40._evaluate_positions_batch(bk, bridge, {"SYN_A": 0, "SYN_B": 0}, {"SYN_A": 5, "SYN_B": 5})
+        syn_a_rows = [r for r in b_rows if r["underlying"] == "SYN_A"]
+        syn_b_rows = [r for r in b_rows if r["underlying"] == "SYN_B"]
+        assert all(not r["ok"] and r["unit_price"] is None and r["unit_delta"] is None and r["delta_usd"] is None for r in syn_a_rows)
+        assert all(r["ok"] and r["unit_price"] is not None for r in syn_b_rows)
+
+        # Saved/reloaded oe40.book.v3 round-trip reproduces identical invalidations without external surfaces
+        p_v3 = tmp_path / f"bfly_{stickiness}.json"
+        oe40.save_book(bk, p_v3)
+        bk_rt = oe40.load_book(p_v3)
+        out_rt = oe40.evaluate_book(bk_rt, bridge, run_invariants=False)
+        assert out_rt.scenarios.equals(out.scenarios)
+        assert out_rt.scenario_positions.equals(out.scenario_positions)
+
+
+def test_butterfly_unequal_spacing_puts_parity_and_order_id_qty_invariance() -> None:
+    pbin = _require_real_pricer()
+    bridge = BatchPricerBridge(pbin)
+
+    # 1. Alternate unequal strike spacing (170.5, 171.8, 173.5) caught at (0, +5)
+    raw_uneq, smap, _, _ = _build_syn_a_butterfly_book(strikes=(170.5, 171.8, 173.5), stickiness="sticky_strike")
+    out_u = oe40.evaluate_book(oe40.validate_book(raw_uneq, surfaces=smap), bridge, run_invariants=False)
+    su = out_u.scenario_positions[(out_u.scenario_positions["spot_shock_pct"] == 0) & (out_u.scenario_positions["vol_shock_pts"] == 5)]
+    assert not bool(su["ok"].any())
+    assert all("repriced_butterfly" in str(r) for r in su["reason"])
+
+    # 2. Same 171/172/173 strikes written as European PUTS (via shocked parity) caught identically
+    raw_puts, smap, _, _ = _build_syn_a_butterfly_book(option_types=("put", "put", "put"), stickiness="sticky_strike")
+    out_p = oe40.evaluate_book(oe40.validate_book(raw_puts, surfaces=smap), bridge, run_invariants=False)
+    sp_05 = out_p.scenario_positions[(out_p.scenario_positions["spot_shock_pct"] == 0) & (out_p.scenario_positions["vol_shock_pts"] == 5)]
+    assert not bool(sp_05["ok"].any())
+    assert all("repriced_butterfly" in str(r) for r in sp_05["reason"])
+
+    # 3. Signed, shuffled, renamed book produces identical invalidation behavior (zero ID/order/qty heuristics)
+    raw_orig, smap, _, _ = _build_syn_a_butterfly_book(stickiness="sticky_strike")
+    raw_shuf, _, _, _ = _build_syn_a_butterfly_book(
+        strikes=(173.0, 171.0, 172.0),
+        quantities=(-4, 9, -3),
+        leg_ids=("Z_99", "A_01", "M_50"),
+        stickiness="sticky_strike",
+    )
+    out_orig = oe40.evaluate_book(oe40.validate_book(raw_orig, surfaces=smap), bridge, run_invariants=False)
+    out_shuf = oe40.evaluate_book(oe40.validate_book(raw_shuf, surfaces=smap), bridge, run_invariants=False)
+    inc_orig = sorted(
+        (int(r["spot_shock_pct"]), int(r["vol_shock_pts"]))
+        for r in out_orig.scenarios[(out_orig.scenarios["scope"] == "joint_total") & (out_orig.scenarios["scenario_status"] == "incomplete")].to_dict(orient="records")
+    )
+    inc_shuf = sorted(
+        (int(r["spot_shock_pct"]), int(r["vol_shock_pts"]))
+        for r in out_shuf.scenarios[(out_shuf.scenarios["scope"] == "joint_total") & (out_shuf.scenarios["scenario_status"] == "incomplete")].to_dict(orient="records")
+    )
+    assert inc_orig == inc_shuf
+
+
+def test_cache_key_isolation_across_spot_and_convention() -> None:
+    pbin = _require_real_pricer()
+    bridge = BatchPricerBridge(pbin)
+    _, smap, surf_a, e_75 = _build_syn_a_butterfly_book(stickiness="sticky_strike")
+
+    # Single book holding BOTH sticky_strike and sticky_moneyness legs on the SAME SYN_A surface
+    raw_mix = {
+        "schema_version": oe40.SURFACE_BOOK_SCHEMA_VERSION,
+        "valuation_label": "OE80_1_CACHE_ISOLATION",
+        "valuation_date": surf_a.valuation_date,
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": float(surf_a.spot), "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}},
+        "positions": [
+            {
+                "id": "LEG_SS",
+                "underlying": "SYN_A",
+                "instrument": "option",
+                "type": "call",
+                "exercise": "european",
+                "strike": float(round(e_75["F"], 2)),
+                "expiry": float(e_75["T_years"]),
+                "expiry_date": str(e_75["expiry_date"]),
+                "quantity": 1,
+                "multiplier": 100,
+                "vol_source": "surface:SYN_A_CNCS_DEV",
+                "smile_stickiness": "sticky_strike",
+            },
+            {
+                "id": "LEG_SM",
+                "underlying": "SYN_A",
+                "instrument": "option",
+                "type": "call",
+                "exercise": "european",
+                "strike": float(round(e_75["F"], 2)),
+                "expiry": float(e_75["T_years"]),
+                "expiry_date": str(e_75["expiry_date"]),
+                "quantity": 1,
+                "multiplier": 100,
+                "vol_source": "surface:SYN_A_CNCS_DEV",
+                "smile_stickiness": "sticky_moneyness",
+            },
+        ],
+    }
+    bk = oe40.validate_book(raw_mix, surfaces=smap)
+    out = oe40.evaluate_book(bk, bridge, run_invariants=True)
+    assert out.invariants["all_passed"] is True
+
+    # At (-10, 0): sticky_strike fails shifted knot slope, while sticky_moneyness stays ok (no cross-convention cache pollution)
+    sp_m10 = out.scenario_positions[(out.scenario_positions["spot_shock_pct"] == -10) & (out.scenario_positions["vol_shock_pts"] == 0)]
+    r_ss_m10 = sp_m10[sp_m10["id"] == "LEG_SS"].iloc[0]
+    r_sm_m10 = sp_m10[sp_m10["id"] == "LEG_SM"].iloc[0]
+    assert bool(r_ss_m10["ok"]) is False and r_ss_m10["shocked_curve_status"] == "invalid_stressed_surface"
+    assert bool(r_sm_m10["ok"]) is True
+
+    # At (+10, 0): sticky_strike is ok (no cross-spot cache pollution from (-10, 0)!)
+    sp_p10 = out.scenario_positions[(out.scenario_positions["spot_shock_pct"] == 10) & (out.scenario_positions["vol_shock_pts"] == 0)]
+    r_ss_p10 = sp_p10[sp_p10["id"] == "LEG_SS"].iloc[0]
+    assert bool(r_ss_p10["ok"]) is True
+
+
+def test_post_pricing_cohort_catches_parity_and_calendar_chord_violations() -> None:
+    _, smap, surf_a, e_75 = _build_syn_a_butterfly_book(stickiness="sticky_moneyness")
+    e_180 = surf_a.expiries[4]
+    F75 = float(e_75["F"])
+    F180 = float(e_180["F"])
+
+    # 1. Duplicate call/put parity conflict under shock caught by _audit_repriced_surface_cohorts
+    raw_par = {
+        "schema_version": oe40.SURFACE_BOOK_SCHEMA_VERSION,
+        "valuation_label": "OE80_1_PARITY_CONFLICT",
+        "valuation_date": surf_a.valuation_date,
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": float(surf_a.spot), "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}},
+        "positions": [
+            {"id": "C_ATM", "underlying": "SYN_A", "instrument": "option", "type": "call", "exercise": "european", "strike": round(F75, 2), "expiry": float(e_75["T_years"]), "expiry_date": str(e_75["expiry_date"]), "quantity": 1, "multiplier": 100, "vol_source": "surface:SYN_A_CNCS_DEV", "smile_stickiness": "sticky_moneyness"},
+            {"id": "P_ATM", "underlying": "SYN_A", "instrument": "option", "type": "put", "exercise": "european", "strike": round(F75, 2), "expiry": float(e_75["T_years"]), "expiry_date": str(e_75["expiry_date"]), "quantity": 1, "multiplier": 100, "vol_source": "surface:SYN_A_CNCS_DEV", "smile_stickiness": "sticky_moneyness"},
+        ],
+    }
+    bk_par = oe40.validate_book(raw_par, surfaces=smap)
+
+    class _PerturbedPutBridge:
+        def run(self, requests, raise_on_error: bool = False):  # type: ignore[no-untyped-def]
+            out = []
+            for req in requests:
+                p = val.bsm_call_price(req["spot"], req["strike"], req["expiry"], req["rate"], req["dividend"], req["vol"]) if req["type"] == "call" else val.bsm_put_price(req["spot"], req["strike"], req["expiry"], req["rate"], req["dividend"], req["vol"])
+                if req["type"] == "put" and abs(req["spot"] - surf_a.spot) > 1e-6:
+                    p += 0.50  # inject shocked parity conflict
+                out.append({"ok": True, "price": p, "delta": 0.5, "gamma": 0.01, "vega": 0.2})
+            return out
+
+    b_par = oe40._evaluate_positions_batch(bk_par, _PerturbedPutBridge(), {"SYN_A": 5}, {"SYN_A": 0})
+    assert all(not r["ok"] and r["shocked_curve_status"] == "invalid_stressed_surface" and "repriced_parity" in r["shocked_reason"] for r in b_par)
+
+    # 2. Comparable convex-chord calendar dominance violation with changed forward invalidates both T_a and T_b
+    raw_cal = {
+        "schema_version": oe40.SURFACE_BOOK_SCHEMA_VERSION,
+        "valuation_label": "OE80_1_CAL_CHORD",
+        "valuation_date": surf_a.valuation_date,
+        "currency": "USD",
+        "markets": {"SYN_A": {"spot": float(surf_a.spot), "rate": float(e_75["rate"]), "dividend": float(e_75["dividend"])}},
+        "positions": [
+            {"id": "SHORT_MID", "underlying": "SYN_A", "instrument": "option", "type": "call", "exercise": "european", "strike": round(F75, 2), "expiry": float(e_75["T_years"]), "expiry_date": str(e_75["expiry_date"]), "quantity": 1, "multiplier": 100, "vol_source": "surface:SYN_A_CNCS_DEV", "smile_stickiness": "sticky_moneyness"},
+            {"id": "LONG_LO", "underlying": "SYN_A", "instrument": "option", "type": "call", "exercise": "european", "strike": round(0.92 * F180, 2), "expiry": float(e_180["T_years"]), "expiry_date": str(e_180["expiry_date"]), "quantity": 1, "multiplier": 100, "vol_source": "surface:SYN_A_CNCS_DEV", "smile_stickiness": "sticky_moneyness"},
+            {"id": "LONG_HI", "underlying": "SYN_A", "instrument": "option", "type": "call", "exercise": "european", "strike": round(1.08 * F180, 2), "expiry": float(e_180["T_years"]), "expiry_date": str(e_180["expiry_date"]), "quantity": 1, "multiplier": 100, "vol_source": "surface:SYN_A_CNCS_DEV", "smile_stickiness": "sticky_moneyness"},
+        ],
+    }
+    bk_cal = oe40.validate_book(raw_cal, surfaces=smap)
+
+    class _InvertedCalBridge:
+        def run(self, requests, raise_on_error: bool = False):  # type: ignore[no-untyped-def]
+            out = []
+            for req in requests:
+                p = val.bsm_call_price(req["spot"], req["strike"], req["expiry"], req["rate"], req["dividend"], req["vol"])
+                if abs(req["expiry"] - float(e_75["T_years"])) < 1e-6 and abs(req["spot"] - surf_a.spot) > 1e-6:
+                    p += 12.0  # force short expiry above longer expiry convex chord
+                out.append({"ok": True, "price": p, "delta": 0.5, "gamma": 0.01, "vega": 0.2})
+            return out
+
+    b_cal = oe40._evaluate_positions_batch(bk_cal, _InvertedCalBridge(), {"SYN_A": 5}, {"SYN_A": 0})
+    assert all(not r["ok"] and r["shocked_curve_status"] == "invalid_stressed_surface" and "repriced_calendar_" in r["shocked_reason"] for r in b_cal)

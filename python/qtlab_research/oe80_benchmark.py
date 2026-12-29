@@ -1095,7 +1095,7 @@ def run_portfolio_stress_benchmark(pricer_bin: Optional[Path | str] = None) -> D
                 "flags": str(r["flags"] or ""),
             })
 
-        # Extract per-position scenario failure details (e.g., outside_surface_support in sticky_moneyness)
+        # Extract per-position scenario failure details + deduplicated scenario-level witnesses
         sp_df = out.scenario_positions
         unusable_rows = sp_df[~sp_df["ok"]].to_dict(orient="records") if not sp_df.empty else []
         unusable_preview = [
@@ -1109,6 +1109,24 @@ def run_portfolio_stress_benchmark(pricer_bin: Optional[Path | str] = None) -> D
             }
             for r in unusable_rows[:25]
         ]
+        seen_witness_keys: set[Tuple[int, int, str, str]] = set()
+        scenario_witnesses: List[Dict[str, Any]] = []
+        for r in unusable_rows:
+            wk = (
+                int(r["spot_shock_pct"]),
+                int(r["vol_shock_pts"]),
+                str(r["shocked_curve_status"]),
+                str(r["reason"]),
+            )
+            if wk not in seen_witness_keys:
+                seen_witness_keys.add(wk)
+                scenario_witnesses.append({
+                    "spot_shock_pct": wk[0],
+                    "vol_shock_pts": wk[1],
+                    "shocked_curve_status": wk[2],
+                    "reason": wk[3],
+                    "sample_id": str(r["id"]),
+                })
 
         inv_flags = {
             f"INV-{i}": bool(out.invariants[f"INV-{i}"]["passed"])
@@ -1129,6 +1147,7 @@ def run_portfolio_stress_benchmark(pricer_bin: Optional[Path | str] = None) -> D
             "n_flagged_joint_scenarios": sum(1 for r in shock_rows if r["scenario_status"] == "flagged"),
             "n_unusable_position_scenarios": len(unusable_rows),
             "unusable_examples": unusable_preview,
+            "invalidated_scenario_witnesses": scenario_witnesses,
             "risk_table": [
                 {
                     "scope": str(r["scope"]),

@@ -703,3 +703,105 @@ def test_family_structural_characteristics_and_hygiene():
         src = inspect.getsource(mod)
         for bad in ("C:\\Users", "OneDrive", "AppData", "@gmail.com", "@users.noreply"):
             assert bad not in src
+
+
+# ---------------------------------------------------------------------------
+# 8. Independent Output-Price Static No-Arbitrage Auditor (OE-80.1)
+# ---------------------------------------------------------------------------
+
+def _make_bsm_repriced_records(
+    S: float = 150.0,
+    r: float = 0.04,
+    q: float = 0.01,
+    sigma: float = 0.22,
+    strikes=(135.0, 150.0, 165.0),
+    expiries=(0.15, 0.40),
+):
+    recs = []
+    idx = 0
+    for T in expiries:
+        for K in strikes:
+            for opt in ("call", "put"):
+                p = val.bsm_call_price(S, K, T, r, q, sigma) if opt == "call" else val.bsm_put_price(S, K, T, r, q, sigma)
+                recs.append({
+                    "scenario_key": (0, 0),
+                    "id": f"leg_{idx}",
+                    "surface_id": "SURF_TEST",
+                    "underlying": "SYN_A",
+                    "stickiness_rule": "sticky_strike",
+                    "option_type": opt,
+                    "strike": float(K),
+                    "expiry": float(T),
+                    "spot_shocked": float(S),
+                    "rate": float(r),
+                    "dividend": float(q),
+                    "unit_price": float(p),
+                    "ok": True,
+                })
+                idx += 1
+    return recs
+
+
+def test_audit_repriced_scenario_outputs_clean_and_order_invariant():
+    recs = _make_bsm_repriced_records()
+    rep = val.audit_repriced_scenario_outputs(recs, tol=1e-7)
+    assert rep["ok"] is True
+    assert rep["n_cohorts_checked"] == 1
+    assert rep["n_records_checked"] == len(recs)
+    assert rep["max_total_viol"] <= 1e-12
+
+    # Shuffled order & renamed IDs yield identical pass
+    rev = [dict(r, id=f"renamed_{i}") for i, r in enumerate(reversed(recs))]
+    rep_rev = val.audit_repriced_scenario_outputs(rev, tol=1e-7)
+    assert rep_rev["ok"] is True
+    assert rep_rev["max_total_viol"] <= 1e-12
+
+
+def test_audit_repriced_scenario_outputs_catches_all_five_arbitrage_classes():
+    # 1. Pointwise bound violation (below intrinsic)
+    recs_b = _make_bsm_repriced_records(strikes=(120.0, 150.0), expiries=(0.25,))
+    recs_b = [r for r in recs_b if r["option_type"] == "call"]
+    recs_b[0]["unit_price"] = 10.0  # deep ITM call priced below intrinsic (~30)
+    rep_b = val.audit_repriced_scenario_outputs(recs_b, tol=1e-7)
+    assert rep_b["ok"] is False
+    assert any(v["type"] == "bound" for v in rep_b["violations"])
+
+    # 2. Call-put parity conflict at identical strike/expiry
+    recs_p = _make_bsm_repriced_records(strikes=(150.0,), expiries=(0.25,))
+    recs_p[1]["unit_price"] += 0.25  # perturb put relative to call
+    rep_p = val.audit_repriced_scenario_outputs(recs_p, tol=1e-7)
+    assert rep_p["ok"] is False
+    assert any(v["type"] == "duplicate_or_parity" for v in rep_p["violations"])
+
+    # 3. Adjacent vertical slope violation (higher strike call priced above lower strike call)
+    recs_s = [r for r in _make_bsm_repriced_records(strikes=(145.0, 155.0), expiries=(0.25,)) if r["option_type"] == "call"]
+    recs_s[1]["unit_price"] = recs_s[0]["unit_price"] + 0.50
+    rep_s = val.audit_repriced_scenario_outputs(recs_s, tol=1e-7)
+    assert rep_s["ok"] is False
+    assert any(v["type"] == "vertical_slope" for v in rep_s["violations"])
+
+    # 4. Unequal-spacing butterfly convexity violation
+    recs_bf = [r for r in _make_bsm_repriced_records(strikes=(140.0, 148.0, 165.0), expiries=(0.25,)) if r["option_type"] == "call"]
+    recs_bf[1]["unit_price"] += 2.50
+    rep_bf = val.audit_repriced_scenario_outputs(recs_bf, tol=1e-7)
+    assert rep_bf["ok"] is False
+    assert any(v["type"] == "butterfly" for v in rep_bf["violations"])
+
+    # 5a. Fixed-x calendar inversion (same strike with r=q=0 so x matches)
+    recs_cf = [r for r in _make_bsm_repriced_records(r=0.0, q=0.0, strikes=(150.0,), expiries=(0.15, 0.40)) if r["option_type"] == "call"]
+    recs_cf[0]["unit_price"] = recs_cf[1]["unit_price"] + 0.30
+    rep_cf = val.audit_repriced_scenario_outputs(recs_cf, tol=1e-7)
+    assert rep_cf["ok"] is False
+    assert any(v["type"] == "calendar_fixed_x" for v in rep_cf["violations"])
+
+    # 5b. Convex-chord calendar dominance with shifted forward (r != q so x_a lies strictly between T_b strikes)
+    recs_cc = [
+        r for r in _make_bsm_repriced_records(r=0.06, q=0.01, strikes=(135.0, 150.0, 175.0), expiries=(0.15, 0.50))
+        if r["option_type"] == "call"
+    ]
+    # Keep only K=150 on T=0.15 and K=135,175 on T=0.50, then lift T=0.15 above T=0.50 chord
+    recs_cc = [r for r in recs_cc if (r["expiry"] == 0.15 and r["strike"] == 150.0) or (r["expiry"] == 0.50 and r["strike"] in (135.0, 175.0))]
+    recs_cc[0]["unit_price"] += 12.0
+    rep_cc = val.audit_repriced_scenario_outputs(recs_cc, tol=1e-7)
+    assert rep_cc["ok"] is False
+    assert any(v["type"] == "calendar_chord" for v in rep_cc["violations"])

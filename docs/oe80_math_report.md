@@ -143,19 +143,43 @@ From `outputs/oe80_benchmark/portfolio_stress_summary.json` (`12` positions acro
 - **Shared-Variable vs. Naive LP Uncertainty Bounds (`SYN_A` 9 surface legs):**
   - **All 9 surface legs:** point value `$1,398.90`; shared-variable LP interval **`[$1,272.81, $1,525.03]`** (width **`$252.22`**) vs. naive independent-leg sum `[$1,147.30, $1,650.53]` (width **`$503.22`**, `1.995×` wider). *Conditioning disclosure:* `cond_est = 1.55e20` at the barrier endpoint is reported transparently in JSON per `docs/oe80_spec.md` §3.3.
   - **Offsetting duplicate pair (`A_OFF_LONG` +500 / `A_OFF_SHORT` -500):** shared-variable LP interval collapses to **exact `[0.0, 0.0]`** (`exact_cancellation = true`) vs. naive independent sum `[-$103.33, +$103.33]` (width `$206.65`).
-- **35 Joint Spot × Vol Shocks & Mandatory Invariants (`INV-1..9`):**
-  - **`INV-1` through `INV-9`: ALL `true` (`all_invariants_passed = true`)** in both `sticky_moneyness` and `sticky_strike`.
-  - Across the 35 `joint_shocks` in each mode, both `sticky_moneyness` and `sticky_strike` report `n_complete_joint_scenarios = 21` (`n_ok_joint_scenarios = 21`, `n_flagged_joint_scenarios = 0`) and `n_incomplete_joint_scenarios = 14`, matching the 35-row `joint_shocks` array identically: all **`21` scenarios** with `vol_shock_pts in {0, +1, +5}` evaluate cleanly (`scenario_status = "ok"`), while all **`14` negative vol shocks** (`vol_shock_pts in {-5, -1}`) trigger **`invalid_stressed_surface`** across the `9` surface legs (`14 × 9 = 126` unusable position-scenarios; e.g. `vol_pts = -5 -> bfly = 1.337e-4, cal = 5.265e-5`; `vol_pts = -1 -> bfly = 9.386e-5, cal = 2.368e-5`), setting `exact_pnl_usd = null` and `scenario_status = "incomplete"` with zero silent repair while keeping Taylor approximations strictly separate.
+- **35 Joint Spot × Vol Shocks & Mandatory Invariants (`INV-1..9`, updated in `OE-80.1`):**
+  - **`INV-1` through `INV-9`: ALL `true` (`all_invariants_passed = true`)** in both `sticky_moneyness` and `sticky_strike` (including `INV-8` independent output-price cohort verification via `oe80_validator.audit_repriced_scenario_outputs`).
+  - **Before/After `OE-80.1` Coverage on the Unchanged 12-Position Benchmark:**
+    - `sticky_moneyness`: **`21 ok / 14 incomplete` (`126` unusable) $\rightarrow$ `20 ok / 15 incomplete` (`129` unusable)** — the `14` negative vol shocks (`vol_shock_pts in {-5, -1}`) fail knot-grid static no-arbitrage across all `9` surface legs (`126`), plus `(+5%, +5 pt)` fails the post-pricing repriced-mark cohort audit strictly on the `3` legs sharing expiry `T = 0.123288` (`A_CAL_SHORT`, `A_VERT_PUT_LONG`, `A_VERT_PUT_SHORT`: unequal-spacing mixed put/call butterfly `x = [0.857141, 0.914263, 0.952407]`, `c_mid = 0.104793`, `c_chord = 0.104777`, `viol = 1.561e-05 > 1e-7`), while `A_BFLY_*`, `A_CAL_LONG`, `A_OFF_*`, `A_OE70_SMILE_CALL`, and `SYN_B` remain unaffected (`ok`).
+    - `sticky_strike`: **`21 ok / 14 incomplete` (`126` unusable) $\rightarrow$ `13 ok / 22 incomplete` (`198` unusable)** — in addition to the `14` negative vol shocks, `8` down-spot scenarios (`(-10%, 0/+1/+5)`, `(-5%, 0/+1/+5)`, `(-1%, 0/+1)`) fail the convention- and spot-aware knot-grid audit on shifted strikes `x_sh = x_grid / s_ratio` (`s_ratio < 1.0`) due to positive flat-shelf call slope (e.g. `(-10%, 0 pt)`: `s_ratio = 0.9`, `slope = 8.611e-05`, first violation `slope(m=0, j=6, v=5.099e-05)`).
 
-| Extreme Joint Shock | `sticky_moneyness` Exact P&L ($) | `sticky_moneyness` Taylor 2nd ($) | `sticky_strike` Exact P&L ($) | `sticky_strike` Taylor 2nd ($) | Status / Flags |
+| Benchmark Mode | Prior (`67d819a`) `ok / incomplete` (Unusable) | Updated (`OE-80.1`) `ok / incomplete` (Unusable) | Newly Caught Scenarios & Mechanism |
+| :- | :-: | :-: | :- |
+| `sticky_moneyness` | `21 / 14` (`126`) | **`20 / 15` (`129`)** | `(+5%, +5 pt)` localized `3`-leg mixed put/call butterfly at `T = 0.123288` (`viol = 1.561e-05`) |
+| `sticky_strike` | `21 / 14` (`126`) | **`13 / 22` (`198`)** | `8` down-spot `s_ratio < 1` shocks (`(-10%, 0/+1/+5)`, `(-5%, 0/+1/+5)`, `(-1%, 0/+1)`) failing shifted-knot slope audit (`slope` up to `8.611e-05`) |
+
+| Extreme Joint Shock | `sticky_moneyness` Exact P&L ($) | `sticky_moneyness` Taylor 2nd ($) | `sticky_strike` Exact P&L ($) | `sticky_strike` Taylor 2nd ($) | Status (`SM` / `SS`) |
 | :- | --: | --: | --: | --: | :- |
-| `(-10%, -5 pt)` | `null` | `-$815.45` | `null` | `-$803.76` | `incomplete` (`invalid_stressed_surface`) |
-| `(-10%, 0 pt)` | `+$461.10` | `+$189.15` | `+$259.58` | `+$313.31` | `ok` |
-| `(-10%, +5 pt)` | `+$864.99` | `+$924.31` | `+$704.68` | `+$1,048.48` | `ok` |
-| `(0%, 0 pt)` | `$0.00` | `$0.00` | `$0.00` | `$0.00` | `ok` (`INV-3` exact) |
-| `(+10%, -5 pt)` | `null` | `+$2,619.06` | `null` | `+$2,594.30` | `incomplete` (`invalid_stressed_surface`) |
-| `(+10%, 0 pt)` | `+$2,356.34` | `+$2,461.52` | `+$2,258.47` | `+$2,405.76` | `ok` |
-| `(+10%, +5 pt)` | `+$2,955.06` | `+$3,196.68` | `+$2,863.99` | `+$3,140.93` | `ok` |
+| `(-10%, -5 pt)` | `null` | `-$815.45` | `null` | `-$803.76` | `incomplete` / `incomplete` (`invalid_stressed_surface`) |
+| `(-10%, 0 pt)` | `+$461.10` | `+$189.15` | `null` | `-$271.21` | `ok` / `incomplete` (`invalid_stressed_surface`) |
+| `(-10%, +5 pt)` | `+$864.99` | `+$924.31` | `null` | `+$261.34` | `ok` / `incomplete` (`invalid_stressed_surface`) |
+| `(0%, 0 pt)` | `$0.00` | `$0.00` | `$0.00` | `$0.00` | `ok` / `ok` (`INV-3` exact) |
+| `(+5%, +5 pt)` | `null` | `+$1,766.24` | `+$1,559.66` | `+$1,598.16` | `incomplete` (`repriced_butterfly`) / `ok` |
+| `(+10%, -5 pt)` | `null` | `+$2,619.06` | `null` | `+$2,594.30` | `incomplete` / `incomplete` (`invalid_stressed_surface`) |
+| `(+10%, 0 pt)` | `+$2,356.34` | `+$2,461.52` | `+$2,258.47` | `+$2,405.76` | `ok` / `ok` |
+| `(+10%, +5 pt)` | `+$2,955.06` | `+$3,196.68` | `+$2,863.99` | `+$3,140.93` | `ok` / `ok` |
+
+### 5.1 `OE-80.1` Stressed Repriced-Mark Audit Root Cause, Witness Table & Finite-Set Disclosure
+
+- **Root Cause:** Between consecutive `CNCS` knots (e.g. `x_grid` knots `1.04` and `1.15` on `SYN_A` at `T = 75/365`, `F0 = 150.927513`), piecewise-linear call interpolation is arbitrage-free at base (`c(x)` affine -> butterfly `0`), but its implied volatility `sigma_0(x)` is **locally concave** (`iv0 = [0.219788, 0.213137, 0.203916]` at `K = 171, 172, 173`). Applying a parallel vol shift (`+dv`) or a `sticky_strike` spot shift (`x_sh = K / F_sh`) via BSM repricing maps concave off-grid IV into a strictly **concave** repriced call segment (`butterfly < 0`) even when the stressed knot grid `(x_grid, c_sh)` passes. Separately, under `sticky_strike`, down-spot moves (`s_ratio = S_sh / S_0 < 1`) expand normalized strikes `x_sh = x_grid / s_ratio` while holding knot IVs fixed, causing positive flat-shelf call slopes (`c_{j+1} > c_j`) when `s_ratio` was omitted from `_audit_stressed_surface` and its cache key.
+- **Exact `171 / 172 / 173` Call Butterfly Witness (`SYN_A`, `T = 75/365 = 0.205479`, `F0 = 150.927513`, `D = 0.99181451`, `multiplier = 100`):**
+
+| Scenario (`Convention`) | Shocked `x = K / F_sh` (`171, 172, 173`) | Shocked IVs (`171, 172, 173`) | Repriced Calls (`$`) | Butterfly (`$`) | Slopes `[s_L, s_R]` | Chord Residual `c_mid - c_chord` | Audit Outcome |
+| :- | :- | :- | :- | --: | :- | --: | :- |
+| `Base (0%, 0 pt)` | `[1.132994, 1.139620, 1.146246]` | `[0.219788, 0.213137, 0.203916]` | `[0.796880, 0.627171, 0.457462]` | `-$2.79e-9` | `[-0.171109, -0.171109]` | `+9.331e-14` | **`ok`** (base noise `<< 1e-7`) |
+| `SS/SM (0%, +1 pt)` | `[1.132994, 1.139620, 1.146246]` | `[0.229788, 0.223137, 0.213916]` | `[0.932677, 0.747648, 0.559905]` | `-$0.271450` | `[-0.186556, -0.189293]` | **`+9.067e-06`** | **`invalid_stressed_surface`** |
+| `SS/SM (0%, +5 pt)` | `[1.132994, 1.139620, 1.146246]` | `[0.269788, 0.263137, 0.253916]` | `[1.557693, 1.317577, 1.064088]` | `-$1.337383` | `[-0.242097, -0.255582]` | **`+4.467e-05`** | **`invalid_stressed_surface`** |
+| `SS (+10%, 0 pt)` | `[1.029995, 1.036018, 1.042041]` | `[0.219788, 0.213137, 0.203916]` | `[4.460374, 3.921032, 3.340772]` | `-$4.091718` | `[-0.543794, -0.585049]` | **`+1.242e-04`** | **`invalid_stressed_surface`** |
+| `SS (+10%, +5 pt)` | `[1.029995, 1.036018, 1.042041]` | `[0.269788, 0.263137, 0.253916]` | `[5.915967, 5.354279, 4.742355]` | `-$5.023563` | `[-0.566324, -0.616975]` | **`+1.525e-04`** | **`invalid_stressed_surface`** |
+| `SM (+10%, 0 pt)` | `[1.029995, 1.036018, 1.042041]` | `[0.215113, 0.209795, 0.207489]` | `[4.325455, 3.826522, 3.439172]` | `+$11.158227` | `[-0.503051, -0.390547]` | `-3.388e-04` | **`ok`** (positive control) |
+
+- **Audited Finite-Set Domain & Query-Dependence Disclosure:** `_audit_stressed_surface` audits the shifted knot grid `(x_grid / s_ratio, T_grid, c_sh)`, and `_audit_repriced_surface_cohorts` (independently cross-checked by `INV-8` via `oe80_validator.audit_repriced_scenario_outputs`) audits the **exact finite set of delivered repriced portfolio marks** in each shocked `(surface_id, underlying, stickiness, spot_shocked, rate, dividend)` cohort (bounds, duplicate/put–call parity, left-anchor vertical slopes, unequal-spacing butterfly chord convexity, fixed-`x` and convex-chord calendar dominance; `tol = 1e-7`, strictly independent of position IDs, row ordering, or quantities). This certifies the delivered finite cohort of repriced marks and **does NOT claim continuous $(x, T)$ no-arbitrage certification** of stressed surfaces between unqueried off-grid strikes.
 
 - **Edge-Case Contracts Verified (`edge_cases`):** `price_only` low-vega leg prices at base (`$0.000515`, `flags = "price_only;undefined_greek"`, `status = "price_only"`) and blocks non-zero vol shocks (`unusable_vol_shock_unidentified_iv`); spot shock outside surface strike mesh emits `outside_surface_support` with `value_usd = null` (distinct from `0.0`); `low_vol_zero_vol_count = 7` boundary cells handled without error.
 

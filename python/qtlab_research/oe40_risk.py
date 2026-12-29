@@ -1298,14 +1298,38 @@ def _verify_book_surface_bindings(
                 )
 
 
-def _audit_stressed_surface(bound_surf: BoundSurface, vol_pts: int) -> Tuple[bool, str]:
-    """Audit parallel-vol-shifted surface grid against static no-arbitrage with ZERO silent repair."""
-    if vol_pts == 0:
-        return True, ""
+def _audit_stressed_surface(
+    bound_surf: BoundSurface,
+    vol_pts: int,
+    *,
+    s_val: Optional[float] = None,
+    stickiness: str = "sticky_moneyness",
+) -> Tuple[bool, str]:
+    """Audit stressed surface knots against static no-arbitrage with ZERO silent repair.
+
+    Under ``sticky_moneyness``, normalized strikes remain ``x_sh = x_grid`` (``s_ratio = 1.0``)
+    and audit is skipped only when ``vol_pts == 0``.
+    Under ``sticky_strike``, spot moves shift normalized strikes to ``x_sh = x_grid / s_ratio``
+    (``s_ratio = s_val / spot_base``) while holding knot IVs fixed before adding ``dv``;
+    audit is skipped only when ``vol_pts == 0`` AND ``abs(s_ratio - 1.0) <= 1e-15``.
+    """
+    stick = str(stickiness)
+    if stick == "sticky_strike":
+        s_ratio = 1.0 if s_val is None else float(s_val) / float(bound_surf.spot)
+        if not math.isfinite(s_ratio) or s_ratio <= 0.0:
+            return False, f"invalid_stressed_surface:invalid_s_ratio(stickiness={stick},s_ratio={s_ratio!r})"
+        if vol_pts == 0 and abs(s_ratio - 1.0) <= 1e-15:
+            return True, ""
+    else:
+        s_ratio = 1.0
+        if vol_pts == 0:
+            return True, ""
+
     import numpy as np
     from . import oe80_surface as oe80
 
     x_grid = np.array(bound_surf.x_grid, dtype=np.float64)
+    x_sh = x_grid / s_ratio
     T_grid = np.array(bound_surf.T_grid, dtype=np.float64)
     c_grid = np.array(bound_surf.c_grid, dtype=np.float64)
     M, N = c_grid.shape
@@ -1315,23 +1339,256 @@ def _audit_stressed_surface(bound_surf: BoundSurface, vol_pts: int) -> Tuple[boo
         T_m = float(T_grid[m])
         for j in range(N):
             x_j = float(x_grid[j])
+            x_sh_j = float(x_sh[j])
             c_mj = float(c_grid[m, j])
             iv_mj, _ = oe80._invert_norm_call_iv(x_j, T_m, c_mj)
             if iv_mj is None:
-                # Boundary point where IV is unidentifiable: preserve boundary if vol_pts > 0, check if negative shift
-                c_shifted[m, j] = c_mj
+                c_shifted[m, j] = max(0.0, 1.0 - x_sh_j)
             else:
                 iv_new = iv_mj + dv
                 if iv_new < -1e-15:
-                    return False, f"invalid_stressed_surface:negative_knot_vol(m={m},j={j},iv_prime={iv_new:.6g})"
-                c_shifted[m, j] = oe80.bsm_norm_call(x_j, T_m, max(iv_new, 0.0))
-    audit = oe80.audit_normalized_call_grid(x_grid, T_grid, c_shifted, tol=1e-7)
+                    return False, (
+                        f"invalid_stressed_surface:negative_knot_vol("
+                        f"stickiness={stick},s_ratio={s_ratio:.6g},vol_pts={vol_pts:+d},"
+                        f"m={m},j={j},iv_prime={iv_new:.6g})"
+                    )
+                c_shifted[m, j] = oe80.bsm_norm_call(x_sh_j, T_m, max(iv_new, 0.0))
+    audit = oe80.audit_normalized_call_grid(x_sh, T_grid, c_shifted, tol=1e-7)
     if not audit["ok"]:
+        viols = audit.get("violations") or []
+        first_str = (
+            f"{viols[0]['type']}(m={viols[0]['m']},j={viols[0]['j']},v={viols[0]['viol']:.3e})"
+            if viols
+            else "none"
+        )
         return False, (
-            f"invalid_stressed_surface:vol_pts={vol_pts:+d},"
-            f"bfly={audit['max_butterfly_viol']:.3e},cal={audit['max_calendar_viol']:.3e}"
+            f"invalid_stressed_surface:knot_grid("
+            f"stickiness={stick},s_ratio={s_ratio:.6g},vol_pts={vol_pts:+d},"
+            f"bound={audit['max_bound_viol']:.3e},slope={audit['max_slope_viol']:.3e},"
+            f"bfly={audit['max_butterfly_viol']:.3e},cal={audit['max_calendar_viol']:.3e},"
+            f"first={first_str})"
         )
     return True, ""
+
+
+def _audit_repriced_surface_cohorts(
+    book: BookSpec,
+    rows: Sequence[Dict[str, Any]],
+    *,
+    tol: float = 1e-7,
+    shocked_underlyings: Optional[set[str]] = None,
+) -> int:
+    """Post-pricing static no-arbitrage cohort audit on actual delivered repriced surface marks.
+
+    Groups usable ``surface:*`` option rows by ``(surface_id, surface_sha256, underlying,
+    stickiness, round(spot_shocked, 12), round(rate, 12), round(dividend, 12))`` for shocked
+    underlyings only, converts delivered call/put marks into shocked normalized call coordinates,
+    and checks bounds, duplicate/call-put parity, left-anchor vertical slopes, unequal-spacing
+    butterfly chord convexity, and fixed-x / convex-chord calendar dominance.
+
+    On any violation ``> tol``, invalidates ALL legs in the affected ``(cohort_key, T_key)``
+    (or both ``T_a, T_b`` for calendar violations) while leaving ``vol_shocked`` intact and
+    unaffected cohorts/underlyings untouched. Returns number of rows invalidated.
+    """
+    import numpy as np
+
+    if len(rows) != len(book.positions):
+        return 0
+
+    cohorts: Dict[Tuple[Any, ...], List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
+    for idx, (pos, row) in enumerate(zip(book.positions, rows)):
+        if (
+            pos.instrument != "option"
+            or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:"))
+            or pos.bound_surface is None
+            or not row.get("ok", False)
+            or row.get("unit_price") is None
+        ):
+            continue
+        if shocked_underlyings is not None and pos.underlying not in shocked_underlyings:
+            continue
+        mkt = book.markets[pos.underlying]
+        s_sh = float(row["spot_shocked"])
+        if not math.isfinite(s_sh) or s_sh <= 0.0:
+            continue
+        assert pos.strike is not None and pos.expiry is not None and pos.option_type is not None
+        T = float(pos.expiry)
+        K = float(pos.strike)
+        if T <= 0.0 or K <= 0.0:
+            continue
+        D = math.exp(-mkt.rate * T)
+        F_sh = s_sh * math.exp((mkt.rate - mkt.dividend) * T)
+        DF = D * F_sh
+        if not math.isfinite(DF) or DF <= 0.0:
+            continue
+        x_sh = K / F_sh
+        p_u = float(row["unit_price"])
+        c_sh = (p_u / DF) if pos.option_type == "call" else (p_u / DF + 1.0 - x_sh)
+        ckey = (
+            pos.bound_surface.surface_id,
+            pos.bound_surface.sha256,
+            pos.underlying,
+            pos.smile_stickiness,
+            round(s_sh, 12),
+            round(mkt.rate, 12),
+            round(mkt.dividend, 12),
+        )
+        cohorts.setdefault(ckey, []).append((idx, pos, row, T, round(T, 12), x_sh, c_sh))
+
+    if not cohorts:
+        return 0
+
+    affected: Dict[Tuple[Tuple[Any, ...], float], List[str]] = {}
+    row_membership: Dict[Tuple[Tuple[Any, ...], float], List[int]] = {}
+
+    for ckey, entries in cohorts.items():
+        by_exp: Dict[float, List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
+        for ent in entries:
+            T_k = ent[4]
+            by_exp.setdefault(T_k, []).append(ent)
+            row_membership.setdefault((ckey, T_k), []).append(ent[0])
+
+        sorted_T = sorted(by_exp.keys())
+        exp_points: Dict[float, List[Tuple[float, float, List[str]]]] = {}
+
+        for T_k in sorted_T:
+            sl_entries = sorted(by_exp[T_k], key=lambda e: (e[5], e[1].id))
+            # 1. Pointwise bounds
+            for _, pos, _, T_val, _, x_sh, c_sh in sl_entries:
+                lb = max(0.0, 1.0 - x_sh)
+                v_b = max(0.0, lb - c_sh, c_sh - 1.0)
+                if v_b > tol:
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_bound(T={T_val:.6g},x={x_sh:.6g},c={c_sh:.6g},viol={v_b:.3e},legs=[{pos.id}])"
+                    )
+
+            # 2. Duplicate / call-put parity consistency (|x_a - x_b| <= 1e-12)
+            clusters: List[List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = []
+            for ent in sl_entries:
+                if clusters and abs(ent[5] - clusters[-1][0][5]) <= 1e-12:
+                    clusters[-1].append(ent)
+                else:
+                    clusters.append([ent])
+
+            uniq_pts: List[Tuple[float, float, List[str]]] = []
+            for cl in clusters:
+                xs = [e[5] for e in cl]
+                cs = [e[6] for e in cl]
+                ids = sorted(e[1].id for e in cl)
+                sp_c = max(cs) - min(cs)
+                x_avg = float(sum(xs) / len(xs))
+                c_avg = float(sum(cs) / len(cs))
+                if sp_c > tol:
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_parity(T={cl[0][3]:.6g},x={x_avg:.6g},c_spread={sp_c:.3e},legs={ids})"
+                    )
+                uniq_pts.append((x_avg, c_avg, ids))
+
+            # Prepend left anchor (0.0, 1.0)
+            pts_a: List[Tuple[float, float, List[str]]] = [(0.0, 1.0, ["ANCHOR_0"])] + uniq_pts
+            exp_points[T_k] = pts_a
+            T_ref = sl_entries[0][3]
+
+            # 3. Adjacent vertical slopes
+            for j in range(1, len(pts_a)):
+                x0, c0, ids0 = pts_a[j - 1]
+                x1, c1, ids1 = pts_a[j]
+                dx = x1 - x0
+                if dx <= 0.0:
+                    continue
+                v_up = max(0.0, c1 - c0)
+                v_dn = max(0.0, (c0 - c1) - dx)
+                v_sl = max(v_up, v_dn)
+                if v_sl > tol:
+                    lids = sorted(set(ids0 + ids1))
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_slope(T={T_ref:.6g},x=[{x0:.6g},{x1:.6g}],c=[{c0:.6g},{c1:.6g}],viol={v_sl:.3e},legs={lids})"
+                    )
+
+            # 4. Unequal-spacing butterfly convexity (incl. left anchor)
+            for j in range(1, len(pts_a) - 1):
+                x0, c0, ids0 = pts_a[j - 1]
+                x1, c1, ids1 = pts_a[j]
+                x2, c2, ids2 = pts_a[j + 1]
+                span = x2 - x0
+                if span <= 0.0:
+                    continue
+                lam = (x1 - x0) / span
+                c_chord = (1.0 - lam) * c0 + lam * c2
+                v_bf = c1 - c_chord
+                if v_bf > tol:
+                    lids = sorted(set(ids0 + ids1 + ids2))
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_butterfly(T={T_ref:.6g},x=[{x0:.6g},{x1:.6g},{x2:.6g}],"
+                        f"c_mid={c1:.6g},c_chord={c_chord:.6g},viol={v_bf:.3e},legs={lids})"
+                    )
+
+        # 5. Cross-expiry calendar monotonicity (fixed-x & convex-chord dominance)
+        for ia in range(len(sorted_T)):
+            T_a = sorted_T[ia]
+            pts_a_only = exp_points[T_a][1:]
+            for ib in range(ia + 1, len(sorted_T)):
+                T_b = sorted_T[ib]
+                pts_b = exp_points[T_b]
+                xb_arr = [p[0] for p in pts_b]
+                for xa, ca, idsa in pts_a_only:
+                    matched = False
+                    for xb, cb, idsb in pts_b[1:]:
+                        if abs(xa - xb) <= 1e-9:
+                            matched = True
+                            v_cal = ca - cb
+                            if v_cal > tol:
+                                lids = sorted(set(idsa + idsb))
+                                msg = (
+                                    f"repriced_calendar_fixed_x(T_a={T_a:.6g},T_b={T_b:.6g},"
+                                    f"x={xa:.6g},c_a={ca:.6g},c_b={cb:.6g},viol={v_cal:.3e},legs={lids})"
+                                )
+                                affected.setdefault((ckey, T_a), []).append(msg)
+                                affected.setdefault((ckey, T_b), []).append(msg)
+                            break
+                    if matched:
+                        continue
+                    if xb_arr[0] <= xa <= xb_arr[-1]:
+                        j = int(np.searchsorted(xb_arr, xa, side="right")) - 1
+                        j = max(0, min(len(pts_b) - 2, j))
+                        xb0, cb0, idsb0 = pts_b[j]
+                        xb1, cb1, idsb1 = pts_b[j + 1]
+                        if xb1 > xb0:
+                            lam = (xa - xb0) / (xb1 - xb0)
+                            cb_ch = (1.0 - lam) * cb0 + lam * cb1
+                            v_cal = ca - cb_ch
+                            if v_cal > tol:
+                                lids = sorted(set(idsa + idsb0 + idsb1))
+                                msg = (
+                                    f"repriced_calendar_chord(T_a={T_a:.6g},T_b={T_b:.6g},"
+                                    f"x={xa:.6g},c_a={ca:.6g},c_b_chord={cb_ch:.6g},viol={v_cal:.3e},legs={lids})"
+                                )
+                                affected.setdefault((ckey, T_a), []).append(msg)
+                                affected.setdefault((ckey, T_b), []).append(msg)
+
+    n_invalidated = 0
+    _clear_keys = (
+        "unit_price", "value_usd", "exact_pnl_usd",
+        "unit_delta", "unit_gamma", "unit_vega",
+        "delta_shares", "delta_usd", "gamma_shares_per_usd",
+        "gamma_pnl_1pct_usd", "vega_usd_per_volpt",
+    )
+    for (ckey, T_k), witnesses in affected.items():
+        witness_msg = "; ".join(sorted(set(witnesses))[:8])
+        for row_idx in row_membership.get((ckey, T_k), ()):
+            row = rows[row_idx]
+            row["ok"] = False
+            for k in _clear_keys:
+                if k in row:
+                    row[k] = None
+            row["shocked_curve_status"] = "invalid_stressed_surface"
+            row["priceable_status"] = "invalid_stressed_surface"
+            row["shocked_reason"] = witness_msg
+            row["error"] = f"invalid_stressed_surface: {witness_msg}"
+            row["flags"] = sorted(set(row.get("flags", [])) | {"invalid_stressed_surface"})
+            n_invalidated += 1
+
+    return n_invalidated
 
 
 def serialize_book(book: BookSpec) -> Dict[str, Any]:
@@ -2085,8 +2342,8 @@ def _resolve_shocked_surface_position(
     mkt: MarketSpec,
     s_val: float,
     vol_pts: int,
-    stressed_cache: Optional[Dict[Tuple[str, int], Tuple[bool, str]]] = None,
-    cal_cache: Optional[Dict[str, Any]] = None,
+    stressed_cache: Optional[Dict[Tuple[str, str, float, int, str], Tuple[bool, str]]] = None,
+    cal_cache: Optional[Dict[Tuple[str, str], Any]] = None,
 ) -> Tuple[Optional[float], Optional[float], Optional[float], str, str, str, List[str]]:
     """Resolve shocked vol or direct surface price for ``vol_source='surface:<id>'``.
 
@@ -2098,22 +2355,26 @@ def _resolve_shocked_surface_position(
     bs = pos.bound_surface
     assert bs is not None and pos.strike is not None and pos.expiry is not None and pos.option_type is not None
     sid = bs.surface_id
-    if cal_cache is not None and sid in cal_cache:
-        cal_surf = cal_cache[sid]
+    cal_key = (sid, bs.sha256)
+    if cal_cache is not None and cal_key in cal_cache:
+        cal_surf = cal_cache[cal_key]
     else:
         cal_surf = bs.to_calibrated_surface()
         if cal_cache is not None:
-            cal_cache[sid] = cal_surf
+            cal_cache[cal_key] = cal_surf
 
     extra_flags: List[str] = []
 
-    # 1. Stressed-surface static no-arbitrage audit when vol_pts != 0 (ZERO silent repair)
-    if vol_pts != 0:
-        ckey = (sid, int(vol_pts))
+    # 1. Stressed-surface knot static no-arbitrage audit (ZERO silent repair; respects stickiness & s_ratio)
+    stick = str(pos.smile_stickiness)
+    s_ratio = (float(s_val) / float(bs.spot)) if stick == "sticky_strike" else 1.0
+    need_audit = (vol_pts != 0) or (stick == "sticky_strike" and abs(s_ratio - 1.0) > 1e-15)
+    if need_audit:
+        ckey = (sid, bs.sha256, round(float(s_ratio), 12), int(vol_pts), stick)
         if stressed_cache is not None and ckey in stressed_cache:
             stress_ok, stress_reason = stressed_cache[ckey]
         else:
-            stress_ok, stress_reason = _audit_stressed_surface(bs, int(vol_pts))
+            stress_ok, stress_reason = _audit_stressed_surface(bs, int(vol_pts), s_val=s_val, stickiness=stick)
             if stressed_cache is not None:
                 stressed_cache[ckey] = (stress_ok, stress_reason)
         if not stress_ok:
@@ -2189,8 +2450,20 @@ def _evaluate_positions_batch(
     reqs: List[Dict[str, Any]] = []
     req_pos_indices: List[int] = []
     pre_rows: List[Dict[str, Any]] = []
-    stressed_cache: Dict[Tuple[str, int], Tuple[bool, str]] = {}
-    cal_cache: Dict[str, Any] = {}
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
+    shocked_underlyings: set[str] = set()
+    for u in book.underlyings:
+        mkt_u = book.markets[u]
+        s_pct_u = int(spot_shocks_by_underlying.get(u, 0))
+        v_pts_u = int(vol_shocks_by_underlying.get(u, 0))
+        s_val_u = (
+            float(explicit_spot_override[u])
+            if (explicit_spot_override and u in explicit_spot_override)
+            else _shocked_spot(mkt_u.spot, s_pct_u)
+        )
+        if v_pts_u != 0 or abs(s_val_u - mkt_u.spot) > 1e-15 * max(abs(mkt_u.spot), 1.0):
+            shocked_underlyings.add(u)
 
     for idx, pos in enumerate(book.positions):
         mkt = book.markets[pos.underlying]
@@ -2418,6 +2691,9 @@ def _evaluate_positions_batch(
             row["gamma_shares_per_usd"] = None if g_u is None else float(n_units * g_u)
             row["gamma_pnl_1pct_usd"] = None if g_u is None else float(0.5 * n_units * g_u * ((0.01 * s_val) ** 2))
             row["vega_usd_per_volpt"] = None if v_u is None else float(n_units * v_u)
+
+    if shocked_underlyings and book.bound_surfaces:
+        _audit_repriced_surface_cohorts(book, pre_rows, tol=1e-7, shocked_underlyings=shocked_underlyings)
 
     return pre_rows
 
@@ -2718,8 +2994,8 @@ def run_scenarios(
     reqs: List[Dict[str, Any]] = []
     req_map: List[Tuple[Tuple[int, int], int]] = []
     scenario_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
-    stressed_cache: Dict[Tuple[str, int], Tuple[bool, str]] = {}
-    cal_cache: Dict[str, Any] = {}
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
 
     for sp, vp in grid_pairs:
         if sp == 0 and vp == 0:
@@ -2960,6 +3236,14 @@ def run_scenarios(
                         )
                         else float(val_usd - float(br["value_usd"]))
                     )
+
+    # Post-pricing static no-arbitrage cohort audit on actual delivered repriced surface marks
+    if book.bound_surfaces:
+        all_unds = set(book.underlyings)
+        for sp, vp in grid_pairs:
+            if sp == 0 and vp == 0:
+                continue
+            _audit_repriced_surface_cohorts(book, scenario_pos_rows[(sp, vp)], tol=1e-7, shocked_underlyings=all_unds)
 
     # Assemble scenario summary rows: joint_total, joint_underlying, isolated_total
     out_rows: List[Dict[str, Any]] = []
@@ -3373,14 +3657,17 @@ def _check_inv5_sum_of_legs(
     _verify_book_surface_bindings(book, surfaces=surfaces)
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
     leg_vals: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
-    stressed_cache: Dict[Tuple[str, int], Tuple[bool, str]] = {}
-    cal_cache: Dict[str, Any] = {}
+    leg_unit_prices: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
     for pos_idx, pos in enumerate(book.positions):
         mkt = book.markets[pos.underlying]
         n_u = pos.notional_units
         if pos.instrument == "stock":
             for sp, vp in grid_pairs:
-                leg_vals[(pos_idx, (sp, vp))] = float(n_u * _shocked_spot(mkt.spot, sp))
+                s_val = _shocked_spot(mkt.spot, sp)
+                leg_unit_prices[(pos_idx, (sp, vp))] = float(s_val)
+                leg_vals[(pos_idx, (sp, vp))] = float(n_u * s_val)
             continue
         reqs_leg: List[Dict[str, Any]] = []
         pairs_leg: List[Tuple[int, int]] = []
@@ -3391,14 +3678,17 @@ def _check_inv5_sum_of_legs(
                     pos, mkt, s_val, vp, stressed_cache=stressed_cache, cal_cache=cal_cache
                 )
                 if s_val <= 0.0 or p_status != "priceable":
+                    leg_unit_prices[(pos_idx, (sp, vp))] = None
                     leg_vals[(pos_idx, (sp, vp))] = None
                     continue
                 if direct_p is not None and v_val is None:
+                    leg_unit_prices[(pos_idx, (sp, vp))] = float(direct_p)
                     leg_vals[(pos_idx, (sp, vp))] = float(n_u * direct_p)
                     continue
             else:
                 v_val, _, _, _, _, p_status = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
             if s_val <= 0.0 or v_val is None or p_status != "priceable" or v_val < 0.0:
+                leg_unit_prices[(pos_idx, (sp, vp))] = None
                 leg_vals[(pos_idx, (sp, vp))] = None
                 continue
             reqs_leg.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
@@ -3406,7 +3696,38 @@ def _check_inv5_sum_of_legs(
         if reqs_leg:
             resps = bridge.run(reqs_leg, raise_on_error=False)
             for pair, resp in zip(pairs_leg, resps):
-                leg_vals[(pos_idx, pair)] = float(n_u * float(resp["price"])) if resp.get("ok") else None
+                if resp.get("ok"):
+                    p_u = float(resp["price"])
+                    leg_unit_prices[(pos_idx, pair)] = p_u
+                    leg_vals[(pos_idx, pair)] = float(n_u * p_u)
+                else:
+                    leg_unit_prices[(pos_idx, pair)] = None
+                    leg_vals[(pos_idx, pair)] = None
+
+    # Apply the same post-pricing cohort audit to independently priced surface legs
+    if book.bound_surfaces:
+        all_unds = set(book.underlyings)
+        for sp, vp in grid_pairs:
+            if sp == 0 and vp == 0:
+                continue
+            ind_rows: List[Dict[str, Any]] = []
+            for pos_idx, pos in enumerate(book.positions):
+                mkt = book.markets[pos.underlying]
+                s_val = _shocked_spot(mkt.spot, sp)
+                p_u = leg_unit_prices.get((pos_idx, (sp, vp)))
+                ind_rows.append({
+                    "id": pos.id,
+                    "underlying": pos.underlying,
+                    "spot_shocked": s_val,
+                    "unit_price": p_u,
+                    "value_usd": leg_vals.get((pos_idx, (sp, vp))),
+                    "ok": p_u is not None,
+                    "flags": [],
+                })
+            _audit_repriced_surface_cohorts(book, ind_rows, tol=1e-7, shocked_underlyings=all_unds)
+            for pos_idx, ir in enumerate(ind_rows):
+                if not ir["ok"]:
+                    leg_vals[(pos_idx, (sp, vp))] = None
 
     max_abs = 0.0
     max_rel_A = 0.0
@@ -3487,7 +3808,9 @@ def _check_inv6_model_binding(
                 ):
                     n_base_attr_mismatches += 1
 
-        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k
+        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k / bound_surface
+        stressed_cache_i6: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+        cal_cache_i6: Dict[Tuple[str, str], Any] = {}
         for sp, vp in grid_pairs:
             s_rows = scen_pos_rows.get((sp, vp), [])
             if len(s_rows) != len(book.positions):
@@ -3499,7 +3822,9 @@ def _check_inv6_model_binding(
                 mkt = book.markets[pos.underlying]
                 s_val = _shocked_spot(mkt.spot, sp)
                 if pos.vol_source.startswith("surface:"):
-                    exp_v, _, _, exp_status, _, _, _ = _resolve_shocked_surface_position(pos, mkt, s_val, vp)
+                    exp_v, _, _, exp_status, _, _, _ = _resolve_shocked_surface_position(
+                        pos, mkt, s_val, vp, stressed_cache=stressed_cache_i6, cal_cache=cal_cache_i6
+                    )
                 elif not pos.vol_source.startswith("smile:"):
                     assert pos.vol is not None
                     exp_v = _shocked_vol(float(pos.vol), vp)
@@ -3525,7 +3850,18 @@ def _check_inv6_model_binding(
                     if dv != 0.0:
                         n_vol_mismatches += 1
                 if obs_status != exp_status:
-                    n_status_mismatches += 1
+                    # Allow post-pricing cohort invalidation ONLY on shocked surface legs that passed pre-pricing
+                    cohort_invalidated = (
+                        pos.vol_source.startswith("surface:")
+                        and (sp != 0 or vp != 0)
+                        and exp_status in ("in_common_support", "outside_bracket_support")
+                        and obs_status == "invalid_stressed_surface"
+                        and sr.get("ok") is False
+                        and sr.get("priceable_status") == "invalid_stressed_surface"
+                        and "repriced_" in str(sr.get("shocked_reason", ""))
+                    )
+                    if not cohort_invalidated:
+                        n_status_mismatches += 1
 
     smile_positions = [p for p in book.positions if p.instrument == "option" and p.vol_source.startswith("smile:")]
     bound_digests = {sid: book.bound_smile_slices[sid].sha256 for sid in sorted(book.bound_smile_slices.keys())}
@@ -3588,10 +3924,14 @@ def _check_inv7_surface_cancellation(book: BookSpec, inv1: Dict[str, Any]) -> Di
     return {"passed": bool(ok), "surfaces": per_surface}
 
 
-def _check_inv8_surface_spread_bounds(book: BookSpec) -> Dict[str, Any]:
-    """INV-8 (OE-80): static calendar, vertical slope, and butterfly spread bounds on bound surfaces."""
+def _check_inv8_surface_spread_bounds(
+    book: BookSpec,
+    scen_pos_rows: Optional[Dict[Tuple[int, int], List[Dict[str, Any]]]] = None,
+) -> Dict[str, Any]:
+    """INV-8 (OE-80): static surface grid audit + independent output-price cohort audit across all scenarios."""
     import numpy as np
     from . import oe80_surface as oe80
+    from . import oe80_validator as val_mod
 
     per_surface: Dict[str, Any] = {}
     ok = True
@@ -3605,7 +3945,43 @@ def _check_inv8_surface_spread_bounds(book: BookSpec) -> Dict[str, Any]:
         if not audit["ok"]:
             ok = False
         per_surface[sid] = audit
-    return {"passed": bool(ok), "surfaces": per_surface}
+
+    repriced_audit: Optional[Dict[str, Any]] = None
+    if scen_pos_rows is not None:
+        records: List[Dict[str, Any]] = []
+        for pair in sorted(scen_pos_rows.keys()):
+            s_rows = scen_pos_rows[pair]
+            for pos, sr in zip(book.positions, s_rows):
+                if (
+                    pos.instrument != "option"
+                    or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:"))
+                    or pos.bound_surface is None
+                ):
+                    continue
+                mkt = book.markets[pos.underlying]
+                records.append({
+                    "scenario_key": pair,
+                    "id": pos.id,
+                    "surface_id": pos.bound_surface.surface_id,
+                    "underlying": pos.underlying,
+                    "stickiness_rule": pos.smile_stickiness,
+                    "option_type": pos.option_type,
+                    "strike": pos.strike,
+                    "expiry": pos.expiry,
+                    "spot_shocked": sr.get("spot_shocked"),
+                    "rate": mkt.rate,
+                    "dividend": mkt.dividend,
+                    "unit_price": sr.get("unit_price"),
+                    "ok": bool(sr.get("ok", False)),
+                })
+        repriced_audit = val_mod.audit_repriced_scenario_outputs(records, tol=1e-7)
+        if not repriced_audit["ok"]:
+            ok = False
+
+    out_d: Dict[str, Any] = {"passed": bool(ok), "surfaces": per_surface}
+    if repriced_audit is not None:
+        out_d["repriced_scenario_audit"] = repriced_audit
+    return out_d
 
 
 def _check_inv9_surface_determinism(book: BookSpec) -> Dict[str, Any]:
@@ -3787,7 +4163,7 @@ def evaluate_book(
         })
         if book.bound_surfaces:
             inv7 = _check_inv7_surface_cancellation(book, inv1)
-            inv8 = _check_inv8_surface_spread_bounds(book)
+            inv8 = _check_inv8_surface_spread_bounds(book, scen_pos_rows=scen_pos_rows)
             inv9 = _check_inv9_surface_determinism(book)
             all_ok = bool(all_ok and inv7["passed"] and inv8["passed"] and inv9["passed"])
             invariants.update({"INV-7": inv7, "INV-8": inv8, "INV-9": inv9})

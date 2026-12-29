@@ -1726,3 +1726,290 @@ def build_interpolation_counterexamples() -> Dict[str, Any]:
             ),
         },
     }
+
+
+# --------------------------------------------------------------------------------------
+# 7. Independent Output-Price Static No-Arbitrage Checker (OE-80.1)
+# --------------------------------------------------------------------------------------
+def audit_repriced_scenario_outputs(
+    scenario_records: Sequence[Mapping[str, Any]],
+    *,
+    tol: float = 1e-7,
+) -> Dict[str, Any]:
+    """Independently audit delivered repriced surface option marks for static no-arbitrage.
+
+    Operates purely on delivered output prices and contract/market metadata (never calls
+    ``oe40_risk`` or ``oe80_surface``). Groups usable ``ok == True`` option marks by
+    ``(scenario_key, surface_id, underlying, stickiness, spot_shocked, rate, dividend)``
+    and converts each delivered call or put price into shocked normalized call coordinates:
+      ``D = exp(-r * T)``, ``F_sh = S_sh * exp((r - q) * T)``, ``x_sh = K / F_sh``,
+      call ``c_sh = price / (D * F_sh)``, put ``c_sh = price / (D * F_sh) + 1 - x_sh``.
+
+    Checks, within each cohort (independent of position IDs, row order, or quantities):
+      1. Pointwise bounds: ``max(0, 1 - x_sh) - tol <= c_sh <= 1 + tol``.
+      2. Duplicate strike & call-put parity consistency: ``|x_a - x_b| <= 1e-12 => |c_a - c_b| <= tol``.
+      3. Adjacent vertical slopes (with left anchor ``(0, 1)``):
+         ``c_j - c_{j-1} <= tol`` and ``(c_{j-1} - c_j) - (x_j - x_{j-1}) <= tol``.
+      4. Unequal-spacing butterfly convexity on every consecutive triple (incl. left anchor ``(0, 1)``):
+         ``c_mid - c_chord <= tol``.
+      5. Across sorted expiries ``T_a < T_b``: fixed-``x`` calendar monotonicity
+         (``|x_a - x_b| <= 1e-9 => c_a - c_b <= tol``) and convex-chord calendar dominance
+         (``x_{b,j} <= x_a <= x_{b,j+1} => c_a - c_b_chord <= tol``, incl. anchor ``(0, 1)``).
+    """
+    cohorts: Dict[Tuple[Any, ...], List[Dict[str, Any]]] = {}
+    n_records = 0
+
+    for idx, rec in enumerate(scenario_records):
+        if not rec.get("ok", True):
+            continue
+        price = rec.get("unit_price")
+        if price is None or not _is_finite_number(price):
+            continue
+        opt_type = str(rec.get("option_type", "")).lower()
+        if opt_type not in ("call", "put"):
+            continue
+        strike = rec.get("strike")
+        expiry = rec.get("expiry")
+        spot_sh = rec.get("spot_shocked")
+        rate = rec.get("rate")
+        div = rec.get("dividend")
+        if not all(_is_finite_number(v) for v in (strike, expiry, spot_sh, rate, div)):
+            continue
+        K = float(strike)
+        T = float(expiry)
+        S_sh = float(spot_sh)
+        r = float(rate)
+        q = float(div)
+        if K <= 0.0 or T <= 0.0 or S_sh <= 0.0:
+            continue
+
+        D = math.exp(-r * T)
+        F_sh = S_sh * math.exp((r - q) * T)
+        DF = D * F_sh
+        if not math.isfinite(DF) or DF <= 0.0:
+            continue
+        x_sh = K / F_sh
+        p_u = float(price)
+        c_sh = (p_u / DF) if opt_type == "call" else (p_u / DF + 1.0 - x_sh)
+
+        scen_key = rec.get("scenario_key", "default")
+        surf_id = str(rec.get("surface_id", rec.get("slice_id", "")))
+        und = str(rec.get("underlying", ""))
+        stick = str(rec.get("stickiness_rule", rec.get("smile_stickiness", "")))
+        ckey = (
+            scen_key,
+            surf_id,
+            und,
+            stick,
+            round(S_sh, 12),
+            round(r, 12),
+            round(q, 12),
+        )
+        cohorts.setdefault(ckey, []).append({
+            "id": str(rec.get("id", f"rec_{idx}")),
+            "option_type": opt_type,
+            "strike": K,
+            "T": T,
+            "T_key": round(T, 12),
+            "x": x_sh,
+            "c": c_sh,
+            "unit_price": p_u,
+            "DF": DF,
+        })
+        n_records += 1
+
+    max_bound = 0.0
+    max_parity = 0.0
+    max_slope = 0.0
+    max_bfly = 0.0
+    max_cal = 0.0
+    violations: List[Dict[str, Any]] = []
+
+    for ckey in sorted(cohorts.keys(), key=lambda t: str(t)):
+        items = cohorts[ckey]
+        by_exp: Dict[float, List[Dict[str, Any]]] = {}
+        for it in items:
+            by_exp.setdefault(it["T_key"], []).append(it)
+
+        sorted_T_keys = sorted(by_exp.keys())
+        # Per-expiry deduplicated anchor-prepended points for calendar dominance checks
+        exp_points: Dict[float, List[Tuple[float, float, List[str]]]] = {}
+
+        for T_k in sorted_T_keys:
+            slice_items = sorted(by_exp[T_k], key=lambda d: (d["x"], d["id"]))
+
+            # 1. Pointwise bounds
+            for it in slice_items:
+                lb = max(0.0, 1.0 - it["x"])
+                v_lo = max(0.0, lb - it["c"])
+                v_hi = max(0.0, it["c"] - 1.0)
+                vb = max(v_lo, v_hi)
+                if vb > max_bound:
+                    max_bound = vb
+                if vb > tol:
+                    violations.append({
+                        "type": "bound",
+                        "cohort_key": ckey,
+                        "T_key": T_k,
+                        "T": it["T"],
+                        "x": it["x"],
+                        "c": it["c"],
+                        "residual": vb,
+                        "leg_ids": [it["id"]],
+                    })
+
+            # 2. Cluster duplicate strikes / call-put parity (|x_a - x_b| <= 1e-12)
+            clusters: List[List[Dict[str, Any]]] = []
+            for it in slice_items:
+                if clusters and abs(it["x"] - clusters[-1][0]["x"]) <= 1e-12:
+                    clusters[-1].append(it)
+                else:
+                    clusters.append([it])
+
+            uniq_pts: List[Tuple[float, float, List[str]]] = []
+            for cl in clusters:
+                cs = [d["c"] for d in cl]
+                xs = [d["x"] for d in cl]
+                ids = sorted(d["id"] for d in cl)
+                spread_c = max(cs) - min(cs)
+                if spread_c > max_parity:
+                    max_parity = spread_c
+                if spread_c > tol:
+                    violations.append({
+                        "type": "duplicate_or_parity",
+                        "cohort_key": ckey,
+                        "T_key": T_k,
+                        "T": cl[0]["T"],
+                        "x": float(sum(xs) / len(xs)),
+                        "c": float(sum(cs) / len(cs)),
+                        "residual": float(spread_c),
+                        "leg_ids": ids,
+                    })
+                uniq_pts.append((float(sum(xs) / len(xs)), float(sum(cs) / len(cs)), ids))
+
+            # Prepend left anchor (0.0, 1.0)
+            pts_with_anchor: List[Tuple[float, float, List[str]]] = [(0.0, 1.0, ["ANCHOR_0"])] + uniq_pts
+            exp_points[T_k] = pts_with_anchor
+
+            # 3. Adjacent vertical slopes
+            for j in range(1, len(pts_with_anchor)):
+                x0, c0, ids0 = pts_with_anchor[j - 1]
+                x1, c1, ids1 = pts_with_anchor[j]
+                dx = x1 - x0
+                if dx <= 0.0:
+                    continue
+                v_up = max(0.0, c1 - c0)
+                v_dn = max(0.0, (c0 - c1) - dx)
+                vs = max(v_up, v_dn)
+                if vs > max_slope:
+                    max_slope = vs
+                if vs > tol:
+                    violations.append({
+                        "type": "vertical_slope",
+                        "cohort_key": ckey,
+                        "T_key": T_k,
+                        "T": slice_items[0]["T"],
+                        "x": x1,
+                        "c": c1,
+                        "residual": float(vs),
+                        "leg_ids": sorted(set(ids0 + ids1)),
+                    })
+
+            # 4. Unequal-spacing butterfly convexity on every consecutive triple (incl. left anchor)
+            for j in range(1, len(pts_with_anchor) - 1):
+                x0, c0, ids0 = pts_with_anchor[j - 1]
+                x1, c1, ids1 = pts_with_anchor[j]
+                x2, c2, ids2 = pts_with_anchor[j + 1]
+                span = x2 - x0
+                if span <= 0.0:
+                    continue
+                lam = (x1 - x0) / span
+                c_chord = (1.0 - lam) * c0 + lam * c2
+                v_bf = max(0.0, c1 - c_chord)
+                if v_bf > max_bfly:
+                    max_bfly = v_bf
+                if v_bf > tol:
+                    violations.append({
+                        "type": "butterfly",
+                        "cohort_key": ckey,
+                        "T_key": T_k,
+                        "T": slice_items[0]["T"],
+                        "x": x1,
+                        "c": c1,
+                        "c_chord": float(c_chord),
+                        "residual": float(v_bf),
+                        "leg_ids": sorted(set(ids0 + ids1 + ids2)),
+                    })
+
+        # 5. Cross-expiry calendar monotonicity (fixed-x & convex-chord dominance)
+        for ia in range(len(sorted_T_keys)):
+            T_a = sorted_T_keys[ia]
+            pts_a = exp_points[T_a][1:]  # exclude anchor (0, 1)
+            for ib in range(ia + 1, len(sorted_T_keys)):
+                T_b = sorted_T_keys[ib]
+                pts_b = exp_points[T_b]  # includes anchor (0, 1)
+                xb_arr = [p[0] for p in pts_b]
+                for xa, ca, idsa in pts_a:
+                    # Check exact fixed-x match first (|x_a - x_b| <= 1e-9)
+                    matched_exact = False
+                    for xb, cb, idsb in pts_b[1:]:
+                        if abs(xa - xb) <= 1e-9:
+                            matched_exact = True
+                            vc = max(0.0, ca - cb)
+                            if vc > max_cal:
+                                max_cal = vc
+                            if vc > tol:
+                                violations.append({
+                                    "type": "calendar_fixed_x",
+                                    "cohort_key": ckey,
+                                    "T_a_key": T_a,
+                                    "T_b_key": T_b,
+                                    "x": xa,
+                                    "c_a": ca,
+                                    "c_b": cb,
+                                    "residual": float(vc),
+                                    "leg_ids": sorted(set(idsa + idsb)),
+                                })
+                            break
+                    if matched_exact:
+                        continue
+                    # Convex-chord calendar dominance: x_{b,j} <= x_a <= x_{b,j+1}
+                    if xb_arr[0] <= xa <= xb_arr[-1]:
+                        j = int(np.searchsorted(xb_arr, xa, side="right")) - 1
+                        j = max(0, min(len(pts_b) - 2, j))
+                        xb0, cb0, idsb0 = pts_b[j]
+                        xb1, cb1, idsb1 = pts_b[j + 1]
+                        if xb1 > xb0:
+                            lam = (xa - xb0) / (xb1 - xb0)
+                            cb_chord = (1.0 - lam) * cb0 + lam * cb1
+                            vc = max(0.0, ca - cb_chord)
+                            if vc > max_cal:
+                                max_cal = vc
+                            if vc > tol:
+                                violations.append({
+                                    "type": "calendar_chord",
+                                    "cohort_key": ckey,
+                                    "T_a_key": T_a,
+                                    "T_b_key": T_b,
+                                    "x": xa,
+                                    "c_a": ca,
+                                    "c_b_chord": float(cb_chord),
+                                    "residual": float(vc),
+                                    "leg_ids": sorted(set(idsa + idsb0 + idsb1)),
+                                })
+
+    max_total = max(max_bound, max_parity, max_slope, max_bfly, max_cal)
+    return {
+        "ok": len(violations) == 0,
+        "tol": float(tol),
+        "n_cohorts_checked": len(cohorts),
+        "n_records_checked": int(n_records),
+        "max_bound_viol": float(max_bound),
+        "max_parity_viol": float(max_parity),
+        "max_slope_viol": float(max_slope),
+        "max_butterfly_viol": float(max_bfly),
+        "max_calendar_viol": float(max_cal),
+        "max_total_viol": float(max_total),
+        "n_violations": len(violations),
+        "violations": violations[:50],
+    }
