@@ -457,7 +457,7 @@ def reconcile_ledger_export(
         lam = 0.0
         for k in range(n_events):
             tr = float(events[k]["trade_shares"])
-            s_exec_k = float(events[k + 1]["spot"]) if (fill_delay_steps == 1 and k < last_idx) else float(events[k]["spot"])
+            s_exec_k = float(events[k]["spot"])
             if abs(tr) > 1e-12 and s_exec_k > 0.0:
                 lam = float(events[k]["prop_cost_usd"]) / (abs(tr) * s_exec_k)
                 break
@@ -587,8 +587,9 @@ def reconcile_ledger_export(
                     diff=liq_diff,
                 )
 
-        # Execution spot check (catches stale_quote and future-quote leakage on fill_delay_steps=0)
-        s_exec = float(events[k + 1]["spot"]) if (fill_delay_steps == 1 and k < last_idx) else spot_k
+        # Execution spot check: causally executed orders always fill at events[k]["spot"]
+        # (for fill_delay_steps=1, the order decided at k-1 executes at step k's realized spot S_k)
+        s_exec = spot_k
         sign_tr = 1.0 if trade_k > 0.0 else (-1.0 if trade_k < 0.0 else 0.0)
         s_fill_mid = s_exec
         s_fill_eff = s_exec * (1.0 + lam * sign_tr)
@@ -793,7 +794,7 @@ def reconcile_ledger_export(
 
     # Check mandatory normalizations (when denominator > 0)
     if abs(common_v0) > 1e-12 and "normalized_error_pct_v0" in exported and _is_finite_number(exported["normalized_error_pct_v0"]):
-        exp_pct_v0 = 100.0 * exp_discounted_error / common_v0
+        exp_pct_v0 = 100.0 * exp_discounted_error / abs(common_v0)
         got_pct_v0 = float(exported["normalized_error_pct_v0"])
         diff_pct = abs(got_pct_v0 - exp_pct_v0)
         if diff_pct > tol * max(1.0, abs(exp_pct_v0)):
@@ -1634,7 +1635,7 @@ def independent_heston_trapezoidal_call(
     rho: float,
     *,
     u_max: Optional[float] = None,
-    n_intervals: int = 2000,
+    n_intervals: int = 4000,
     rule: str = "simpson",
 ) -> float:
     """Independent Albrecher-Heston European call pricer using composite Simpson
@@ -1648,8 +1649,8 @@ def independent_heston_trapezoidal_call(
         raise ValueError(
             f"Invalid Heston params: v0={v0}, kappa={kappa}, theta={theta}, xi={xi}, rho={rho}"
         )
-    if xi < 1e-8:
-        # Exact deterministic-variance BSM limit: integrated variance over [0, tau]
+    if xi <= 1e-5:
+        # Exact deterministic-variance BSM limit (avoids 1/xi^2 float64 catastrophic cancellation)
         if kappa * tau < 1e-12:
             v_bar = v0
         else:
@@ -1716,7 +1717,7 @@ def independent_heston_trapezoidal_put(
     rho: float,
     *,
     u_max: Optional[float] = None,
-    n_intervals: int = 2000,
+    n_intervals: int = 4000,
     rule: str = "simpson",
 ) -> float:
     """Independent Albrecher-Heston European put pricer via exact put-call parity."""

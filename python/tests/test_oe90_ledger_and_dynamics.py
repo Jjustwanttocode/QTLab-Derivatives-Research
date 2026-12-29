@@ -234,9 +234,11 @@ def test_reconcile_export_causal_delayed_fill():
     exported = led.export_events_dict(res)
     rec = val.reconcile_ledger_export(exported, legs_spec, config=cfg, tol=1e-11)
     assert rec["ok"] is True, f"Delayed-fill reconciliation failed: {rec['violations']}"
-    # Step 0 decision must fill at spots[1] = 104.0 (mid or spread-adjusted)
-    s_fill_0 = res.events[0].spot_fill
-    assert min(abs(s_fill_0 - 104.0), abs(s_fill_0 - 104.0 * (1.0 + 5e-4))) <= 1e-12
+    # Causal 1-step fill delay: step 0 queues dec_0 (zero trade at t_0), step 1 fills dec_0 at spots[1] = 104.0
+    assert res.events[0].trade_shares == 0.0
+    assert res.events[1].trade_shares == 55.0
+    s_fill_1 = res.events[1].spot_fill
+    assert min(abs(s_fill_1 - 104.0), abs(s_fill_1 - 104.0 * (1.0 + 5e-4))) <= 1e-12
 
 
 # --------------------------------------------------------------------------------------

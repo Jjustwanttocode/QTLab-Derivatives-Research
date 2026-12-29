@@ -267,7 +267,7 @@ def heston_calls_vectorized_albrecher(
     K_arr = np.asarray(strikes, dtype=np.float64)
     if tau <= 0.0:
         return np.maximum(S - K_arr, 0.0)
-    if xi <= 1e-10:
+    if xi <= 1e-5:
         sig_eff = math.sqrt(max(theta + (v0 - theta) * (1.0 - math.exp(-kappa * tau)) / max(kappa * tau, 1e-12), 1e-12))
         return np.array([bsm_price(S, float(k), tau, r, q, sig_eff, "call") for k in K_arr], dtype=np.float64)
 
