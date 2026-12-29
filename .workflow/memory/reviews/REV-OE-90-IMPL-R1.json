@@ -1,0 +1,35 @@
+{
+    "review_id":  "REV-OE-90-IMPL-R1",
+    "task_id":  "OE-90-REV-IMPL-R1",
+    "workstream":  "options-pricing",
+    "reviewer":  "impl-test-reviewer",
+    "run_id":  "e0a10957-6000-4e32-9572-02a06b9ce418",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "HEAD_AND_SCOPE_OK: Verified HEAD=92fdfb5f82b7e91879f16a1500d5254325949cdf (delta 0163c29..92fdfb5, commits 8a28c44 and 92fdfb5). Only docs/oe90_spec.md, docs/oe90_math_report.md, oe90_dynamics.py, oe90_experiment.py, oe90_policies.py, oe90_validator.py, and the two test_oe90_*.py files changed; zero edits to cpp/, CMakeLists.txt, oe31_smile.py, OE-80 modules, or REV-OE-90-IMPL.json.",
+                     "D1_CLOSED: oe90_policies.whalley_wilmott_half_width_shares is now the single M^1 scale-invariant source of truth imported by oe90_experiment._apply_schedule_and_band. Matched probe gives hw_pol=hw_exp=hw_ref=2.4712535474 (ratio=1.000000000000) and hw_400/hw_100=4.000000000000. R1 val_results_summary.json and docs/oe90_math_report.md section 5.3 now match verbatim (5bps: ssvi_ww 24.10 inact / 37.26 trades / $100.09 vs bsm_ww 24.50 / 39.33 / $109.19; 25bps: ssvi_ww 34.94 / 26.42 / $136.89 vs bsm_ww 34.98 / 28.84 / $140.57).",
+                     "D2_CLOSED: oe90_validator.reconcile_ledger_export now checks trade_shares against exec_status_k (planned_inaction at k=0, events[k-1].decision_status for 1\u003c=k\u003clast_idx when fill_delay_steps=1). Valid dec(0)=rebalance(50), dec(1)=unavailable_signal, dec(2)=rebalance(70) probe passes ok=True (violations=[]); tampered nonzero trade on step 2 is rejected with trade_during_unavailable_signal. Stale comment in verify_causality_non_anticipation updated.",
+                     "D3_CLOSED: Built-in hash() call completely eliminated from oe90_experiment.py (verified regex False); bootstrap seed now uses hashlib.sha256 digest mod 100000 added to BOOT_SEED (PYTHONHASHSEED-invariant).",
+                     "D4_CLOSED: oe90_experiment._export_and_reconcile and replay_path now populate real max_step_residual_usd and discounted_telescoping_residual_usd from rec[recomputed], and set max_abs_diff = max(max_step_residual_usd, discounted_telescoping_residual_usd) for UI compatibility. Verified counterexample_and_worst_paths.json (pid 692 SSVI 1.251e-12, BSM 1.137e-12; pid 490 SSVI 3.695e-13, BSM 0.0), explorer_paths.json (max 3.865e-12), and replay_path(692) (1.251e-12) match docs/oe90_math_report.md verbatim.",
+                     "D5_CLOSED: oe90_dynamics.heston_option_and_mv_delta now guards xi\u003c=1e-5 with the deterministic integrated-variance BSM limit. xi=0.0 matches BSM to price/mv_delta/dV_dS diff=0.0 and dV_dv=0.0 without ZeroDivisionError.",
+                     "R1_HESTON_QUAD_AND_R5_GUARD_OK: Adaptive log-mapped Heston quadrature auto-escalates Path 245 step 61 (v*tau=2.819120e-05) to eff_n_quad=512: max|c_auto - c_512|=0.000e+00, max|c_auto - c_1024|=1.942e-06, max|c_auto - simpson8000|=8.027e-07. R5 coverage_guard_enforced=False and coverage_guard_ok=None verified in embedded explorer JSON.",
+                     "DOC_NOTES_AND_EXPLORER_OK: N1 (portfolio_3leg Q-model 63d closeout mark vs intrinsic settlement), N3 (wing_quote_unidentified wording), and N4 (build/Release/bsm_pricer_cli.exe path) are cleanly updated in docs/oe90_math_report.md. On-disk oe90_hedging_explorer.html verified 2841761 bytes, 0 remote URLs, 0 privacy hits, headline surface_wins_after_costs. Informational notes N2 (disclosed Windows peak_ram_mb=0.0) and N5 (CNCS cadence comment) remain accurate."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git log --stat 0163c298f3297e0ab993545b4125322e5b0dd9cc..92fdfb5f82b7e91879f16a1500d5254325949cdf; git diff 0163c298f3297e0ab993545b4125322e5b0dd9cc..92fdfb5f82b7e91879f16a1500d5254325949cdf -- python/ docs/oe90_math_report.md",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cREPO_ROOT\u003e\\build\\Release\\bsm_pricer_cli.exe PYTHONPATH=\u003cREPO_ROOT\u003e\\python \u003cREPO_ROOT\u003e\\..\\repo\\.venv\\Scripts\\python.exe -B -m pytest -q -ra python/tests/test_oe90_ledger_and_dynamics.py python/tests/test_oe90_hedging_and_explorer.py",
+                              "Independent R1 verification probe executed from \u003cTEMP\u003e\\oe90_r1_probe.py (deleted after run) verifying D1-D5 closures, negative delay=1 test, Path 245 step 61 quadrature vs n_quad=512/1024 and simpson8000, explorer_paths/counterexample residuals, replay_path(692), and on-disk explorer HTML"
+                          ],
+    "assumptions":  [
+
+                    ],
+    "timestamp":  "2026-12-29T10:57:27Z",
+    "version":  1
+}

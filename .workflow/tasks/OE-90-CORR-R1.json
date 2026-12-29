@@ -1,0 +1,52 @@
+{
+    "task_id":  "OE-90-CORR-R1",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-90 R1 Fixes for REV-OE-90-DOM D1-D4 and REV-OE-90-IMPL D1-D5",
+    "inputs":  [
+                   "docs/oe90_spec.md",
+                   "python/qtlab_research/oe90_dynamics.py",
+                   "python/qtlab_research/oe90_policies.py",
+                   "python/qtlab_research/oe90_validator.py",
+                   "python/qtlab_research/oe90_experiment.py"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe90_dynamics.py",
+                           "python/qtlab_research/oe90_policies.py",
+                           "python/qtlab_research/oe90_validator.py",
+                           "python/qtlab_research/oe90_experiment.py",
+                           "python/tests/test_oe90_ledger_and_dynamics.py",
+                           "python/tests/test_oe90_hedging_and_explorer.py",
+                           "docs/oe90_spec.md"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe90_spec.md",
+                           "python/qtlab_research/oe90_dynamics.py",
+                           "python/qtlab_research/oe90_experiment.py",
+                           "python/qtlab_research/oe90_policies.py",
+                           "python/qtlab_research/oe90_validator.py",
+                           "python/tests/test_oe90_hedging_and_explorer.py",
+                           "python/tests/test_oe90_ledger_and_dynamics.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Fast-forwarded at 8a28c44; running clean R1 research study and explorer.",
+    "created_at":  "2026-12-29T09:58:07Z",
+    "updated_at":  "2026-12-29T10:06:00Z"
+}

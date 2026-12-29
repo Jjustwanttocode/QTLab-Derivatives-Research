@@ -1,0 +1,38 @@
+{
+    "task_id":  "OE-90-REV-DOM-R1",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "domain-evidence-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "0c5828d8-0c37-4dbe-9dd8-065e24cbcb62",
+    "status":  "completed",
+    "correction_round":  1,
+    "title":  "OE-90 R1 Domain \u0026 Evidence Confirmation",
+    "inputs":  [
+                   "docs/oe90_spec.md",
+                   "docs/oe90_math_report.md",
+                   "outputs/oe90_experiment/val_results_summary.json",
+                   "outputs/oe90_experiment_r0_archive/val_results_summary.json",
+                   "outputs/oe90_explorer/oe90_hedging_explorer.html"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-90-DOM-R1.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-90-DOM-R1.json",
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "R1 confirmation pass_with_notes (0 blockers); D1-D4 closed.",
+    "created_at":  "2026-12-29T10:55:27Z",
+    "updated_at":  "2026-12-29T10:58:02Z"
+}

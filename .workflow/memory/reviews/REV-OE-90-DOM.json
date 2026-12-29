@@ -1,0 +1,50 @@
+{
+    "review_id":  "REV-OE-90-DOM",
+    "task_id":  "OE-90-REV-DOM",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "0c5828d8-0c37-4dbe-9dd8-065e24cbcb62",
+    "independent_initial":  true,
+    "verdict":  "changes_required",
+    "findings":  [
+                     "PASS (Primary-source citations): Verified all 7 locators in docs/oe90_spec.md and docs/oe90_math_report.md, including Alexander \u0026 Nogueira (2007) J. Banking \u0026 Finance 31(6):1839-1861, Albrecher et al. (2007) Wilmott Jan 2007 Issue 1 pp. 83-92, Whalley \u0026 Wilmott (1997) Math. Finance 7(3):307-324, Gatheral \u0026 Jacquier (2014) Quant. Finance 14(1):59-71, Black \u0026 Scholes (1973), Merton (1976), and Leland (1985). Minor note: Bartlett (2006) Wilmott July/August 2006 pp. 2-4 is indexed as Issue 4 in several databases rather than Vol 4 No 6.",
+                     "PASS (Analytic derivations \u0026 sign checks): Independently verified Heston (S=K=100, tau=0.25, r=0.04, q=0.01, v0=theta=0.04, kappa=2.0, xi=0.50, rho=-0.70) at n_quad=128: Delta_MV=0.488047 \u003c Delta_BS=0.548799 \u003c Delta_SM=0.625732 (analytic vs central FD: |dV/dS-FD|=6.00e-8, |dV/dv-FD|=1.78e-7, |Delta_MV-FD_MV|=6.06e-8, |Delta_SM-(BS-Vega/S*dsig/dk)|=5.00e-9). Verified SSVI analytic dsigma/dk vs central FD \u003c= 2.81e-11 and ssvi_total_delta(mode=sm) vs direct FD dV_SSVI/dS \u003c= 1.24e-7 across k in {-0.10, 0.00, +0.12}.",
+                     "PASS (Verbatim transcription \u0026 explorer artifacts): All checked headline figures in docs/oe90_math_report.md match disk artifacts verbatim: headline_decision_state=surface_wins_after_costs; R3_HESTON_SV atm_call_63d 5 bps ($108.67 -\u003e $99.97, +8.01%, 95% CI [+5.32%, +10.71%], Holm p_adj=3.00e-4, CVaR95 0.9240x, 91.98% cov); SURFACE_SSVI_STICKY_MONEYNESS (-15.87%, $125.91); R3/R5 portfolio_3leg tail-guard failures (1.1586x / 1.1328x); R5 fallback_cost=+$3.16; CNCS_KNOT_DIAGNOSTIC R3 ($235.34, 9.59% cov); rolling counts (369 CNCS, 749 SSVI, 738 cache hits, 0/369 leaks, peak_ram_mb=0.0 unmeasured Windows fallback disclosed); Path 245 (7.45x tighter fit, +$131.91 worse error); Path 692 (-$559.30 vs -$562.18); oe90_hedging_explorer.html (2,828,704 B, SHA-256 248661c344777e909d6a5c0d27f0b0671d85c4c54d5ae5cddda3641b7b0bf9de, 0 remote URLs, SYNTHETIC OFFLINE banner); oe90_explorer_data.json (4,673,517 B, SHA-256 6b7ea2638b1ad0ed2fbad32041d2d393ecf33b519c5bb282361a2a511e510bbd).",
+                     "PASS (Governance \u0026 disclosures): No real-market alpha or fair-value claim; ORACLE_REFERENCE absent from all decisions and paired_vs_bsm objects (0 occurrences); DEV_SEED=20260910 != VAL_SEED=20260920 disjoint RNG streams; global max_reconcile_residual_usd=1.091e-11 across VAL; OE-10 through OE-80.1 disclosures (incl. OE-21 SHA-256 seal feae6d3372a754c7e8914f64b40038f56f39bc04eea86bae109314a9e1df7b88, 27.79% T5 miss, MSTR no_data, dates_previously_inspected, NO American Monte Carlo, OE-80.1 finite-set boundary) preserved in docs/oe90_math_report.md s8.3. Directional R3 single-option skew conclusion is independently corroborated by rolling real OE-80 SSVI (n_roll=25, 100% cov, $102.27 -\u003e $92.62, +9.43%, p_raw=0.383 underpowered at n=25) and daily OE-80 panel (n=5, 96.83% cov, $99.00 -\u003e $73.97).",
+                     "MINOR NOTE (Reproducibility \u0026 schema): oe90_experiment.py line 926 derives bootstrap seed_ch using Python built-in salted hash(), so bootstrap CIs/p-values vary across processes unless PYTHONHASHSEED is pinned (replace with hashlib.sha256). val_results_summary.json sets coverage_guard_ok=true on R5 even though coverage_rate=0.7819 \u003c 0.85 because enforce_coverage_guard=False collapses into True (emit explicit coverage_guard_enforced=false). docs/oe90_spec.md header still reads OE-90-SPEC-DRAFT and s7 omits verbatim OE-80.1 / 27.79% / NO American MC lines present in docs/oe90_math_report.md s8.3."
+                 ],
+    "reproducible_defects":  [
+                                 "D1 (Blocker - Misattributed root cause \u0026 n_quad=48 Heston quadrature artifact in VAL): docs/oe90_math_report.md s7.1 attributes Path 245 unavailable steps [36,37,38,45,46,50,52,55,58,59,60,61] to surface strike-mesh \"support exits\", and s4.1/s7.1 attribute R3/R5 portfolio_3leg failure (8.72 unavailable steps/path, CVaR95 1.1586x) to \"surface strike-mesh support exits\". Disk evidence refutes this: 12/12 Path 245 unavailable events carry decision_reason=\"wing_quote_unidentified(leg=atm_c63)\" from _compute_observable_wing_smiles (oe90_experiment.py, which has NO fixed strike mesh). Under Feller violation (2*kappa*theta=0.16 \u003c xi^2=0.25), low v_t and short tau cause n_quad=48 Albrecher-Heston quadrature to clip to intrinsic or oscillate wildly: Path 245 step 61 (S=118.28, tau=0.0079, v=0.00355) produces p48-lb=$1.20786 (iv=210.9%) vs p512-lb=$0.00002 (iv=58.8%), and step 62 (S=117.16, v=0.00654) produces sig_mid=1.8278 (183% IV) and dsig/dk=-21.7822, driving the erratic late hedge swings (97.15-\u003e74.87-\u003e89.80-\u003e81.05-\u003e88.06-\u003e72.83 shares). Path 245 wing_price_rmse_smile_usd also evaluates \"true\" Heston prices at n_quad=48. On a 50-path VAL R3 portfolio_3leg sample, 503/3,150 (15.97%) active steps had \u003e=1 leg None (median v=0.00832, 54.0% with v\u003c0.01) and 14/30 (46.7%) of the first 30 n_quad=48 None leg-steps are rescued at n_quad=512. Fix: correct causal attributions in docs/oe90_math_report.md (or rerun VAL with higher/adaptive Heston quadrature such as n_quad\u003e=256/512) and re-verify Path 245 and R3/R5 portfolio_3leg.",
+                                 "D2 (Major - VAL proxy-tier disclosure omitted in s1 \u0026 s4): docs/oe90_math_report.md s1 and s4 label the N=1,000 VAL headline policy SURFACE_SSVI_TOTAL_DELTA without disclosing until s6.3 that those N=1,000 VAL runs use the 2-point noisy finite-difference fast_observable_wing_smile proxy (0 oe80.calibrate_ssvi fits), not calibrated OE-80 SSVI surfaces (which ran only on n_roll=25/10 and n_panel=5). Fix: label the VAL proxy tier explicitly in s1 and s4 (e.g., wing-smile proxy vs rolling real OE-80 SSVI calibration).",
+                                 "D3 (Major - R4_MERTON_JUMP ORACLE_REFERENCE mislabeled as MV delta): oe90_dynamics.py lines 798-810 populate oracle_mv_deltas_by_leg on R4_MERTON_JUMP with central-FD dV_Merton/dS (0.5906 at t=0 vs BSM_delta=0.5480), NOT minimum-variance jump delta. Under negative jump mean mu_j=-0.08, scale invariance (Alexander \u0026 Nogueira 2007) pushes dV_Merton/dS above Delta_BS (opposite direction to variance-minimizing delta under negative jumps), explaining why ORACLE_REFERENCE ($248.76) underperforms BSM_OBSERVED_IV ($238.36) and BSM_ENTRY_IV ($237.02) on R4. Fix: relabel R4 oracle as Merton price delta dV/dS (or implement true MV jump delta) and explain this in docs/oe90_math_report.md s4.2.",
+                                 "D4 (Moderate - Whalley-Wilmott multiplier scaling inconsistency): oe90_policies.py computes WW hw_shares scaling as M^(2/3) (0.5296 sh at M=100, kappa_ww=0.5, gamma_unit=0.04, lam=5 bps, r=0.04, tau=0.25, S=100), whereas oe90_experiment.py scales as M^1 (2.4580 sh, exact M^(1/3)=4.6416x larger; 7.37x on portfolio_3leg). DEV and VAL are internally consistent (both use oe90_experiment.py), but the two modules disagree silently and docs omit the risk-aversion scaling convention (fixed per-dollar vs per-share gamma). Fix: unify both modules and document the scaling convention explicitly."
+                             ],
+    "evidence_refs":  [
+                          "docs/oe90_spec.md",
+                          "docs/oe90_math_report.md",
+                          "python/qtlab_research/oe90_dynamics.py",
+                          "python/qtlab_research/oe90_policies.py",
+                          "python/qtlab_research/oe90_experiment.py",
+                          "outputs/oe90_experiment/manifest.json",
+                          "outputs/oe90_experiment/dev_pilot_summary.json",
+                          "outputs/oe90_experiment/val_results_summary.json",
+                          "outputs/oe90_experiment/rolling_oe80_study.json",
+                          "outputs/oe90_experiment/recalibration_vs_approx.json",
+                          "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                          "outputs/oe90_explorer/oe90_hedging_explorer.html",
+                          "outputs/oe90_explorer/oe90_explorer_data.json"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git diff --stat 8fc6e7133d602f0c22b6ebc2eea3e0ef5e12c4e0..0163c298f3297e0ab993545b4125322e5b0dd9cc",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python \u003cPYTHON\u003e -B \u003cTEMP\u003e\\audit_oe90.py",
+                              "\u003cPYTHON\u003e -B \u003cTEMP\u003e\\audit_oe90_tables.py",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python \u003cPYTHON\u003e -B \u003cTEMP\u003e\\check_nquad.py"
+                          ],
+    "assumptions":  [
+                        "Independent initial review executed at exact head 0163c298f3297e0ab993545b4125322e5b0dd9cc without reading .workflow/memory/reviews/REV-OE-90-IMPL.json.",
+                        "Lightweight Python checks only; ctest and full ~580-test suite were intentionally excluded per review brief.",
+                        "Primary literature citations verified via web search; all numerical findings verified directly against repository JSON/HTML artifacts and fresh Python runs."
+                    ],
+    "timestamp":  "2026-12-29T09:56:14Z",
+    "version":  1
+}

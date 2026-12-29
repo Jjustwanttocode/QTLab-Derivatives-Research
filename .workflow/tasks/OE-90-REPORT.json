@@ -1,0 +1,45 @@
+{
+    "task_id":  "OE-90-REPORT",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "researcher",
+    "is_dynamic":  false,
+    "helper_class":  "researcher",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-90 Mathematical Research Report \u0026 Result Memory Proposal",
+    "inputs":  [
+                   "docs/oe90_spec.md",
+                   "outputs/oe90_experiment/manifest.json",
+                   "outputs/oe90_experiment/val_results_summary.json",
+                   "outputs/oe90_experiment/val_metrics.csv",
+                   "outputs/oe90_experiment/rolling_oe80_study.json",
+                   "outputs/oe90_experiment/recalibration_vs_approx.json",
+                   "outputs/oe90_experiment/counterexample_and_worst_paths.json",
+                   "outputs/oe90_explorer/oe90_hedging_explorer.html"
+               ],
+    "file_ownership":  [
+                           "docs/oe90_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE90-RESULT.json"
+                       ],
+    "artifact_paths":  [
+                           "docs/oe90_math_report.md",
+                           ".workflow/memory/proposals/PROP-OE90-RESULT.json"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Committed docs/oe90_math_report.md; awaiting full verification suite and fresh independent OE-90 reviews.",
+    "created_at":  "2026-12-29T08:57:41Z",
+    "updated_at":  "2026-12-29T09:50:00Z"
+}

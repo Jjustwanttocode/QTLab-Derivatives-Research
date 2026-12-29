@@ -1,0 +1,48 @@
+{
+    "task_id":  "OE-90-EXP-UI",
+    "parent_id":  "OE-90-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-90 Experiment Harness, Offline HTML Explorer \u0026 Tests",
+    "inputs":  [
+                   "docs/oe90_spec.md",
+                   "python/qtlab_research/oe90_ledger.py",
+                   "python/qtlab_research/oe90_dynamics.py",
+                   "python/qtlab_research/oe90_policies.py",
+                   "python/qtlab_research/oe90_validator.py"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe90_experiment.py",
+                           "python/qtlab_research/oe90_explorer.py",
+                           "python/tests/test_oe90_hedging_and_explorer.py",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+                           "README.md",
+                           "ROADMAP.md",
+                           "python/qtlab_research/oe90_experiment.py",
+                           "python/qtlab_research/oe90_explorer.py",
+                           "python/tests/test_oe90_hedging_and_explorer.py"
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Fast-forwarded at 6d897cb; running full research experiment and generating offline explorer.",
+    "created_at":  "2026-12-29T08:36:23Z",
+    "updated_at":  "2026-12-29T08:57:25Z"
+}
