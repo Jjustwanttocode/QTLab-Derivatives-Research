@@ -1,0 +1,50 @@
+{
+    "task_id":  "OE-80-REV-IMPL",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "impl-test-reviewer",
+    "is_dynamic":  false,
+    "helper_class":  "reviewer",
+    "run_id":  "b255d82e-4205-44b1-9a75-e862e679605d",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Independent Implementation, Solver \u0026 Explorer Review",
+    "inputs":  [
+                   "docs/oe80_spec.md",
+                   "docs/oe80_math_report.md",
+                   "python/qtlab_research/oe80_lp_qp.py",
+                   "python/qtlab_research/oe80_surface.py",
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe80_explorer.py"
+               ],
+    "file_ownership":  [
+                           ".workflow/memory/reviews/REV-OE-80-IMPL.json"
+                       ],
+    "artifact_paths":  ".workflow/memory/reviews/REV-OE-80-IMPL.json",
+    "commands_executed":  [
+                              "git rev-parse HEAD; git diff 83969e3fbd9a74a35d1010ae66875145a13482da..89033466fb36d14bcff6cfbe7fc66ea815d24c62 --stat",
+                              "\u003cVENV_PYTHON\u003e -m pytest -q python/tests/test_oe80_handchecks_and_validator.py python/tests/test_oe80_surface_and_portfolio.py python/tests/test_oe40_risk.py python/tests/test_oe70_reliability.py python/tests/test_oe60_release_demo.py -\u003e 105 passed in 240.13s",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/oe80_rev_impl_probe.py (adversarial IPM/Simplex/QP KKT, Farkas, Strong Duality on cond_est=1.55e20, forged BoundSurface 133-call bypass, zero-pricer-call checks, F6 \u0026 multi-conflict, C++ IV check, v1/v2 compat, HTML explorer JSON/offline check)",
+                              "\u003cVENV_PYTHON\u003e -m qtlab_research.oe80_surface [calibrate|query|explain|portfolio|explorer|benchmark --help] in \u003cTEMP\u003e/oe80_cli_rev_tmp (cleaned)",
+                              "\u003cVENV_PYTHON\u003e -m qtlab_research.oe40_risk --book \u003cTEMP\u003e/book.json --surfaces \u003cTEMP\u003e/surfs.json --smile-slices \u003cTEMP\u003e/smiles.json --out \u003cTEMP\u003e/out --write-scenario-positions (all_passed=true; cleaned)"
+                          ],
+    "observed_results":  [
+                             "105 pytest tests passed with real bsm_pricer_cli.exe.",
+                             "2 reproducible Medium defects identified (DEF-OE80-IMPL-01 in oe80_benchmark.py scenario_status count / explorer KPI; DEF-OE80-IMPL-02 in BoundSurface/_verify_book_surface_bindings split-brain forged BookSpec bypass).",
+                             "cond_est=1.55e20 on book_lp_bounds_all_surface_legs verified as IPM barrier scaling artifact with Strong Duality relative accuracy 1.55e-10."
+                         ],
+    "findings":  [
+                     "Pytest suite (test_oe80_handchecks_and_validator.py, test_oe80_surface_and_portfolio.py, test_oe40_risk.py, test_oe70_reliability.py, test_oe60_release_demo.py): 105 passed in 240.13s with real bsm_pricer_cli.exe (QTLAB_REQUIRE_REAL_PRICER=1) at commit 89033466fb36d14bcff6cfbe7fc66ea815d24c62.",
+                     "Pure-NumPy LP/QP solvers (oe80_lp_qp.py): verified KKT/Strong Duality, 2x3 tiny exact vertex parity (5.68e-12), 3D degenerate LP vertex parity (-2.0), QP KKT residuals (grad_res=2.01e-11, comp=2.57e-10), and Farkas infeasibility certificates (||A^T y|| \u003c= 3.22e-8 IPM, 0.0 Simplex). Unbounded LP (m\u003e0) returns unbounded in Simplex and nonconvergence (x=None) in IPM.",
+                     "Investigated cond_est=1.55e20 on book_lp_bounds: NOT a bug. book_lp_bounds_offsetting_pair returns exact [0.0, 0.0] (exact_cancellation=True, no cond_est). book_lp_bounds_all_surface_legs (9 legs including offsetting pair) has cond_est=1.547e+20 from IPM diagonal scaling w=clip(y/s,1e-18,1e18) near convergence, while Strong Duality confirms ineq_viol=0.0, dual_inf=1.455e-11, duality gap=1.973e-7 USD (1.55e-10 relative on $1272.8050).",
+                     "BoundSurface \u0026 oe40.book.v3 durability/backward-compat: surfaces=None after validate_book preserves identical outputs; mutated/missing/different external surfaces raise SurfaceBindingMismatchError with 0 pricer calls; v1/v2 flat \u0026 smile books retain schema_version=oe40.book.v2 and omit INV-7..9; price_only, unusable_vol_shock_unidentified_iv, invalid_stressed_surface, outside_surface_support (None vs 0.0), INV-1..9, and all 5 falsification traps pass.",
+                     "Note (non-blocking): oe80_surface._validate_and_normalize_bundle returns thin_expiry before conflicts[0] when crossed_quotes and thin_expiry coexist (oe80_validator prioritizes crossed_quotes; all 10 F6 single-fault subcases match identically). Also validate_book calls query_surface with pricer_bin=None (Python vega\u003c1e-5 -\u003e price_only) rather than C++ oe10.v1 (which classifies DEEP_OTM_PRICE_ONLY c_norm=5.15e-8 as weak, iv=0.2993).",
+                     "CLI \u0026 offline HTML explorer: all 6 oe80_surface subcommands (calibrate, query, explain, portfolio, benchmark --help, explorer) and oe40_risk --surfaces verified in \u003cTEMP\u003e. outputs/oe80_explorer/oe80_surface_explorer.html has 0 http/https URLs, 0 privacy leaks, valid embedded JSON matching oe80_explorer_data.json, F6/empty states, and click-to-explain query inspector."
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Lead to coordinate targeted fixes for DEF-OE80-IMPL-01 and DEF-OE80-IMPL-02 with builder and rerun affected verification.",
+    "created_at":  "2026-12-28T18:45:28Z",
+    "updated_at":  "2026-12-28T18:52:56Z"
+}

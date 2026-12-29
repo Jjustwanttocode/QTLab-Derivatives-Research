@@ -1,0 +1,41 @@
+{
+    "task_id":  "OE-80-CORE",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Pure-NumPy LP/QP+Simplex Solvers, CNCS/SSVI/OE31 Surface \u0026 OE-40/70 Consumer",
+    "inputs":  [
+                   "docs/oe31_note.md",
+                   "docs/oe40_spec.md",
+                   "docs/oe70_spec.md",
+                   "83969e3fbd9a74a35d1010ae66875145a13482da"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe80_lp_qp.py",
+                           "python/qtlab_research/oe80_surface.py",
+                           "python/qtlab_research/oe40_risk.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Integrated at 099e24e.",
+    "created_at":  "2026-12-28T17:34:35Z",
+    "updated_at":  "2026-12-28T18:03:10Z"
+}

@@ -1,0 +1,56 @@
+{
+    "review_id":  "REV-OE-80-DOM",
+    "task_id":  "OE-80-REV-DOM",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "393ab2dd-2ee0-43fa-b25b-d2fb8a9d2a9d",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "VERDICT: pass_with_notes (domain correctness, primary-source literature, A.3 hand checks, unsafe-interpolator counterexamples, bilinear cell-preservation theorem, DEV/VAL benchmark \u0026 portfolio stress cross-checks, scope boundaries, and prior disclosures verified; minor non-blocking reporting/doc-string notes recorded).",
+                     "DOMAIN \u0026 MATH VERIFICATION (independent math.erfc \u0026 linear algebra): Verified normalized European call coordinates c(x,T)=C^E(K,T)/(D(T)F(T)), x=K/F(T), bid/ask-preserving put-call parity c_bid=P_bid/(DF)+1-x, c_ask=P_ask/(DF)+1-x, and all 11 explicit rejection categories (unsupported_exercise, discrete_dividend_rejected, unknown_split_basis, mixed_ticker, mixed_date, invalid_domain, non_finite, crossed_quotes, parity_conflict, sub_intrinsic_or_super_upper, thin_expiry).",
+                     "A.3 HAND CHECKS \u0026 COUNTEREXAMPLES (verified from scratch): (1) (0.9,1.0,1.1)/(0.13,0.10,0.04) butterfly=-0.30 (c1-2c2+c3=-0.03), bounds/slopes pass; (2) x=1 [0.060,0.062] vs [0.055,0.057] gap=0.003, min widening T2-only=0.003 (point 0.060) vs joint=0.0015 (point 0.0585); (3) uneven (0.85,0.95,1.20)/(0.18,0.10,0.02) passes all checks (slope diffs +0.1647058824, +0.48); (4i) q=0.08\u003er=0.01 flat sigma=0.20 raw-K false alarm (K=85 dC=-1.688134, K=90 dC=-0.282238) vs x=0.90 dc=+0.028767; (4ii) r=0.12\u003eq=0 S=K=100 w1=0.03125\u003ew2=0.0225 hidden arbitrage (raw dC=+2.864379 vs x=1.0 dc=-0.010647); (5a) natural cubic spline min c\u0027=-0.199939 (T=0.25,sigma=0.15), -0.604637 (T=0.05,sigma=0.10), -0.548507 (validator T=0.05,sigma=0.20); (5b) twisted-skew SVI linear-w midpoint min g1=+0.004582, min g2=+0.002008, min(w2-w1)=+0.085297, min w_mid=0.199708, min g_mid=-0.020981 at k=2.1311.",
+                     "BILINEAR CELL-PRESERVATION PROOF \u0026 LITERATURE CITATIONS: Proof on [0, x_N] x [T_1, T_M] with left anchor (0,1) across unequal spacings/knots holds for both bilinear (x,sqrt(T)) and (x,T); query_surface abstains outside [x_1,x_N] x [T_1,T_M] (finite-domain tail caveat respected). Verified all 5 primary-source citations: Carr \u0026 Madan (2005) Finance Research Letters 2(3):125-130 (DOI 10.1016/j.frl.2005.04.005), Davis \u0026 Hobson (2007) Math. Finance 17(1):1-14 (Thms 3.1/4.1/4.2), Fengler (2009) Quant. Finance 9(4):417-428 (DOI 10.1080/14697680802595585), Glaser \u0026 Heider (2012) Quant. Finance 12(1):61-73, and Gatheral \u0026 Jacquier (2014) Quant. Finance 14(1):59-71 (arXiv:1204.0646 Def 4.1, Eq 4.1, Thms 4.1-4.2, Ex 4.1-4.2, Cor 4.1).",
+                     "EVIDENCE AUDIT VS docs/oe80_math_report.md: All benchmark metrics, F6 10/10 DEV/VAL rejections, tiny exact 2x3 64-vertex agreement (5.68e-12), nonunique_wide ($3.4862 ATM width), 14x35 scaling (504 vars, 2,946 NA constraints, 4.256s, 75.82 MB), C++ vs analytic BSM parity (2.13e-14 USD), INV-1..9 pass, shared vs naive LP bounds ($252.22 vs $503.22, offsetting [0.0,0.0]), edge cases (price_only, unusable_vol_shock_unidentified_iv, outside_surface_support -\u003e null, invalid_stressed_surface), 5/5 falsification traps, and offline HTML explorer (2,309,209 bytes, 0 http/https URLs) match outputs/oe80_benchmark/ and outputs/oe80_explorer/ verbatim. Fresh pytest run: 105/105 passed across OE-80, OE-40, OE-70, and OE-60 suites with compiled bsm_pricer_cli.",
+                     "METHODOLOGICAL AUDIT OF 3 KNOWN NOTES: (1) n_complete_joint_scenarios=0 / n_incomplete_joint_scenarios=35 in portfolio_stress_summary.json and Explorer KPI (0 / 35) stems from oe80_benchmark.py:1054-1055 checking scenario_status == complete instead of ok, whereas joint_shocks and oe40_risk._build_curve_status_summary show 21 ok and 14 incomplete (disclosed in math report s5). (2) F6 negative_butterfly witness label calendar_conflict vs truth_meta expected_conflict_type=butterfly_conflict occurs because oe80_fixtures.py:777-798 places 60d quotes (0.13,0.10,0.04) above 120d BSM asks (~0.119,0.050,0.020), creating a simultaneous calendar inversion certified by Simplex (b^T y=-0.009227, ||A^T y||=1.39e-17 DEV; -0.010102, 4.16e-17 VAL; disclosed in math report s4.1). (3) cond_est=1.547e20 on book_lp_bounds_all_surface_legs reflects IPM barrier scaling at active vertices, not inaccuracy: independent Revised Two-Phase Simplex (solve_lp_simplex) matches IPM bounds [1272.8050062214, 1525.0289380914] vs [1272.8050062047, 1525.0289381313] to 1.68e-8 (min) and 3.99e-8 (max) with IPM primal/dual residuals \u003c= 2.84e-15.",
+                     "NON-BLOCKING CODE/TOLERANCE NOTES: (a) oe80_validator.py:1720-1721 mechanism_note string states an algebraic Exact identity for w_m*g_m that deviates from exact w_m*g_m by up to 0.1301 on k in [-3,3] (docs/oe80_spec.md s2.8 and docs/oe80_math_report.md s2 omit this faulty identity and state the true non-concavity mechanism accurately). (b) oe40_risk.py:1192 (_audit_stressed_surface tol=1e-7) and line 3461 (INV-8 tol=1e-8) are looser than the 1e-10 grid-audit tolerance in docs/oe80_spec.md s5.2, though observed stressed violations (~9.4e-5 to 1.3e-4) and CNCS residuals (\u003c=6.58e-14) are unaffected. (c) Scope/hygiene: 0 diff in cpp/, CMakeLists.txt, oe31_smile.py; 0 scipy/cvxpy imports; all OE-10/21/30/31/50/51 disclosures preserved intact; 0 private paths/emails in OE-80 files."
+                 ],
+    "reproducible_defects":  [
+                                 "[Minor/Non-blocking] python/qtlab_research/oe80_benchmark.py:1054-1055 checks scenario_status == \"complete\" instead of \"ok\", yielding n_complete_joint_scenarios=0 and n_incomplete_joint_scenarios=35 in portfolio_stress_summary.json / benchmark_summary.json and \"0 / 35\" in the Explorer HTML KPI (oe80_explorer.py:798), whereas joint_shocks contains 21 \"ok\" and 14 \"incomplete\" rows (already disclosed in docs/oe80_math_report.md s5).",
+                                 "[Minor/Non-blocking] python/qtlab_research/oe80_validator.py:1720-1721 mechanism_note string claims an \"Exact identity\" for w_m*g_m that has 0.1301 max discrepancy on [-3,3] due to omitted w factor in -w*(w\u0027)^2/16 and misstated /64 coefficient (docs/oe80_spec.md s2.8 and docs/oe80_math_report.md s2 do not contain this error).",
+                                 "[Minor/Fixture-note] python/qtlab_research/oe80_fixtures.py:777-798 F6 negative_butterfly injects 60d prices exceeding 120d BSM asks, causing multi-expiry Simplex to emit a valid calendar_conflict Farkas ray while truth_meta.expected_conflict_type states butterfly_conflict (already disclosed in docs/oe80_math_report.md s4.1 footnote)."
+                             ],
+    "evidence_refs":  [
+                          "docs/oe80_spec.md",
+                          "docs/oe80_math_report.md",
+                          "python/qtlab_research/oe80_validator.py",
+                          "python/qtlab_research/oe80_lp_qp.py",
+                          "python/qtlab_research/oe80_surface.py",
+                          "python/qtlab_research/oe80_fixtures.py",
+                          "python/qtlab_research/oe80_benchmark.py",
+                          "python/qtlab_research/oe80_explorer.py",
+                          "python/qtlab_research/oe40_risk.py",
+                          "python/tests/test_oe80_handchecks_and_validator.py",
+                          "python/tests/test_oe80_surface_and_portfolio.py",
+                          "outputs/oe80_benchmark/benchmark_summary.json",
+                          "outputs/oe80_benchmark/benchmark_metrics.csv",
+                          "outputs/oe80_benchmark/portfolio_stress_summary.json",
+                          "outputs/oe80_benchmark/falsification_traps.json",
+                          "outputs/oe80_benchmark/empty_infeasible_case.json",
+                          "outputs/oe80_explorer/oe80_surface_explorer.html",
+                          "outputs/oe80_explorer/oe80_explorer_data.json"
+                      ],
+    "commands_executed":  [
+                              "git diff --name-only 83969e3fbd9a74a35d1010ae66875145a13482da..89033466fb36d14bcff6cfbe7fc66ea815d24c62 -- cpp/ CMakeLists.txt python/qtlab_research/oe31_smile.py",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/audit_math.py (independent math.erfc/tridiagonal-spline/SVI verification of A.3 hand checks \u0026 counterexamples)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/audit_outputs_and_math.py (aggregate metrics, F6, Simplex vs IPM book_lp_bounds cross-check, explorer SHA-256 \u0026 0-URL scan)",
+                              "\u003cVENV_PYTHON\u003e \u003cTEMP\u003e/audit_csv_and_stress.py (per-family CSV, extreme shocks, prior disclosures check)",
+                              "QTLAB_REQUIRE_REAL_PRICER=1 QTLAB_PRICER_BIN=\u003cPRICER_BIN\u003e \u003cVENV_PYTHON\u003e -B -m pytest python/tests/test_oe80_handchecks_and_validator.py python/tests/test_oe80_surface_and_portfolio.py python/tests/test_oe40_risk.py python/tests/test_oe70_reliability.py python/tests/test_oe60_release_demo.py -v (105 passed in 201.05s)"
+                          ],
+    "assumptions":  [
+                        "Independent initial review REV-OE-80-DOM conducted on commit 89033466fb36d14bcff6cfbe7fc66ea815d24c62 (base 83969e3fbd9a74a35d1010ae66875145a13482da) without inspecting REV-OE-80-IMPL or any sibling review.",
+                        "All OE-80 benchmarks and explorer artifacts are synthetic_offline_only under European exercise, ACT/365, deterministic continuous carry, and verified split basis; zero trading-edge or American multi-expiry claim."
+                    ],
+    "timestamp":  "2026-12-28T18:55:36Z",
+    "version":  1
+}

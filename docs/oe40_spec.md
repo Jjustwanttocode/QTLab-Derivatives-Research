@@ -143,3 +143,9 @@ Let $A = \sum_i |\text{term}_i|$ be the absolute magnitude of the summed terms.
 ## 11. OE-70 Reliability Addendum Reference
 
 Durable immutable smile-slice binding (`BoundSmileSlice`, `oe40.book.v2` canonical serialization + SHA-256 digests, `SmileBindingMismatchError`), strict underlying/date/maturity/market/forward/parameter binding checks, no-clamping raw `w(k)` evaluation (`unusable_model_input`), per-position scenario curve diagnostics (`scenario_positions`, optional `--write-scenario-positions`), base/shocked extrapolation & thin-slice propagation across `risk_table`/`scenarios`/Markdown warnings, and `INV-6` model-binding verification are specified in [docs/oe70_spec.md](oe70_spec.md) and extend §2, §4, §6, §7, and §8 above without altering frozen `INV-1..5` tolerances or default flat-book semantics.
+
+---
+
+## 12. OE-80 Multi-Expiry Surface Addendum Reference
+
+Immutable multi-expiry European option surface binding (`BoundSurface`, `vol_source="surface:<surface_id>"`, `--surfaces`, `oe40.book.v3` canonical serialization + SHA-256 digests, `SurfaceBindingMismatchError`), explicit `price_only` / `unusable_vol_shock_unidentified_iv` / `outside_surface_support` / `invalid_stressed_surface` stress semantics with zero silent repair, shared-variable signed book LP uncertainty bounds, and `INV-7..9` surface invariants are specified in [docs/oe80_spec.md](oe80_spec.md) and extend §2, §4, §6, §7, and §8 above without altering frozen `INV-1..6` tolerances or default flat/`oe40.book.v2` semantics.

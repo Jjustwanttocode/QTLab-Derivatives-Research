@@ -61,6 +61,7 @@ from .pricer_bridge import (
 SPEC_REF = "docs/oe40_spec.md"
 OE70_SPEC_REF = "docs/oe70_spec.md"
 BOOK_SCHEMA_VERSION = "oe40.book.v2"
+SURFACE_BOOK_SCHEMA_VERSION = "oe40.book.v3"
 LEGACY_BOOK_SCHEMA_VERSION = "oe40.book.v1"
 
 SPOT_SHOCKS_PCT: Tuple[int, ...] = (-10, -5, -1, 0, 1, 5, 10)
@@ -104,7 +105,11 @@ SMOOTH_MAX_SIGMA = 1.0
 SMOOTH_AMER_MIN_TIME_VAL_REL = 1e-3
 
 _BOOK_REQUIRED_KEYS = {"valuation_label", "currency", "markets", "positions"}
-_BOOK_OPTIONAL_KEYS = {"schema_version", "valuation_date", "bound_smile_slices", "bound_smile_digests"}
+_BOOK_OPTIONAL_KEYS = {
+    "schema_version", "valuation_date",
+    "bound_smile_slices", "bound_smile_digests",
+    "bound_surfaces", "bound_surface_digests",
+}
 _BOOK_KEYS = _BOOK_REQUIRED_KEYS | _BOOK_OPTIONAL_KEYS
 _MARKET_KEYS = {"spot", "rate", "dividend"}
 _OPTION_KEYS = {
@@ -129,6 +134,8 @@ _EXTRAPOLATED_CURVE_STATUSES = frozenset({"outside_support", "thin_slice", "thin
 _STRESS_FLAGGED_FLAGS = frozenset({
     "smile_extrapolated", "thin_slice", "unusable_model_input",
     "pricing_failure", "invalid_vol_shock", "invalid_spot",
+    "outside_surface_support", "outside_bracket_support",
+    "invalid_stressed_surface", "unusable_vol_shock_unidentified_iv", "price_only",
 })
 _UNRELIABLE_MARK_FLAGS = _STRESS_FLAGGED_FLAGS | frozenset({"undefined_greek"})
 
@@ -145,6 +152,14 @@ class SmileHookDisabledError(InvalidBookError):
 
 class SmileBindingMismatchError(InvalidBookError):
     """Raised when an external slice registry, embedded digest, or forged BookSpec conflicts with bound slices."""
+
+
+class SurfaceHookDisabledError(InvalidBookError):
+    """Raised when ``vol_source='surface:<surface_id>'`` is requested without calibrated surfaces."""
+
+
+class SurfaceBindingMismatchError(InvalidBookError):
+    """Raised when an external surface registry, embedded digest, or forged BookSpec conflicts with bound surfaces."""
 
 
 # --------------------------------------------------------------------------------------
@@ -537,6 +552,259 @@ class BoundSmileSlice:
 
 
 @dataclass(frozen=True)
+class BoundSurface:
+    """Immutable, digest-verified OE-80 multi-expiry European surface snapshot."""
+
+    surface_id: str
+    model: str
+    ticker: str
+    valuation_date: str
+    day_count: str
+    exercise: str
+    dividend_model: str
+    split_basis_status: str
+    spot: float
+    rate: float
+    dividend: float
+    T_grid: Tuple[float, ...]
+    x_grid: Tuple[float, ...]
+    c_grid: Tuple[Tuple[float, ...], ...]
+    support: Mapping[str, Any]
+    interpolation_method: str
+    repair_applied: bool
+    sha256: str
+    _raw_surface_json: str = ""
+
+    def __post_init__(self) -> None:
+        if isinstance(self.support, Mapping) and not isinstance(self.support, MappingProxyType):
+            object.__setattr__(self, "support", MappingProxyType(dict(self.support)))
+        object.__setattr__(self, "T_grid", tuple(float(t) for t in self.T_grid))
+        object.__setattr__(self, "x_grid", tuple(float(x) for x in self.x_grid))
+        object.__setattr__(self, "c_grid", tuple(tuple(float(v) for v in row) for row in self.c_grid))
+        self._verify_internal_consistency()
+
+    def _verify_internal_consistency(self) -> Any:
+        """Verify SHA-256 and exact parity of EVERY public field against ``_raw_surface_json``."""
+        if not isinstance(self._raw_surface_json, str) or not self._raw_surface_json.strip():
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} missing _raw_surface_json payload"
+            )
+        try:
+            cal = self.to_calibrated_surface()
+        except Exception as exc:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} payload invalid ({exc})"
+            ) from None
+        if cal.sha256 != self.sha256:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} sha256 {self.sha256!r} != recomputed {cal.sha256!r}"
+            )
+        if not cal.expiries:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} payload has empty expiries"
+            )
+        e0 = cal.expiries[0]
+        expected_fields: Dict[str, Any] = {
+            "surface_id": cal.surface_id,
+            "model": cal.model,
+            "ticker": cal.ticker,
+            "valuation_date": cal.valuation_date,
+            "day_count": cal.day_count,
+            "exercise": cal.exercise,
+            "dividend_model": cal.dividend_model,
+            "split_basis_status": cal.split_basis_status,
+            "spot": float(cal.spot),
+            "rate": float(e0["rate"]),
+            "dividend": float(e0["dividend"]),
+            "T_grid": tuple(float(e["T_years"]) for e in cal.expiries),
+            "x_grid": tuple(float(x) for x in cal.x_grid),
+            "c_grid": tuple(tuple(float(v) for v in row) for row in cal.c_grid),
+            "interpolation_method": cal.interpolation_method,
+            "repair_applied": bool(cal.repair_applied),
+        }
+        for fname, expected in expected_fields.items():
+            actual = getattr(self, fname)
+            if actual != expected:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} field {fname!r} disagrees with "
+                    f"verified _raw_surface_json payload"
+                )
+        try:
+            sup_actual = json.dumps(dict(self.support), sort_keys=True, separators=(",", ":"), allow_nan=False)
+            sup_expected = json.dumps(dict(cal.support), sort_keys=True, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} support non-canonical ({exc})"
+            ) from None
+        if sup_actual != sup_expected:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: BoundSurface {self.surface_id!r} field 'support' disagrees with "
+                f"verified _raw_surface_json payload"
+            )
+        return cal
+
+    def to_dict(self) -> Dict[str, Any]:
+        return json.loads(self._raw_surface_json)
+
+    def to_calibrated_surface(self) -> Any:
+        from . import oe80_surface as oe80
+        raw = self.to_dict()
+        return oe80.CalibratedSurface(
+            schema_version=str(raw["schema_version"]),
+            surface_id=str(raw["surface_id"]),
+            model=str(raw["model"]),
+            status=str(raw["status"]),
+            ticker=str(raw["ticker"]),
+            valuation_date=str(raw["valuation_date"]),
+            currency=str(raw["currency"]),
+            day_count=str(raw["day_count"]),
+            exercise=str(raw["exercise"]),
+            dividend_model=str(raw["dividend_model"]),
+            split_basis_status=str(raw["split_basis_status"]),
+            spot=float(raw["spot"]),
+            interpolation_method=str(raw["interpolation_method"]),
+            proof_level=str(raw["proof_level"]),
+            repair_applied=bool(raw["repair_applied"]),
+            qualifies_bid_ask=bool(raw["qualifies_bid_ask"]),
+            expiries=tuple(raw["expiries"]),
+            x_grid=tuple(float(x) for x in raw["x_grid"]),
+            c_grid=tuple(tuple(float(v) for v in row) for row in raw["c_grid"]),
+            support=dict(raw["support"]),
+            model_params=dict(raw["model_params"]),
+            no_arbitrage_audit=dict(raw["no_arbitrage_audit"]),
+            quote_fit_audit=dict(raw["quote_fit_audit"]),
+            repair_audit=dict(raw["repair_audit"]),
+            diagnostics=dict(raw["diagnostics"]),
+            sha256=str(raw["sha256"]),
+        )
+
+    @classmethod
+    def from_surface_entry(cls, registry_key: str, entry: Any) -> "BoundSurface":
+        import numpy as np
+        from . import oe80_surface as oe80
+
+        if not isinstance(registry_key, str) or not registry_key.strip():
+            raise InvalidBookError(f"INVALID_BOOK: surface registry key must be non-empty string, got {registry_key!r}")
+        if isinstance(entry, oe80.CalibratedSurface):
+            raw = entry.to_dict()
+        elif isinstance(entry, BoundSurface):
+            raw = entry.to_dict()
+        elif isinstance(entry, Mapping):
+            raw = dict(entry)
+        else:
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} must be a CalibratedSurface or mapping")
+
+        if raw.get("surface_id") != registry_key:
+            raise InvalidBookError(
+                f"INVALID_BOOK: surface key {registry_key!r} != entry surface_id {raw.get('surface_id')!r}"
+            )
+        if raw.get("status") not in ("ok", "repaired"):
+            raise InvalidBookError(
+                f"INVALID_BOOK: surface {registry_key!r} status={raw.get('status')!r} is not usable (must be 'ok' or 'repaired')"
+            )
+        if raw.get("day_count") != "ACT/365":
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} day_count must be 'ACT/365'")
+        if raw.get("exercise") != "european":
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} exercise must be 'european'")
+        if raw.get("dividend_model") != "continuous_yield":
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} dividend_model must be 'continuous_yield'")
+        if raw.get("split_basis_status") not in ("verified", "verified_raw_basis"):
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} split_basis_status unverified")
+        _parse_strict_iso_date(raw.get("valuation_date"), f"surfaces[{registry_key!r}].valuation_date")
+        if not _is_finite_number(raw.get("spot")) or float(raw["spot"]) <= 0.0:
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} spot must be finite > 0")
+
+        try:
+            cal = oe80.CalibratedSurface(
+                schema_version=str(raw["schema_version"]),
+                surface_id=str(raw["surface_id"]),
+                model=str(raw["model"]),
+                status=str(raw["status"]),
+                ticker=str(raw["ticker"]),
+                valuation_date=str(raw["valuation_date"]),
+                currency=str(raw.get("currency", "USD")),
+                day_count=str(raw["day_count"]),
+                exercise=str(raw["exercise"]),
+                dividend_model=str(raw["dividend_model"]),
+                split_basis_status=str(raw["split_basis_status"]),
+                spot=float(raw["spot"]),
+                interpolation_method=str(raw["interpolation_method"]),
+                proof_level=str(raw["proof_level"]),
+                repair_applied=bool(raw["repair_applied"]),
+                qualifies_bid_ask=bool(raw["qualifies_bid_ask"]),
+                expiries=tuple(raw["expiries"]),
+                x_grid=tuple(float(x) for x in raw["x_grid"]),
+                c_grid=tuple(tuple(float(v) for v in row) for row in raw["c_grid"]),
+                support=dict(raw["support"]),
+                model_params=dict(raw["model_params"]),
+                no_arbitrage_audit=dict(raw["no_arbitrage_audit"]),
+                quote_fit_audit=dict(raw["quote_fit_audit"]),
+                repair_audit=dict(raw["repair_audit"]),
+                diagnostics=dict(raw["diagnostics"]),
+                sha256=str(raw.get("sha256", "")),
+            )
+        except ValueError as exc:
+            if "sha256 mismatch" in str(exc):
+                raise SurfaceBindingMismatchError(f"SURFACE_BINDING_MISMATCH: {exc}") from None
+            raise InvalidBookError(f"INVALID_BOOK: malformed surface {registry_key!r} ({exc})") from None
+        except (KeyError, TypeError) as exc:
+            raise InvalidBookError(f"INVALID_BOOK: missing/invalid fields in surface {registry_key!r} ({exc})") from None
+
+        if len(cal.expiries) == 0 or len(cal.x_grid) < 2 or len(cal.c_grid) != len(cal.expiries):
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} has empty or malformed grid")
+
+        x_arr = np.array(cal.x_grid, dtype=np.float64)
+        T_arr = np.array([float(e["T_years"]) for e in cal.expiries], dtype=np.float64)
+        c_arr = np.array(cal.c_grid, dtype=np.float64)
+        if not (np.all(np.isfinite(x_arr)) and np.all(np.isfinite(T_arr)) and np.all(np.isfinite(c_arr))):
+            raise InvalidBookError(f"INVALID_BOOK: surface {registry_key!r} contains non-finite grid entries")
+        audit = oe80.audit_normalized_call_grid(x_arr, T_arr, c_arr, tol=1e-8)
+        if not audit["ok"]:
+            raise InvalidBookError(
+                f"INVALID_BOOK: surface {registry_key!r} failed static no-arbitrage audit ({audit})"
+            )
+
+        e0 = cal.expiries[0]
+        raw_clean = cal.to_dict()
+        raw_json = json.dumps(raw_clean, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return cls(
+            surface_id=cal.surface_id,
+            model=cal.model,
+            ticker=cal.ticker,
+            valuation_date=cal.valuation_date,
+            day_count=cal.day_count,
+            exercise=cal.exercise,
+            dividend_model=cal.dividend_model,
+            split_basis_status=cal.split_basis_status,
+            spot=float(cal.spot),
+            rate=float(e0["rate"]),
+            dividend=float(e0["dividend"]),
+            T_grid=tuple(float(t) for t in T_arr),
+            x_grid=tuple(float(x) for x in x_arr),
+            c_grid=tuple(tuple(float(v) for v in row) for row in c_arr),
+            support=dict(cal.support),
+            interpolation_method=cal.interpolation_method,
+            repair_applied=bool(cal.repair_applied),
+            sha256=cal.sha256,
+            _raw_surface_json=raw_json,
+        )
+
+
+def load_surfaces(path: Path | str) -> Dict[str, Dict[str, Any]]:
+    """Load either a single serialized OE-80 surface JSON or a mapping ``{surface_id: surface_dict}``."""
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        obj = json.loads(text, parse_constant=_reject_json_constant)
+    except ValueError as exc:
+        raise InvalidBookError(f"INVALID_BOOK: malformed surfaces JSON ({exc})") from None
+    if not isinstance(obj, dict):
+        raise InvalidBookError("INVALID_BOOK: surfaces JSON must be an object")
+    if "surface_id" in obj and "c_grid" in obj:
+        return {str(obj["surface_id"]): obj}
+    return obj
+
+
+@dataclass(frozen=True)
 class MarketSpec:
     underlying: str
     spot: float
@@ -565,6 +833,9 @@ class PositionSpec:
     base_k: Optional[float] = None
     base_curve_status: str = "flat"
     base_curve_reason: str = ""
+    bound_surface: Optional[BoundSurface] = None
+    base_surface_price_usd: Optional[float] = None
+    base_surface_iv_status: str = ""
 
     @property
     def notional_units(self) -> Union[int, float]:
@@ -582,10 +853,12 @@ class BookSpec:
     valuation_date_verified: bool = False
     schema_version: str = BOOK_SCHEMA_VERSION
     bound_smile_slices: Mapping[str, BoundSmileSlice] = field(default_factory=dict)
+    bound_surfaces: Mapping[str, BoundSurface] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "markets", MappingProxyType(dict(self.markets)))
         object.__setattr__(self, "bound_smile_slices", MappingProxyType(dict(self.bound_smile_slices)))
+        object.__setattr__(self, "bound_surfaces", MappingProxyType(dict(self.bound_surfaces)))
         object.__setattr__(self, "positions", tuple(self.positions))
 
     @property
@@ -738,6 +1011,10 @@ def _verify_book_smile_bindings(
                 raise SmileBindingMismatchError(
                     f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry a bound_smile"
                 )
+            if pos.bound_surface is not None:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: stock position {pos.id!r} must not carry a bound_surface"
+                )
             if pos.base_k is not None:
                 raise SmileBindingMismatchError(
                     f"SMILE_BINDING_MISMATCH: stock position {pos.id!r} must not carry base_k={pos.base_k!r}"
@@ -765,6 +1042,17 @@ def _verify_book_smile_bindings(
             if pos.bound_smile is not None:
                 raise SmileBindingMismatchError(
                     f"SMILE_BINDING_MISMATCH: flat position {pos.id!r} must not carry a bound_smile"
+                )
+            if pos.bound_surface is not None:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: flat position {pos.id!r} must not carry a bound_surface"
+                )
+            continue
+
+        if isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:") and len(pos.vol_source) > len("surface:"):
+            if pos.bound_smile is not None:
+                raise SmileBindingMismatchError(
+                    f"SMILE_BINDING_MISMATCH: surface position {pos.id!r} must not carry a bound_smile"
                 )
             continue
 
@@ -837,11 +1125,496 @@ def _verify_book_smile_bindings(
             )
 
 
+def _verify_book_surface_bindings(
+    book: BookSpec,
+    surfaces: Optional[Mapping[str, Any]] = None,
+) -> None:
+    """Authoritative pre-pricing integrity guard for bound OE-80 multi-expiry surfaces."""
+    has_any_surface = bool(book.bound_surfaces) or any(
+        (isinstance(p.vol_source, str) and p.vol_source.startswith("surface:")) or (p.bound_surface is not None)
+        for p in book.positions
+    )
+    if not has_any_surface:
+        return
+
+    if surfaces is not None and not isinstance(surfaces, Mapping):
+        raise SurfaceBindingMismatchError(
+            f"SURFACE_BINDING_MISMATCH: external surfaces must be a mapping, got {type(surfaces).__name__}"
+        )
+
+    seen_dates = {b.date for b in book.bound_smile_slices.values()}
+    validated_surfaces: Dict[str, BoundSurface] = {}
+
+    for sid, bs in book.bound_surfaces.items():
+        if not isinstance(bs, BoundSurface):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: book.bound_surfaces[{sid!r}] is not a BoundSurface"
+            )
+        bs._verify_internal_consistency()
+        try:
+            reval = BoundSurface.from_surface_entry(sid, bs.to_dict())
+        except (InvalidBookError, ValueError, TypeError, KeyError) as exc:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: bound surface {sid!r} failed domain validation ({exc})"
+            ) from None
+        if bs.sha256 != reval.sha256 or bs != reval:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: bound surface {sid!r} disagrees with revalidated snapshot"
+            )
+        if book.valuation_date is not None and reval.valuation_date != book.valuation_date:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface {sid!r} date {reval.valuation_date!r} != book valuation_date {book.valuation_date!r}"
+            )
+        seen_dates.add(reval.valuation_date)
+        if len(seen_dates) > 1:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: inconsistent valuation dates across bound surfaces/slices: {sorted(seen_dates)}"
+            )
+        if surfaces is not None:
+            if sid not in surfaces:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: external surfaces missing bound surface_id {sid!r}"
+                )
+            try:
+                ext_bs = BoundSurface.from_surface_entry(sid, surfaces[sid])
+            except InvalidBookError as exc:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: external surfaces[{sid!r}] invalid ({exc})"
+                ) from None
+            if ext_bs.sha256 != reval.sha256:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: external surfaces[{sid!r}] sha256 {ext_bs.sha256!r} != bound {reval.sha256!r}"
+                )
+        validated_surfaces[sid] = reval
+
+    from . import oe80_surface as oe80
+    cal_cache: Dict[str, Any] = {}
+
+    for pos in book.positions:
+        if pos.instrument != "option" or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:")):
+            if pos.bound_surface is not None:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: non-surface position {pos.id!r} must not carry bound_surface"
+                )
+            continue
+        sid = pos.vol_source[len("surface:"):]
+        if pos.exercise != "european":
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} must be European, got {pos.exercise!r}"
+            )
+        bs = pos.bound_surface
+        if not isinstance(bs, BoundSurface) or bs.surface_id != sid:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} lacks matching BoundSurface {sid!r}"
+            )
+        bs._verify_internal_consistency()
+        if sid not in validated_surfaces or validated_surfaces[sid].sha256 != bs.sha256 or validated_surfaces[sid] != bs:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} bound_surface disagrees with book.bound_surfaces[{sid!r}]"
+            )
+        if pos.underlying not in book.markets:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} underlying {pos.underlying!r} missing from book.markets"
+            )
+        mkt = book.markets[pos.underlying]
+        if bs.ticker != pos.underlying:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} underlying {pos.underlying!r} != surface ticker {bs.ticker!r}"
+            )
+        if abs(mkt.spot - bs.spot) > SMILE_SPOT_REL_TOL * max(abs(bs.spot), 1.0):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} spot {mkt.spot} != surface spot {bs.spot}"
+            )
+        if (
+            pos.expiry is None or not _is_finite_number(pos.expiry) or float(pos.expiry) <= 0.0
+            or pos.strike is None or not _is_finite_number(pos.strike) or float(pos.strike) <= 0.0
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} requires positive finite strike and expiry"
+            )
+        if sid not in cal_cache:
+            cal_cache[sid] = validated_surfaces[sid].to_calibrated_surface()
+        cal_surf = cal_cache[sid]
+        q_base = oe80.query_surface(
+            cal_surf, float(pos.strike), float(pos.expiry), option_type=str(pos.option_type), compute_iv=True
+        )
+        if q_base["abstained"] or q_base["price_usd"] is None:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} outside bound surface {sid!r} support ({q_base.get('reason')})"
+            )
+        if (
+            abs(mkt.rate - float(q_base["rate"])) > SMILE_RATE_ABS_TOL
+            or abs(mkt.dividend - float(q_base["dividend"])) > SMILE_RATE_ABS_TOL
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} carry ({mkt.rate}, {mkt.dividend}) inconsistent with "
+                f"surface carry ({q_base['rate']}, {q_base['dividend']})"
+            )
+        exp_k = math.log(float(q_base["x"]))
+        if pos.base_k is None or not _is_finite_number(pos.base_k) or abs(float(pos.base_k) - exp_k) > 1e-12 * max(1.0, abs(exp_k)):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_k={pos.base_k!r} != expected {exp_k!r}"
+            )
+        exp_status = str(q_base["domain_status"])
+        if pos.base_curve_status != exp_status:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_curve_status={pos.base_curve_status!r} != expected {exp_status!r}"
+            )
+        exp_reason = str(q_base.get("reason", ""))
+        if pos.base_curve_reason != exp_reason:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_curve_reason={pos.base_curve_reason!r} != expected {exp_reason!r}"
+            )
+        if bool(pos.smile_extrapolated):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: surface position {pos.id!r} must have smile_extrapolated=False"
+            )
+        exp_price = float(q_base["price_usd"])
+        if (
+            pos.base_surface_price_usd is None
+            or not _is_finite_number(pos.base_surface_price_usd)
+            or abs(float(pos.base_surface_price_usd) - exp_price) > 1e-12 * max(1.0, abs(exp_price))
+        ):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_surface_price_usd={pos.base_surface_price_usd!r} "
+                f"!= expected {exp_price!r}"
+            )
+        exp_iv_status = str(q_base["iv_status"])
+        if pos.base_surface_iv_status != exp_iv_status:
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: position {pos.id!r} base_surface_iv_status={pos.base_surface_iv_status!r} "
+                f"!= expected {exp_iv_status!r}"
+            )
+        exp_iv = None if q_base["iv"] is None else float(q_base["iv"])
+        if exp_iv is None:
+            if pos.vol is not None:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: price_only position {pos.id!r} must have vol=None, got {pos.vol!r}"
+                )
+        else:
+            if pos.vol is None or not _is_finite_number(pos.vol) or abs(float(pos.vol) - exp_iv) > 1e-12 * max(1.0, abs(exp_iv)):
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: position {pos.id!r} vol={pos.vol!r} != expected {exp_iv!r}"
+                )
+
+
+def _audit_stressed_surface(
+    bound_surf: BoundSurface,
+    vol_pts: int,
+    *,
+    s_val: Optional[float] = None,
+    stickiness: str = "sticky_moneyness",
+) -> Tuple[bool, str]:
+    """Audit stressed surface knots against static no-arbitrage with ZERO silent repair.
+
+    Under ``sticky_moneyness``, normalized strikes remain ``x_sh = x_grid`` (``s_ratio = 1.0``)
+    and audit is skipped only when ``vol_pts == 0``.
+    Under ``sticky_strike``, spot moves shift normalized strikes to ``x_sh = x_grid / s_ratio``
+    (``s_ratio = s_val / spot_base``) while holding knot IVs fixed before adding ``dv``;
+    audit is skipped only when ``vol_pts == 0`` AND ``abs(s_ratio - 1.0) <= 1e-15``.
+    """
+    stick = str(stickiness)
+    if stick == "sticky_strike":
+        s_ratio = 1.0 if s_val is None else float(s_val) / float(bound_surf.spot)
+        if not math.isfinite(s_ratio) or s_ratio <= 0.0:
+            return False, f"invalid_stressed_surface:invalid_s_ratio(stickiness={stick},s_ratio={s_ratio!r})"
+        if vol_pts == 0 and abs(s_ratio - 1.0) <= 1e-15:
+            return True, ""
+    else:
+        s_ratio = 1.0
+        if vol_pts == 0:
+            return True, ""
+
+    import numpy as np
+    from . import oe80_surface as oe80
+
+    x_grid = np.array(bound_surf.x_grid, dtype=np.float64)
+    x_sh = x_grid / s_ratio
+    T_grid = np.array(bound_surf.T_grid, dtype=np.float64)
+    c_grid = np.array(bound_surf.c_grid, dtype=np.float64)
+    M, N = c_grid.shape
+    c_shifted = np.zeros_like(c_grid)
+    dv = vol_pts / 100.0
+    for m in range(M):
+        T_m = float(T_grid[m])
+        for j in range(N):
+            x_j = float(x_grid[j])
+            x_sh_j = float(x_sh[j])
+            c_mj = float(c_grid[m, j])
+            iv_mj, _ = oe80._invert_norm_call_iv(x_j, T_m, c_mj)
+            if iv_mj is None:
+                c_shifted[m, j] = max(0.0, 1.0 - x_sh_j)
+            else:
+                iv_new = iv_mj + dv
+                if iv_new < -1e-15:
+                    return False, (
+                        f"invalid_stressed_surface:negative_knot_vol("
+                        f"stickiness={stick},s_ratio={s_ratio:.6g},vol_pts={vol_pts:+d},"
+                        f"m={m},j={j},iv_prime={iv_new:.6g})"
+                    )
+                c_shifted[m, j] = oe80.bsm_norm_call(x_sh_j, T_m, max(iv_new, 0.0))
+    audit = oe80.audit_normalized_call_grid(x_sh, T_grid, c_shifted, tol=1e-7)
+    if not audit["ok"]:
+        viols = audit.get("violations") or []
+        first_str = (
+            f"{viols[0]['type']}(m={viols[0]['m']},j={viols[0]['j']},v={viols[0]['viol']:.3e})"
+            if viols
+            else "none"
+        )
+        return False, (
+            f"invalid_stressed_surface:knot_grid("
+            f"stickiness={stick},s_ratio={s_ratio:.6g},vol_pts={vol_pts:+d},"
+            f"bound={audit['max_bound_viol']:.3e},slope={audit['max_slope_viol']:.3e},"
+            f"bfly={audit['max_butterfly_viol']:.3e},cal={audit['max_calendar_viol']:.3e},"
+            f"first={first_str})"
+        )
+    return True, ""
+
+
+def _audit_repriced_surface_cohorts(
+    book: BookSpec,
+    rows: Sequence[Dict[str, Any]],
+    *,
+    tol: float = 1e-7,
+    shocked_underlyings: Optional[set[str]] = None,
+) -> int:
+    """Post-pricing static no-arbitrage cohort audit on actual delivered repriced surface marks.
+
+    Groups usable ``surface:*`` option rows by ``(surface_id, surface_sha256, underlying,
+    stickiness, round(spot_shocked, 12), round(rate, 12), round(dividend, 12))`` for shocked
+    underlyings only, converts delivered call/put marks into shocked normalized call coordinates,
+    and checks bounds, duplicate/call-put parity, left-anchor vertical slopes, unequal-spacing
+    butterfly chord convexity, and fixed-x / convex-chord calendar dominance.
+
+    On any violation ``> tol``, invalidates ALL legs in the affected ``(cohort_key, T_key)``
+    (or both ``T_a, T_b`` for calendar violations) while leaving ``vol_shocked`` intact and
+    unaffected cohorts/underlyings untouched. Returns number of rows invalidated.
+    """
+    import numpy as np
+
+    if len(rows) != len(book.positions):
+        return 0
+
+    cohorts: Dict[Tuple[Any, ...], List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
+    affected: Dict[Tuple[Tuple[Any, ...], float], List[str]] = {}
+    row_membership: Dict[Tuple[Tuple[Any, ...], float], List[int]] = {}
+
+    for idx, (pos, row) in enumerate(zip(book.positions, rows)):
+        if (
+            pos.instrument != "option"
+            or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:"))
+            or pos.bound_surface is None
+            or not row.get("ok", False)
+        ):
+            continue
+        if shocked_underlyings is not None and pos.underlying not in shocked_underlyings:
+            continue
+        mkt = book.markets[pos.underlying]
+        s_sh = float(row["spot_shocked"])
+        if not math.isfinite(s_sh) or s_sh <= 0.0:
+            continue
+        assert pos.strike is not None and pos.expiry is not None and pos.option_type is not None
+        T = float(pos.expiry)
+        K = float(pos.strike)
+        if T <= 0.0 or K <= 0.0:
+            continue
+        T_k = round(T, 12)
+        ckey = (
+            pos.bound_surface.surface_id,
+            pos.bound_surface.sha256,
+            pos.underlying,
+            pos.smile_stickiness,
+            round(s_sh, 12),
+            round(mkt.rate, 12),
+            round(mkt.dividend, 12),
+        )
+        row_membership.setdefault((ckey, T_k), []).append(idx)
+
+        D = math.exp(-mkt.rate * T)
+        F_sh = s_sh * math.exp((mkt.rate - mkt.dividend) * T)
+        DF = D * F_sh
+        if not math.isfinite(DF) or DF <= 0.0:
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_df(T={T:.6g},DF={DF!r},legs=[{pos.id}])"
+            )
+            continue
+
+        raw_p = row.get("unit_price")
+        if raw_p is None or not _is_finite_number(raw_p):
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_price(T={T:.6g},unit_price={raw_p!r},legs=[{pos.id}])"
+            )
+            continue
+
+        x_sh = K / F_sh
+        p_u = float(raw_p)
+        c_sh = (p_u / DF) if pos.option_type == "call" else (p_u / DF + 1.0 - x_sh)
+        if not math.isfinite(x_sh) or not math.isfinite(c_sh):
+            affected.setdefault((ckey, T_k), []).append(
+                f"repriced_nonfinite_price(T={T:.6g},x={x_sh!r},c={c_sh!r},legs=[{pos.id}])"
+            )
+            continue
+        cohorts.setdefault(ckey, []).append((idx, pos, row, T, T_k, x_sh, c_sh))
+
+    if not cohorts and not affected:
+        return 0
+
+    for ckey, entries in cohorts.items():
+        by_exp: Dict[float, List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = {}
+        for ent in entries:
+            T_k = ent[4]
+            by_exp.setdefault(T_k, []).append(ent)
+
+        sorted_T = sorted(by_exp.keys())
+        exp_points: Dict[float, List[Tuple[float, float, List[str]]]] = {}
+
+        for T_k in sorted_T:
+            sl_entries = sorted(by_exp[T_k], key=lambda e: (e[5], e[1].id))
+            # 1. Pointwise bounds
+            for _, pos, _, T_val, _, x_sh, c_sh in sl_entries:
+                lb = max(0.0, 1.0 - x_sh)
+                v_b = max(0.0, lb - c_sh, c_sh - 1.0)
+                if not math.isfinite(v_b) or v_b > tol:
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_bound(T={T_val:.6g},x={x_sh:.6g},c={c_sh:.6g},viol={v_b:.3e},legs=[{pos.id}])"
+                    )
+
+            # 2. Duplicate / call-put parity consistency (|x_a - x_b| <= 1e-12)
+            clusters: List[List[Tuple[int, PositionSpec, Dict[str, Any], float, float, float, float]]] = []
+            for ent in sl_entries:
+                if clusters and abs(ent[5] - clusters[-1][0][5]) <= 1e-12:
+                    clusters[-1].append(ent)
+                else:
+                    clusters.append([ent])
+
+            uniq_pts: List[Tuple[float, float, List[str]]] = []
+            for cl in clusters:
+                xs = [e[5] for e in cl]
+                cs = [e[6] for e in cl]
+                ids = sorted(e[1].id for e in cl)
+                sp_c = max(cs) - min(cs)
+                x_avg = float(sum(xs) / len(xs))
+                c_avg = float(sum(cs) / len(cs))
+                if sp_c > tol:
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_parity(T={cl[0][3]:.6g},x={x_avg:.6g},c_spread={sp_c:.3e},legs={ids})"
+                    )
+                uniq_pts.append((x_avg, c_avg, ids))
+
+            # Prepend left anchor (0.0, 1.0)
+            pts_a: List[Tuple[float, float, List[str]]] = [(0.0, 1.0, ["ANCHOR_0"])] + uniq_pts
+            exp_points[T_k] = pts_a
+            T_ref = sl_entries[0][3]
+
+            # 3. Adjacent vertical slopes
+            for j in range(1, len(pts_a)):
+                x0, c0, ids0 = pts_a[j - 1]
+                x1, c1, ids1 = pts_a[j]
+                dx = x1 - x0
+                if dx <= 0.0:
+                    continue
+                v_up = max(0.0, c1 - c0)
+                v_dn = max(0.0, (c0 - c1) - dx)
+                v_sl = max(v_up, v_dn)
+                if v_sl > tol:
+                    lids = sorted(set(ids0 + ids1))
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_slope(T={T_ref:.6g},x=[{x0:.6g},{x1:.6g}],c=[{c0:.6g},{c1:.6g}],viol={v_sl:.3e},legs={lids})"
+                    )
+
+            # 4. Unequal-spacing butterfly convexity (incl. left anchor)
+            for j in range(1, len(pts_a) - 1):
+                x0, c0, ids0 = pts_a[j - 1]
+                x1, c1, ids1 = pts_a[j]
+                x2, c2, ids2 = pts_a[j + 1]
+                span = x2 - x0
+                if span <= 0.0:
+                    continue
+                lam = (x1 - x0) / span
+                c_chord = (1.0 - lam) * c0 + lam * c2
+                v_bf = c1 - c_chord
+                if v_bf > tol:
+                    lids = sorted(set(ids0 + ids1 + ids2))
+                    affected.setdefault((ckey, T_k), []).append(
+                        f"repriced_butterfly(T={T_ref:.6g},x=[{x0:.6g},{x1:.6g},{x2:.6g}],"
+                        f"c_mid={c1:.6g},c_chord={c_chord:.6g},viol={v_bf:.3e},legs={lids})"
+                    )
+
+        # 5. Cross-expiry calendar monotonicity (fixed-x & convex-chord dominance)
+        for ia in range(len(sorted_T)):
+            T_a = sorted_T[ia]
+            pts_a_only = exp_points[T_a][1:]
+            for ib in range(ia + 1, len(sorted_T)):
+                T_b = sorted_T[ib]
+                pts_b = exp_points[T_b]
+                xb_arr = [p[0] for p in pts_b]
+                for xa, ca, idsa in pts_a_only:
+                    matched = False
+                    for xb, cb, idsb in pts_b[1:]:
+                        if abs(xa - xb) <= 1e-9:
+                            matched = True
+                            v_cal = ca - cb
+                            if v_cal > tol:
+                                lids = sorted(set(idsa + idsb))
+                                msg = (
+                                    f"repriced_calendar_fixed_x(T_a={T_a:.6g},T_b={T_b:.6g},"
+                                    f"x={xa:.6g},c_a={ca:.6g},c_b={cb:.6g},viol={v_cal:.3e},legs={lids})"
+                                )
+                                affected.setdefault((ckey, T_a), []).append(msg)
+                                affected.setdefault((ckey, T_b), []).append(msg)
+                            break
+                    if matched:
+                        continue
+                    if xb_arr[0] <= xa <= xb_arr[-1]:
+                        j = int(np.searchsorted(xb_arr, xa, side="right")) - 1
+                        j = max(0, min(len(pts_b) - 2, j))
+                        xb0, cb0, idsb0 = pts_b[j]
+                        xb1, cb1, idsb1 = pts_b[j + 1]
+                        if xb1 > xb0:
+                            lam = (xa - xb0) / (xb1 - xb0)
+                            cb_ch = (1.0 - lam) * cb0 + lam * cb1
+                            v_cal = ca - cb_ch
+                            if v_cal > tol:
+                                lids = sorted(set(idsa + idsb0 + idsb1))
+                                msg = (
+                                    f"repriced_calendar_chord(T_a={T_a:.6g},T_b={T_b:.6g},"
+                                    f"x={xa:.6g},c_a={ca:.6g},c_b_chord={cb_ch:.6g},viol={v_cal:.3e},legs={lids})"
+                                )
+                                affected.setdefault((ckey, T_a), []).append(msg)
+                                affected.setdefault((ckey, T_b), []).append(msg)
+
+    n_invalidated = 0
+    _clear_keys = (
+        "unit_price", "value_usd", "exact_pnl_usd",
+        "unit_delta", "unit_gamma", "unit_vega",
+        "delta_shares", "delta_usd", "gamma_shares_per_usd",
+        "gamma_pnl_1pct_usd", "vega_usd_per_volpt",
+    )
+    for (ckey, T_k), witnesses in affected.items():
+        witness_msg = "; ".join(sorted(set(witnesses))[:8])
+        for row_idx in row_membership.get((ckey, T_k), ()):
+            row = rows[row_idx]
+            row["ok"] = False
+            for k in _clear_keys:
+                if k in row:
+                    row[k] = None
+            row["shocked_curve_status"] = "invalid_stressed_surface"
+            row["priceable_status"] = "invalid_stressed_surface"
+            row["shocked_reason"] = witness_msg
+            row["error"] = f"invalid_stressed_surface: {witness_msg}"
+            row["flags"] = sorted(set(row.get("flags", [])) | {"invalid_stressed_surface"})
+            n_invalidated += 1
+
+    return n_invalidated
+
+
 def serialize_book(book: BookSpec) -> Dict[str, Any]:
-    """Serialize a validated :class:`BookSpec` into canonical ``oe40.book.v2`` JSON-ready dict."""
+    """Serialize a validated :class:`BookSpec` into canonical ``oe40.book.v2`` (or ``v3`` for surfaces) dict."""
     _verify_book_smile_bindings(book, smile_slices=None)
+    _verify_book_surface_bindings(book, surfaces=None)
+    has_surfaces = bool(book.bound_surfaces)
     out: Dict[str, Any] = {
-        "schema_version": BOOK_SCHEMA_VERSION,
+        "schema_version": SURFACE_BOOK_SCHEMA_VERSION if has_surfaces else BOOK_SCHEMA_VERSION,
         "valuation_label": book.valuation_label,
         "currency": book.currency,
     }
@@ -897,6 +1670,15 @@ def serialize_book(book: BookSpec) -> Dict[str, Any]:
             sid: book.bound_smile_slices[sid].sha256
             for sid in sorted(book.bound_smile_slices.keys())
         }
+    if book.bound_surfaces:
+        out["bound_surfaces"] = {
+            sid: book.bound_surfaces[sid].to_dict()
+            for sid in sorted(book.bound_surfaces.keys())
+        }
+        out["bound_surface_digests"] = {
+            sid: book.bound_surfaces[sid].sha256
+            for sid in sorted(book.bound_surfaces.keys())
+        }
     return out
 
 
@@ -913,8 +1695,12 @@ def save_book(book: BookSpec, path: Path | str) -> Path:
     return p
 
 
-def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) -> BookSpec:
-    """Validate raw book dict strictly per ``docs/oe40_spec.md`` §2/§7 and ``docs/oe70_spec.md``."""
+def validate_book(
+    raw: Any,
+    smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
+) -> BookSpec:
+    """Validate raw book dict strictly per ``docs/oe40_spec.md`` §2/§7, ``docs/oe70_spec.md``, and ``docs/oe80_spec.md``."""
     if not isinstance(raw, dict):
         raise InvalidBookError(f"INVALID_BOOK: book root must be a JSON object, got {type(raw).__name__}")
     unknown_top = sorted(set(raw.keys()) - _BOOK_KEYS)
@@ -928,12 +1714,16 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
         raise InvalidBookError(
             f"INVALID_BOOK: smile_slices must be a mapping when supplied, got {type(smile_slices).__name__}"
         )
+    if surfaces is not None and not isinstance(surfaces, Mapping):
+        raise InvalidBookError(
+            f"INVALID_BOOK: surfaces must be a mapping when supplied, got {type(surfaces).__name__}"
+        )
 
     schema_version = raw.get("schema_version", LEGACY_BOOK_SCHEMA_VERSION)
-    if schema_version not in (LEGACY_BOOK_SCHEMA_VERSION, BOOK_SCHEMA_VERSION):
+    if schema_version not in (LEGACY_BOOK_SCHEMA_VERSION, BOOK_SCHEMA_VERSION, SURFACE_BOOK_SCHEMA_VERSION):
         raise InvalidBookError(
             f"INVALID_BOOK: unsupported schema_version {schema_version!r} "
-            f"(expected {LEGACY_BOOK_SCHEMA_VERSION!r} or {BOOK_SCHEMA_VERSION!r})"
+            f"(expected {LEGACY_BOOK_SCHEMA_VERSION!r}, {BOOK_SCHEMA_VERSION!r}, or {SURFACE_BOOK_SCHEMA_VERSION!r})"
         )
 
     label = raw["valuation_label"]
@@ -951,14 +1741,14 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
         valuation_date = str(val_date_raw)
     valuation_date_verified = valuation_date is not None
 
-    # Embedded v2 bound smile snapshots & digest verification
+    # Embedded v2/v3 bound smile snapshots & digest verification
     has_emb_slices = "bound_smile_slices" in raw
     has_emb_digests = "bound_smile_digests" in raw
     embedded_slices: Optional[Dict[str, BoundSmileSlice]] = None
     if has_emb_slices or has_emb_digests:
-        if schema_version != BOOK_SCHEMA_VERSION:
+        if schema_version not in (BOOK_SCHEMA_VERSION, SURFACE_BOOK_SCHEMA_VERSION):
             raise InvalidBookError(
-                f"INVALID_BOOK: bound_smile_slices/bound_smile_digests require schema_version={BOOK_SCHEMA_VERSION!r}"
+                f"INVALID_BOOK: bound_smile_slices/bound_smile_digests require schema_version={BOOK_SCHEMA_VERSION!r} or {SURFACE_BOOK_SCHEMA_VERSION!r}"
             )
         if not (has_emb_slices and has_emb_digests):
             raise InvalidBookError(
@@ -983,6 +1773,39 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
                     f"!= computed sha256 {bound.sha256!r}"
                 )
             embedded_slices[sid] = bound
+
+    # Embedded v3 bound surfaces & digest verification
+    has_emb_surfs = "bound_surfaces" in raw
+    has_emb_surf_digs = "bound_surface_digests" in raw
+    embedded_surfaces: Optional[Dict[str, BoundSurface]] = None
+    if has_emb_surfs or has_emb_surf_digs:
+        if schema_version != SURFACE_BOOK_SCHEMA_VERSION:
+            raise InvalidBookError(
+                f"INVALID_BOOK: bound_surfaces/bound_surface_digests require schema_version={SURFACE_BOOK_SCHEMA_VERSION!r}"
+            )
+        if not (has_emb_surfs and has_emb_surf_digs):
+            raise InvalidBookError(
+                "INVALID_BOOK: bound_surfaces and bound_surface_digests must both be provided together"
+            )
+        es_raw = raw["bound_surfaces"]
+        ed_raw = raw["bound_surface_digests"]
+        if not isinstance(es_raw, dict) or not isinstance(ed_raw, dict):
+            raise InvalidBookError("INVALID_BOOK: bound_surfaces and bound_surface_digests must be JSON objects")
+        if set(es_raw.keys()) != set(ed_raw.keys()):
+            raise SurfaceBindingMismatchError(
+                f"SURFACE_BINDING_MISMATCH: bound_surfaces keys {sorted(es_raw.keys())} != "
+                f"bound_surface_digests keys {sorted(ed_raw.keys())}"
+            )
+        embedded_surfaces = {}
+        for sid, entry in es_raw.items():
+            bs = BoundSurface.from_surface_entry(sid, entry)
+            expected_dig = ed_raw[sid]
+            if not isinstance(expected_dig, str) or expected_dig != bs.sha256:
+                raise SurfaceBindingMismatchError(
+                    f"SURFACE_BINDING_MISMATCH: embedded bound_surface_digests[{sid!r}]={expected_dig!r} "
+                    f"!= computed sha256 {bs.sha256!r}"
+                )
+            embedded_surfaces[sid] = bs
 
     raw_markets = raw["markets"]
     if not isinstance(raw_markets, dict) or len(raw_markets) == 0:
@@ -1014,6 +1837,7 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
     seen_ids: set[str] = set()
     positions: List[PositionSpec] = []
     bound_slices_used: Dict[str, BoundSmileSlice] = dict(embedded_slices) if embedded_slices is not None else {}
+    bound_surfaces_used: Dict[str, BoundSurface] = dict(embedded_surfaces) if embedded_surfaces is not None else {}
     book_slice_date: Optional[str] = None
 
     for idx, p in enumerate(raw_pos):
@@ -1140,9 +1964,13 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
 
         smile_extrap = False
         bound_slice: Optional[BoundSmileSlice] = None
+        bound_surf: Optional[BoundSurface] = None
+        base_surf_price: Optional[float] = None
+        base_surf_iv_status = ""
         base_k: Optional[float] = None
         base_curve_status = "flat"
         base_curve_reason = ""
+        vol: Optional[float] = None
 
         if vol_source == "flat":
             if stickiness == "sticky_moneyness":
@@ -1238,9 +2066,99 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
                     f"SMILE_BINDING_MISMATCH: conflicting bound snapshots for slice_id {slice_id!r}"
                 )
             bound_slices_used[slice_id] = bound_slice
+        elif vol_source.startswith("surface:") and len(vol_source) > len("surface:"):
+            from . import oe80_surface as oe80
+            if embedded_surfaces is None and surfaces is None:
+                raise SurfaceHookDisabledError(
+                    f"INVALID_BOOK: {where}.vol_source={vol_source!r} requires --surfaces / surfaces=... "
+                    "or embedded bound_surfaces in oe40.book.v3 (docs/oe80_spec.md)"
+                )
+            if "vol" in p:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} cannot specify explicit 'vol' alongside vol_source={vol_source!r}"
+                )
+            if exercise != "european":
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} surface vol_source is strictly limited to European options (got {exercise!r})"
+                )
+            if expiry <= 0.0:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where}.expiry must be > 0 for surface-marked options, got {expiry!r}"
+                )
+            surf_id = vol_source[len("surface:"):]
+            if embedded_surfaces is not None:
+                if surf_id not in embedded_surfaces:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.vol_source surface_id {surf_id!r} not found in bound_surfaces"
+                    )
+                bound_surf = embedded_surfaces[surf_id]
+                if surfaces is not None:
+                    if surf_id not in surfaces:
+                        raise SurfaceBindingMismatchError(
+                            f"SURFACE_BINDING_MISMATCH: surface_id {surf_id!r} missing from external surfaces"
+                        )
+                    try:
+                        ext_bs = BoundSurface.from_surface_entry(surf_id, surfaces[surf_id])
+                    except InvalidBookError as exc:
+                        raise SurfaceBindingMismatchError(
+                            f"SURFACE_BINDING_MISMATCH: external surfaces[{surf_id!r}] invalid ({exc})"
+                        ) from None
+                    if ext_bs.sha256 != bound_surf.sha256:
+                        raise SurfaceBindingMismatchError(
+                            f"SURFACE_BINDING_MISMATCH: external surfaces[{surf_id!r}] digest != embedded digest"
+                        )
+            else:
+                assert surfaces is not None
+                if surf_id not in surfaces:
+                    raise InvalidBookError(
+                        f"INVALID_BOOK: {where}.vol_source surface_id {surf_id!r} not found in surfaces"
+                    )
+                bound_surf = BoundSurface.from_surface_entry(surf_id, surfaces[surf_id])
+
+            if bound_surf.ticker != und:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} underlying {und!r} does not match surface {surf_id!r} ticker {bound_surf.ticker!r}"
+                )
+            if valuation_date is not None and bound_surf.valuation_date != valuation_date:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} surface {surf_id!r} date {bound_surf.valuation_date!r} "
+                    f"!= book valuation_date {valuation_date!r}"
+                )
+            if book_slice_date is None:
+                book_slice_date = bound_surf.valuation_date
+            elif bound_surf.valuation_date != book_slice_date:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} surface {surf_id!r} date {bound_surf.valuation_date!r} "
+                    f"conflicts with earlier date {book_slice_date!r}"
+                )
+            mkt_u = markets[und]
+            if abs(mkt_u.spot - bound_surf.spot) > SMILE_SPOT_REL_TOL * max(abs(bound_surf.spot), 1.0):
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} market spot {mkt_u.spot} != surface spot {bound_surf.spot}"
+                )
+
+            cal_surf = bound_surf.to_calibrated_surface()
+            q_base = oe80.query_surface(cal_surf, strike, expiry, option_type=opt_type, compute_iv=True)
+            if q_base["abstained"] or q_base["price_usd"] is None:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} outside bound surface {surf_id!r} support: {q_base.get('reason')}"
+                )
+            if abs(mkt_u.rate - float(q_base["rate"])) > SMILE_RATE_ABS_TOL or abs(mkt_u.dividend - float(q_base["dividend"])) > SMILE_RATE_ABS_TOL:
+                raise InvalidBookError(
+                    f"INVALID_BOOK: {where} market rate/dividend ({mkt_u.rate}, {mkt_u.dividend}) inconsistent "
+                    f"with surface carry ({q_base['rate']}, {q_base['dividend']}) at T={expiry}"
+                )
+
+            base_k = math.log(float(q_base["x"]))
+            base_curve_status = str(q_base["domain_status"])
+            base_curve_reason = str(q_base.get("reason", ""))
+            base_surf_price = float(q_base["price_usd"])
+            base_surf_iv_status = str(q_base["iv_status"])
+            vol = None if q_base["iv"] is None else float(q_base["iv"])
+            bound_surfaces_used[surf_id] = bound_surf
         else:
             raise InvalidBookError(
-                f"INVALID_BOOK: {where}.vol_source must be 'flat' or 'smile:<slice_id>', got {vol_source!r}"
+                f"INVALID_BOOK: {where}.vol_source must be 'flat', 'smile:<slice_id>', or 'surface:<surface_id>', got {vol_source!r}"
             )
 
         positions.append(PositionSpec(
@@ -1263,6 +2181,9 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
             base_k=base_k,
             base_curve_status=base_curve_status,
             base_curve_reason=base_curve_reason,
+            bound_surface=bound_surf,
+            base_surface_price_usd=base_surf_price,
+            base_surface_iv_status=base_surf_iv_status,
         ))
 
     book = BookSpec(
@@ -1272,20 +2193,26 @@ def validate_book(raw: Any, smile_slices: Optional[Mapping[str, Any]] = None) ->
         positions=tuple(positions),
         valuation_date=valuation_date,
         valuation_date_verified=valuation_date_verified,
-        schema_version=BOOK_SCHEMA_VERSION,
+        schema_version=SURFACE_BOOK_SCHEMA_VERSION if bound_surfaces_used else BOOK_SCHEMA_VERSION,
         bound_smile_slices=bound_slices_used,
+        bound_surfaces=bound_surfaces_used,
     )
     _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    _verify_book_surface_bindings(book, surfaces=surfaces)
     return book
 
 
-def load_book(path: Path | str, smile_slices: Optional[Mapping[str, Any]] = None) -> BookSpec:
+def load_book(
+    path: Path | str,
+    smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
+) -> BookSpec:
     text = Path(path).read_text(encoding="utf-8")
     try:
         raw = json.loads(text, parse_constant=_reject_json_constant)
     except ValueError as exc:
         raise InvalidBookError(f"INVALID_BOOK: malformed JSON ({exc})") from None
-    return validate_book(raw, smile_slices=smile_slices)
+    return validate_book(raw, smile_slices=smile_slices, surfaces=surfaces)
 
 
 # --------------------------------------------------------------------------------------
@@ -1427,6 +2354,103 @@ def _append_curve_flags(
             flags.append("smile_extrapolated")
 
 
+def _resolve_shocked_surface_position(
+    pos: PositionSpec,
+    mkt: MarketSpec,
+    s_val: float,
+    vol_pts: int,
+    stressed_cache: Optional[Dict[Tuple[str, str, float, int, str], Tuple[bool, str]]] = None,
+    cal_cache: Optional[Dict[Tuple[str, str], Any]] = None,
+) -> Tuple[Optional[float], Optional[float], Optional[float], str, str, str, List[str]]:
+    """Resolve shocked vol or direct surface price for ``vol_source='surface:<id>'``.
+
+    Returns ``(vol_prime_or_None, direct_unit_price_or_None, k_shocked_or_None,
+    shocked_curve_status, shocked_reason, priceable_status, extra_flags)``.
+    """
+    from . import oe80_surface as oe80
+
+    bs = pos.bound_surface
+    assert bs is not None and pos.strike is not None and pos.expiry is not None and pos.option_type is not None
+    sid = bs.surface_id
+    cal_key = (sid, bs.sha256)
+    if cal_cache is not None and cal_key in cal_cache:
+        cal_surf = cal_cache[cal_key]
+    else:
+        cal_surf = bs.to_calibrated_surface()
+        if cal_cache is not None:
+            cal_cache[cal_key] = cal_surf
+
+    extra_flags: List[str] = []
+
+    # 1. Stressed-surface knot static no-arbitrage audit (ZERO silent repair; respects stickiness & s_ratio)
+    stick = str(pos.smile_stickiness)
+    s_ratio = (float(s_val) / float(bs.spot)) if stick == "sticky_strike" else 1.0
+    need_audit = (vol_pts != 0) or (stick == "sticky_strike" and abs(s_ratio - 1.0) > 1e-15)
+    if need_audit:
+        ckey = (sid, bs.sha256, round(float(s_ratio), 12), int(vol_pts), stick)
+        if stressed_cache is not None and ckey in stressed_cache:
+            stress_ok, stress_reason = stressed_cache[ckey]
+        else:
+            stress_ok, stress_reason = _audit_stressed_surface(bs, int(vol_pts), s_val=s_val, stickiness=stick)
+            if stressed_cache is not None:
+                stressed_cache[ckey] = (stress_ok, stress_reason)
+        if not stress_ok:
+            extra_flags.append("invalid_stressed_surface")
+            return None, None, pos.base_k, "invalid_stressed_surface", stress_reason, "invalid_stressed_surface", extra_flags
+
+    # 2. Query surface respecting sticky_moneyness vs sticky_strike
+    if pos.smile_stickiness == "sticky_moneyness" and s_val != mkt.spot:
+        q_res = oe80.query_surface(
+            cal_surf, float(pos.strike), float(pos.expiry),
+            option_type=pos.option_type, compute_iv=True, spot_override=s_val,
+        )
+        if q_res["abstained"] or q_res["price_usd"] is None:
+            extra_flags.append("outside_surface_support")
+            k_sh = math.log(float(q_res["x"])) if q_res.get("x") is not None and float(q_res["x"]) > 0.0 else None
+            return None, None, k_sh, "outside_surface_support", str(q_res.get("reason", "outside_surface_support")), "outside_surface_support", extra_flags
+        k_eval = math.log(float(q_res["x"]))
+        dom_status = str(q_res["domain_status"])
+        dom_reason = str(q_res.get("reason", ""))
+        if dom_status == "outside_bracket_support":
+            extra_flags.append("outside_bracket_support")
+        base_iv = None if q_res["iv"] is None else float(q_res["iv"])
+        direct_price = float(q_res["price_usd"])
+    else:
+        k_eval = pos.base_k
+        dom_status = pos.base_curve_status
+        dom_reason = pos.base_curve_reason
+        if dom_status == "outside_bracket_support":
+            extra_flags.append("outside_bracket_support")
+        base_iv = None if pos.vol is None else float(pos.vol)
+        direct_price = pos.base_surface_price_usd if s_val == mkt.spot else None
+
+    # 3. Separate price feasibility from IV identifiability (price_only vs vol shocks)
+    if base_iv is None:
+        if vol_pts != 0:
+            extra_flags.append("unusable_vol_shock_unidentified_iv")
+            return (
+                None, None, k_eval, "unusable_vol_shock_unidentified_iv",
+                "nonzero vol shock blocked on price_only leg with unidentified IV",
+                "unusable_vol_shock_unidentified_iv", extra_flags,
+            )
+        if direct_price is None:
+            extra_flags.append("unusable_vol_shock_unidentified_iv")
+            return (
+                None, None, k_eval, "unusable_vol_shock_unidentified_iv",
+                "spot shock under sticky_strike requires identifiable IV",
+                "unusable_vol_shock_unidentified_iv", extra_flags,
+            )
+        extra_flags.append("price_only")
+        return None, float(direct_price), k_eval, dom_status, dom_reason, "priceable", extra_flags
+
+    v_prime = _shocked_vol(base_iv, vol_pts)
+    if v_prime < 0.0:
+        inv_msg = f"invalid_vol_shock: vol_prime={v_prime!r} < 0"
+        reason = inv_msg if not dom_reason else f"{dom_reason}; {inv_msg}"
+        return v_prime, None, k_eval, dom_status, reason, "invalid_vol_shock", extra_flags
+    return v_prime, None, k_eval, dom_status, dom_reason, "priceable", extra_flags
+
+
 def _evaluate_positions_batch(
     book: BookSpec,
     bridge: BridgeLike,
@@ -1434,13 +2458,29 @@ def _evaluate_positions_batch(
     vol_shocks_by_underlying: Dict[str, int],
     explicit_spot_override: Optional[Dict[str, float]] = None,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Evaluate every position in ``book`` at the requested shocked state in ONE bridge call."""
     _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    _verify_book_surface_bindings(book, surfaces=surfaces)
 
     reqs: List[Dict[str, Any]] = []
     req_pos_indices: List[int] = []
     pre_rows: List[Dict[str, Any]] = []
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
+    shocked_underlyings: set[str] = set()
+    for u in book.underlyings:
+        mkt_u = book.markets[u]
+        s_pct_u = int(spot_shocks_by_underlying.get(u, 0))
+        v_pts_u = int(vol_shocks_by_underlying.get(u, 0))
+        s_val_u = (
+            float(explicit_spot_override[u])
+            if (explicit_spot_override and u in explicit_spot_override)
+            else _shocked_spot(mkt_u.spot, s_pct_u)
+        )
+        if v_pts_u != 0 or abs(s_val_u - mkt_u.spot) > 1e-15 * max(abs(mkt_u.spot), 1.0):
+            shocked_underlyings.add(u)
 
     for idx, pos in enumerate(book.positions):
         mkt = book.markets[pos.underlying]
@@ -1454,10 +2494,11 @@ def _evaluate_positions_batch(
         n_units = pos.notional_units
         flags: List[str] = []
         bound = pos.bound_smile
-        slice_id = bound.slice_id if bound is not None else ""
-        slice_sha = bound.sha256 if bound is not None else ""
-        k_min = bound.k_min if bound is not None else None
-        k_max = bound.k_max if bound is not None else None
+        bsurf = pos.bound_surface
+        slice_id = bound.slice_id if bound is not None else (bsurf.surface_id if bsurf is not None else "")
+        slice_sha = bound.sha256 if bound is not None else (bsurf.sha256 if bsurf is not None else "")
+        k_min = bound.k_min if bound is not None else (math.log(bsurf.x_grid[0]) if bsurf is not None else None)
+        k_max = bound.k_max if bound is not None else (math.log(bsurf.x_grid[-1]) if bsurf is not None else None)
 
         common_curve = {
             "vol_source": pos.vol_source,
@@ -1509,6 +2550,64 @@ def _evaluate_positions_batch(
                 "unit_price": s_val, "unit_delta": 1.0, "unit_gamma": 0.0, "unit_vega": 0.0,
                 "value_usd": val_usd, "delta_shares": d_sh, "delta_usd": val_usd,
                 "gamma_shares_per_usd": 0.0, "gamma_pnl_1pct_usd": 0.0, "vega_usd_per_volpt": 0.0,
+                "flags": sorted(set(flags)), "error": "", "ok": True,
+            })
+            continue
+
+        if pos.vol_source.startswith("surface:"):
+            v_val, direct_p, k_shocked, shocked_status, shocked_reason, priceable_status, s_flags = (
+                _resolve_shocked_surface_position(pos, mkt, s_val, v_pts, stressed_cache=stressed_cache, cal_cache=cal_cache)
+            )
+            flags.extend(s_flags)
+            if priceable_status != "priceable":
+                if priceable_status == "invalid_vol_shock" and "invalid_vol_shock" not in flags:
+                    flags.append("invalid_vol_shock")
+                pre_rows.append({
+                    "id": pos.id, "underlying": pos.underlying, "instrument": "option",
+                    "option_type": pos.option_type, "exercise": pos.exercise, "strike": pos.strike,
+                    "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": v_val, "steps": pos.steps,
+                    "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
+                    "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                    **common_curve,
+                    "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+                    "shocked_reason": shocked_reason, "priceable_status": priceable_status,
+                    "unit_price": None, "unit_delta": None, "unit_gamma": None, "unit_vega": None,
+                    "value_usd": None, "delta_shares": None, "delta_usd": None,
+                    "gamma_shares_per_usd": None, "gamma_pnl_1pct_usd": None, "vega_usd_per_volpt": None,
+                    "flags": sorted(set(flags)), "error": f"{priceable_status}: {shocked_reason}", "ok": False,
+                })
+                continue
+            if direct_p is not None and v_val is None:
+                flags.append("undefined_greek")
+                pre_rows.append({
+                    "id": pos.id, "underlying": pos.underlying, "instrument": "option",
+                    "option_type": pos.option_type, "exercise": pos.exercise, "strike": pos.strike,
+                    "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": None, "steps": pos.steps,
+                    "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
+                    "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                    **common_curve,
+                    "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+                    "shocked_reason": shocked_reason, "priceable_status": "priceable",
+                    "unit_price": float(direct_p), "unit_delta": None, "unit_gamma": None, "unit_vega": None,
+                    "value_usd": float(n_units * direct_p), "delta_shares": None, "delta_usd": None,
+                    "gamma_shares_per_usd": None, "gamma_pnl_1pct_usd": None, "vega_usd_per_volpt": None,
+                    "flags": sorted(set(flags)), "error": "", "ok": True,
+                })
+                continue
+            assert v_val is not None
+            if v_val == 0.0:
+                flags.append("zero_vol_boundary")
+            reqs.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
+            req_pos_indices.append(idx)
+            pre_rows.append({
+                "id": pos.id, "underlying": pos.underlying, "instrument": "option",
+                "option_type": pos.option_type, "exercise": pos.exercise, "strike": pos.strike,
+                "expiry": pos.expiry, "vol": pos.vol, "vol_shocked": v_val, "steps": pos.steps,
+                "quantity": pos.quantity, "multiplier": pos.multiplier, "notional_units": n_units,
+                "spot_base": mkt.spot, "spot_shocked": s_val, "rate": mkt.rate, "dividend": mkt.dividend,
+                **common_curve,
+                "k_shocked": k_shocked, "shocked_curve_status": shocked_status,
+                "shocked_reason": shocked_reason, "priceable_status": "priceable",
                 "flags": sorted(set(flags)), "error": "", "ok": True,
             })
             continue
@@ -1593,7 +2692,8 @@ def _evaluate_positions_batch(
                 ):
                     row[k] = None
                 continue
-            p_u = float(resp["price"])
+            raw_p_resp = resp.get("price")
+            p_u = None if raw_p_resp is None else float(raw_p_resp)
             d_u = None if resp["delta"] is None else float(resp["delta"])
             g_u = None if resp["gamma"] is None else float(resp["gamma"])
             v_u = None if resp["vega"] is None else float(resp["vega"])
@@ -1603,12 +2703,15 @@ def _evaluate_positions_batch(
             row["unit_delta"] = d_u
             row["unit_gamma"] = g_u
             row["unit_vega"] = v_u
-            row["value_usd"] = float(n_units * p_u)
+            row["value_usd"] = None if p_u is None else float(n_units * p_u)
             row["delta_shares"] = None if d_u is None else float(n_units * d_u)
             row["delta_usd"] = None if d_u is None else float(n_units * d_u * s_val)
             row["gamma_shares_per_usd"] = None if g_u is None else float(n_units * g_u)
             row["gamma_pnl_1pct_usd"] = None if g_u is None else float(0.5 * n_units * g_u * ((0.01 * s_val) ** 2))
             row["vega_usd_per_volpt"] = None if v_u is None else float(n_units * v_u)
+
+    if shocked_underlyings and book.bound_surfaces:
+        _audit_repriced_surface_cohorts(book, pre_rows, tol=1e-7, shocked_underlyings=shocked_underlyings)
 
     return pre_rows
 
@@ -1892,6 +2995,7 @@ def run_scenarios(
     base_rows: Sequence[Dict[str, Any]],
     bridge: BridgeLike,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[int, int], List[Dict[str, Any]]]]:
     """Run all 35 joint scenarios in ONE batched call and derive joint + per-underlying + isolated decompositions.
 
@@ -1902,11 +3006,14 @@ def run_scenarios(
       (iii) ``isolated_total`` (only ``shocked_underlying = u`` shocked; all other underlyings held at base ``(0, 0)``).
     """
     _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    _verify_book_surface_bindings(book, surfaces=surfaces)
 
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
     reqs: List[Dict[str, Any]] = []
     req_map: List[Tuple[Tuple[int, int], int]] = []
     scenario_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
 
     for sp, vp in grid_pairs:
         if sp == 0 and vp == 0:
@@ -1926,9 +3033,10 @@ def run_scenarios(
             n_u = pos.notional_units
             flags: List[str] = []
             bound = pos.bound_smile
-            slice_id = bound.slice_id if bound is not None else ""
-            k_min = bound.k_min if bound is not None else None
-            k_max = bound.k_max if bound is not None else None
+            bsurf = pos.bound_surface
+            slice_id = bound.slice_id if bound is not None else (bsurf.surface_id if bsurf is not None else "")
+            k_min = bound.k_min if bound is not None else (math.log(bsurf.x_grid[0]) if bsurf is not None else None)
+            k_max = bound.k_max if bound is not None else (math.log(bsurf.x_grid[-1]) if bsurf is not None else None)
             stickiness_rule = pos.smile_stickiness if pos.instrument == "option" else ""
 
             base_meta = {
@@ -1980,6 +3088,68 @@ def run_scenarios(
                     "unit_price": s_val,
                     "value_usd": val_usd,
                     "exact_pnl_usd": pnl,
+                    "flags": sorted(set(flags)),
+                    "error": "",
+                    "ok": True,
+                })
+                continue
+
+            if pos.vol_source.startswith("surface:"):
+                v_val, direct_p, k_shocked, shocked_status, shocked_reason, priceable_status, s_flags = (
+                    _resolve_shocked_surface_position(pos, mkt, s_val, vp, stressed_cache=stressed_cache, cal_cache=cal_cache)
+                )
+                flags.extend(s_flags)
+                if priceable_status != "priceable":
+                    if priceable_status == "invalid_vol_shock" and "invalid_vol_shock" not in flags:
+                        flags.append("invalid_vol_shock")
+                    rows_sc.append({
+                        **base_meta,
+                        "vol_shocked": v_val,
+                        "k_shocked": k_shocked,
+                        "shocked_curve_status": shocked_status,
+                        "shocked_reason": shocked_reason,
+                        "priceable_status": priceable_status,
+                        "unit_price": None,
+                        "value_usd": None,
+                        "exact_pnl_usd": None,
+                        "flags": sorted(set(flags)),
+                        "error": f"{priceable_status}: {shocked_reason}",
+                        "ok": False,
+                    })
+                    continue
+                if direct_p is not None and v_val is None:
+                    val_usd = float(n_u * direct_p)
+                    pnl = None if br["value_usd"] is None else float(val_usd - float(br["value_usd"]))
+                    rows_sc.append({
+                        **base_meta,
+                        "vol_shocked": None,
+                        "k_shocked": k_shocked,
+                        "shocked_curve_status": shocked_status,
+                        "shocked_reason": shocked_reason,
+                        "priceable_status": "priceable",
+                        "unit_price": float(direct_p),
+                        "value_usd": val_usd,
+                        "exact_pnl_usd": pnl,
+                        "flags": sorted(set(flags)),
+                        "error": "",
+                        "ok": True,
+                    })
+                    continue
+                assert v_val is not None
+                if v_val == 0.0:
+                    flags.append("zero_vol_boundary")
+                reqs.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
+                req_map.append(((sp, vp), idx))
+                rows_sc.append({
+                    **base_meta,
+                    "vol_shocked": v_val,
+                    "k_shocked": k_shocked,
+                    "shocked_curve_status": shocked_status,
+                    "shocked_reason": shocked_reason,
+                    "priceable_status": "priceable",
+                    "unit_price": None,
+                    "value_usd": None,
+                    "exact_pnl_usd": None,
                     "flags": sorted(set(flags)),
                     "error": "",
                     "ok": True,
@@ -2066,13 +3236,14 @@ def run_scenarios(
                 row["value_usd"] = None
                 row["exact_pnl_usd"] = None
             else:
-                p_u = float(resp["price"])
+                raw_p_resp = resp.get("price")
+                p_u = None if raw_p_resp is None else float(raw_p_resp)
                 if resp["delta"] is None or resp["gamma"] is None or resp["vega"] is None:
                     row["flags"] = sorted(set(row["flags"]) | {"undefined_greek"})
                 row["unit_price"] = p_u
-                val_usd = float(row["notional_units"] * p_u)
+                val_usd = None if p_u is None else float(row["notional_units"] * p_u)
                 row["value_usd"] = val_usd
-                if br["value_usd"] is None:
+                if br["value_usd"] is None or val_usd is None:
                     row["exact_pnl_usd"] = None
                 else:
                     row["exact_pnl_usd"] = (
@@ -2084,6 +3255,14 @@ def run_scenarios(
                         )
                         else float(val_usd - float(br["value_usd"]))
                     )
+
+    # Post-pricing static no-arbitrage cohort audit on actual delivered repriced surface marks
+    if book.bound_surfaces:
+        all_unds = set(book.underlyings)
+        for sp, vp in grid_pairs:
+            if sp == 0 and vp == 0:
+                continue
+            _audit_repriced_surface_cohorts(book, scenario_pos_rows[(sp, vp)], tol=1e-7, shocked_underlyings=all_unds)
 
     # Assemble scenario summary rows: joint_total, joint_underlying, isolated_total
     out_rows: List[Dict[str, Any]] = []
@@ -2152,6 +3331,9 @@ def _clone_position_with_quantity(p: PositionSpec, new_id: str, new_qty: Union[i
         base_k=p.base_k,
         base_curve_status=p.base_curve_status,
         base_curve_reason=p.base_curve_reason,
+        bound_surface=p.bound_surface,
+        base_surface_price_usd=p.base_surface_price_usd,
+        base_surface_iv_status=p.base_surface_iv_status,
     )
 
 
@@ -2159,6 +3341,7 @@ def _check_inv1_offsetting(
     book: BookSpec,
     bridge: BridgeLike,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-1: book + (-book) nets to 0 (|x| <= 1e-12 * A; each pair (q, -q) exactly 0.0)."""
     offset_positions: List[PositionSpec] = []
@@ -2174,10 +3357,11 @@ def _check_inv1_offsetting(
         valuation_date_verified=book.valuation_date_verified,
         schema_version=book.schema_version,
         bound_smile_slices=book.bound_smile_slices,
+        bound_surfaces=book.bound_surfaces,
     )
     zero_s = {u: 0 for u in book.underlyings}
-    base_off = _evaluate_positions_batch(off_book, bridge, zero_s, zero_s, smile_slices=smile_slices)
-    scen_off, scen_pos_off = run_scenarios(off_book, base_off, bridge, smile_slices=smile_slices)
+    base_off = _evaluate_positions_batch(off_book, bridge, zero_s, zero_s, smile_slices=smile_slices, surfaces=surfaces)
+    scen_off, scen_pos_off = run_scenarios(off_book, base_off, bridge, smile_slices=smile_slices, surfaces=surfaces)
 
     max_pair_abs = 0.0
     max_total_rel = 0.0
@@ -2261,6 +3445,7 @@ def _check_inv2_doubling(
     scen_1x: Sequence[Dict[str, Any]],
     bridge: BridgeLike,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-2: doubling quantities doubles every exposure and scenario P&L bitwise."""
     pos_2x = tuple(_clone_position_with_quantity(p, p.id, 2 * p.quantity) for p in book.positions)
@@ -2273,11 +3458,12 @@ def _check_inv2_doubling(
         valuation_date_verified=book.valuation_date_verified,
         schema_version=book.schema_version,
         bound_smile_slices=book.bound_smile_slices,
+        bound_surfaces=book.bound_surfaces,
     )
     zero_s = {u: 0 for u in book.underlyings}
-    base_2x = _evaluate_positions_batch(book_2x, bridge, zero_s, zero_s, smile_slices=smile_slices)
+    base_2x = _evaluate_positions_batch(book_2x, bridge, zero_s, zero_s, smile_slices=smile_slices, surfaces=surfaces)
     rt_2x = build_risk_table(book_2x, base_2x)
-    scen_2x, _ = run_scenarios(book_2x, base_2x, bridge, smile_slices=smile_slices)
+    scen_2x, _ = run_scenarios(book_2x, base_2x, bridge, smile_slices=smile_slices, surfaces=surfaces)
 
     max_diff = 0.0
     ok = True
@@ -2377,7 +3563,7 @@ def _check_inv4_fd_greeks(
     meta: List[Tuple[int, PositionSpec, Dict[str, Any], float, float, bool]] = []
 
     for idx, (pos, br) in enumerate(zip(book.positions, base_rows)):
-        if pos.instrument != "option" or not br["ok"]:
+        if pos.instrument != "option" or not br["ok"] or pos.vol is None:
             continue
         assert pos.vol is not None
         mkt = book.markets[pos.underlying]
@@ -2483,33 +3669,92 @@ def _check_inv5_sum_of_legs(
     scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
     bridge: BridgeLike,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """INV-5: book scenario value equals sum of independently priced legs (separate engine call per leg)."""
     _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    _verify_book_surface_bindings(book, surfaces=surfaces)
     grid_pairs: List[Tuple[int, int]] = [(s_pct, v_pts) for s_pct in SPOT_SHOCKS_PCT for v_pts in VOL_SHOCKS_PTS]
     leg_vals: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
+    leg_unit_prices: Dict[Tuple[int, Tuple[int, int]], Optional[float]] = {}
+    leg_ok_flags: Dict[Tuple[int, Tuple[int, int]], bool] = {}
+    stressed_cache: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+    cal_cache: Dict[Tuple[str, str], Any] = {}
     for pos_idx, pos in enumerate(book.positions):
         mkt = book.markets[pos.underlying]
         n_u = pos.notional_units
         if pos.instrument == "stock":
             for sp, vp in grid_pairs:
-                leg_vals[(pos_idx, (sp, vp))] = float(n_u * _shocked_spot(mkt.spot, sp))
+                s_val = _shocked_spot(mkt.spot, sp)
+                leg_unit_prices[(pos_idx, (sp, vp))] = float(s_val)
+                leg_vals[(pos_idx, (sp, vp))] = float(n_u * s_val)
+                leg_ok_flags[(pos_idx, (sp, vp))] = True
             continue
-        assert pos.vol is not None
         reqs_leg: List[Dict[str, Any]] = []
         pairs_leg: List[Tuple[int, int]] = []
         for sp, vp in grid_pairs:
             s_val = _shocked_spot(mkt.spot, sp)
-            v_val, _, _, _, _, p_status = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
+            if pos.vol_source.startswith("surface:"):
+                v_val, direct_p, _, _, _, p_status, _ = _resolve_shocked_surface_position(
+                    pos, mkt, s_val, vp, stressed_cache=stressed_cache, cal_cache=cal_cache
+                )
+                if s_val <= 0.0 or p_status != "priceable":
+                    leg_unit_prices[(pos_idx, (sp, vp))] = None
+                    leg_vals[(pos_idx, (sp, vp))] = None
+                    leg_ok_flags[(pos_idx, (sp, vp))] = False
+                    continue
+                if direct_p is not None and v_val is None:
+                    leg_unit_prices[(pos_idx, (sp, vp))] = float(direct_p)
+                    leg_vals[(pos_idx, (sp, vp))] = float(n_u * direct_p)
+                    leg_ok_flags[(pos_idx, (sp, vp))] = True
+                    continue
+            else:
+                v_val, _, _, _, _, p_status = _resolve_shocked_position_vol(pos, mkt, s_val, vp)
             if s_val <= 0.0 or v_val is None or p_status != "priceable" or v_val < 0.0:
+                leg_unit_prices[(pos_idx, (sp, vp))] = None
                 leg_vals[(pos_idx, (sp, vp))] = None
+                leg_ok_flags[(pos_idx, (sp, vp))] = False
                 continue
             reqs_leg.append(_make_option_request(pos, s_val, mkt.rate, mkt.dividend, v_val))
             pairs_leg.append((sp, vp))
         if reqs_leg:
             resps = bridge.run(reqs_leg, raise_on_error=False)
             for pair, resp in zip(pairs_leg, resps):
-                leg_vals[(pos_idx, pair)] = float(n_u * float(resp["price"])) if resp.get("ok") else None
+                if resp.get("ok"):
+                    raw_p = resp.get("price")
+                    p_u = None if raw_p is None else float(raw_p)
+                    leg_unit_prices[(pos_idx, pair)] = p_u
+                    leg_vals[(pos_idx, pair)] = None if p_u is None else float(n_u * p_u)
+                    leg_ok_flags[(pos_idx, pair)] = True
+                else:
+                    leg_unit_prices[(pos_idx, pair)] = None
+                    leg_vals[(pos_idx, pair)] = None
+                    leg_ok_flags[(pos_idx, pair)] = False
+
+    # Apply the same post-pricing cohort audit to independently priced surface legs
+    if book.bound_surfaces:
+        all_unds = set(book.underlyings)
+        for sp, vp in grid_pairs:
+            if sp == 0 and vp == 0:
+                continue
+            ind_rows: List[Dict[str, Any]] = []
+            for pos_idx, pos in enumerate(book.positions):
+                mkt = book.markets[pos.underlying]
+                s_val = _shocked_spot(mkt.spot, sp)
+                p_u = leg_unit_prices.get((pos_idx, (sp, vp)))
+                ind_rows.append({
+                    "id": pos.id,
+                    "underlying": pos.underlying,
+                    "spot_shocked": s_val,
+                    "unit_price": p_u,
+                    "value_usd": leg_vals.get((pos_idx, (sp, vp))),
+                    "ok": bool(leg_ok_flags.get((pos_idx, (sp, vp)), False)),
+                    "flags": [],
+                })
+            _audit_repriced_surface_cohorts(book, ind_rows, tol=1e-7, shocked_underlyings=all_unds)
+            for pos_idx, ir in enumerate(ind_rows):
+                if not ir["ok"]:
+                    leg_vals[(pos_idx, (sp, vp))] = None
 
     max_abs = 0.0
     max_rel_A = 0.0
@@ -2529,12 +3774,19 @@ def _check_inv5_sum_of_legs(
         ind_sum = float(math.fsum(float(v) for v in ind_vals if v is not None))
         A = float(math.fsum(abs(float(v)) for v in ind_vals if v is not None))
         diff = abs(book_val - ind_sum)
-        rel = diff / A if A > 0.0 else diff
-        max_abs = max(max_abs, diff)
-        max_rel_A = max(max_rel_A, rel)
         n_checked += 1
-        if diff > INV5_REL_TOL * A:
+        if not (
+            math.isfinite(book_val)
+            and math.isfinite(ind_sum)
+            and math.isfinite(A)
+            and math.isfinite(diff)
+            and diff <= INV5_REL_TOL * A
+        ):
             ok = False
+        else:
+            rel = diff / A if A > 0.0 else diff
+            max_abs = max(max_abs, diff)
+            max_rel_A = max(max_rel_A, rel)
 
     return {
         "passed": bool(ok),
@@ -2549,12 +3801,14 @@ def _check_inv6_model_binding(
     book: BookSpec,
     scen_pos_rows: Dict[Tuple[int, int], List[Dict[str, Any]]],
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """INV-6 (OE-70): bound smile-slice integrity & independent shocked-vol/status parity when smile_slices=None."""
+    """INV-6 (OE-70/OE-80): bound smile/surface integrity & independent shocked-vol/status parity."""
     binding_ok = True
     binding_error = ""
     try:
         _verify_book_smile_bindings(book, smile_slices=smile_slices)
+        _verify_book_surface_bindings(book, surfaces=surfaces)
     except InvalidBookError as exc:
         binding_ok = False
         binding_error = str(exc)
@@ -2588,7 +3842,9 @@ def _check_inv6_model_binding(
                 ):
                     n_base_attr_mismatches += 1
 
-        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k
+        # Independently evaluate shocked vol & curve status directly via bound.evaluate_at_k / bound_surface
+        stressed_cache_i6: Dict[Tuple[str, str, float, int, str], Tuple[bool, str]] = {}
+        cal_cache_i6: Dict[Tuple[str, str], Any] = {}
         for sp, vp in grid_pairs:
             s_rows = scen_pos_rows.get((sp, vp), [])
             if len(s_rows) != len(book.positions):
@@ -2599,9 +3855,13 @@ def _check_inv6_model_binding(
                     continue
                 mkt = book.markets[pos.underlying]
                 s_val = _shocked_spot(mkt.spot, sp)
-                if not pos.vol_source.startswith("smile:"):
+                if pos.vol_source.startswith("surface:"):
+                    exp_v, _, _, exp_status, _, _, _ = _resolve_shocked_surface_position(
+                        pos, mkt, s_val, vp, stressed_cache=stressed_cache_i6, cal_cache=cal_cache_i6
+                    )
+                elif not pos.vol_source.startswith("smile:"):
                     assert pos.vol is not None
-                    exp_v: Optional[float] = _shocked_vol(float(pos.vol), vp)
+                    exp_v = _shocked_vol(float(pos.vol), vp)
                     exp_status = "flat"
                 else:
                     bound = pos.bound_smile
@@ -2624,7 +3884,21 @@ def _check_inv6_model_binding(
                     if dv != 0.0:
                         n_vol_mismatches += 1
                 if obs_status != exp_status:
-                    n_status_mismatches += 1
+                    # Allow post-pricing cohort invalidation ONLY on shocked surface legs that passed pre-pricing
+                    cohort_invalidated = (
+                        pos.vol_source.startswith("surface:")
+                        and (sp != 0 or vp != 0)
+                        and exp_status in ("in_common_support", "outside_bracket_support")
+                        and obs_status == "invalid_stressed_surface"
+                        and sr.get("ok") is False
+                        and sr.get("priceable_status") == "invalid_stressed_surface"
+                        and sr.get("unit_price") is None
+                        and sr.get("value_usd") is None
+                        and sr.get("exact_pnl_usd") is None
+                        and "repriced_" in str(sr.get("shocked_reason", ""))
+                    )
+                    if not cohort_invalidated:
+                        n_status_mismatches += 1
 
     smile_positions = [p for p in book.positions if p.instrument == "option" and p.vol_source.startswith("smile:")]
     bound_digests = {sid: book.bound_smile_slices[sid].sha256 for sid in sorted(book.bound_smile_slices.keys())}
@@ -2648,6 +3922,128 @@ def _check_inv6_model_binding(
         "n_status_mismatches": int(n_status_mismatches),
         "max_vol_abs_diff": float(max_vol_diff),
         "tolerance": 0.0,
+    }
+
+
+def _check_inv7_surface_cancellation(book: BookSpec, inv1: Dict[str, Any]) -> Dict[str, Any]:
+    """INV-7 (OE-80): equal-and-opposite surface holdings cancel to exact [0.0, 0.0] LP interval."""
+    from . import oe80_surface as oe80
+
+    per_surface: Dict[str, Any] = {}
+    ok = bool(inv1["passed"])
+    for sid, bs in sorted(book.bound_surfaces.items()):
+        surf_pos = [p for p in book.positions if p.instrument == "option" and p.vol_source == f"surface:{sid}"]
+        if not surf_pos or bs.model != "CNCS":
+            per_surface[sid] = {"checked": False, "model": bs.model, "passed": True}
+            continue
+        cal = bs.to_calibrated_surface()
+        holdings: List[Dict[str, Any]] = []
+        for p in surf_pos:
+            holdings.append({
+                "id": p.id, "strike": float(p.strike), "T": float(p.expiry),  # type: ignore[arg-type]
+                "option_type": str(p.option_type), "quantity": float(p.quantity), "multiplier": float(p.multiplier),
+            })
+            holdings.append({
+                "id": f"{p.id}__offset", "strike": float(p.strike), "T": float(p.expiry),  # type: ignore[arg-type]
+                "option_type": str(p.option_type), "quantity": float(-p.quantity), "multiplier": float(p.multiplier),
+            })
+        res = oe80.book_lp_bounds(cal, holdings)
+        s_ok = bool(res.get("ok")) and res.get("book_lo_usd") == 0.0 and res.get("book_hi_usd") == 0.0
+        if not s_ok:
+            ok = False
+        per_surface[sid] = {
+            "checked": True,
+            "passed": s_ok,
+            "book_lo_usd": res.get("book_lo_usd"),
+            "book_hi_usd": res.get("book_hi_usd"),
+            "naive_width_usd": res.get("naive_width_usd"),
+        }
+    return {"passed": bool(ok), "surfaces": per_surface}
+
+
+def _check_inv8_surface_spread_bounds(
+    book: BookSpec,
+    scen_pos_rows: Optional[Dict[Tuple[int, int], List[Dict[str, Any]]]] = None,
+) -> Dict[str, Any]:
+    """INV-8 (OE-80): static surface grid audit + independent output-price cohort audit across all scenarios."""
+    import numpy as np
+    from . import oe80_surface as oe80
+    from . import oe80_validator as val_mod
+
+    per_surface: Dict[str, Any] = {}
+    ok = True
+    for sid, bs in sorted(book.bound_surfaces.items()):
+        audit = oe80.audit_normalized_call_grid(
+            np.array(bs.x_grid, dtype=np.float64),
+            np.array(bs.T_grid, dtype=np.float64),
+            np.array(bs.c_grid, dtype=np.float64),
+            tol=1e-8,
+        )
+        if not audit["ok"]:
+            ok = False
+        per_surface[sid] = audit
+
+    repriced_audit: Optional[Dict[str, Any]] = None
+    if scen_pos_rows is not None:
+        records: List[Dict[str, Any]] = []
+        for pair in sorted(scen_pos_rows.keys()):
+            s_rows = scen_pos_rows[pair]
+            for pos, sr in zip(book.positions, s_rows):
+                if (
+                    pos.instrument != "option"
+                    or not (isinstance(pos.vol_source, str) and pos.vol_source.startswith("surface:"))
+                    or pos.bound_surface is None
+                ):
+                    continue
+                mkt = book.markets[pos.underlying]
+                records.append({
+                    "scenario_key": pair,
+                    "id": pos.id,
+                    "surface_id": pos.bound_surface.surface_id,
+                    "underlying": pos.underlying,
+                    "stickiness_rule": pos.smile_stickiness,
+                    "option_type": pos.option_type,
+                    "strike": pos.strike,
+                    "expiry": pos.expiry,
+                    "spot_shocked": sr.get("spot_shocked"),
+                    "rate": mkt.rate,
+                    "dividend": mkt.dividend,
+                    "unit_price": sr.get("unit_price"),
+                    "ok": bool(sr.get("ok", False)),
+                })
+        repriced_audit = val_mod.audit_repriced_scenario_outputs(records, tol=1e-7)
+        if not repriced_audit["ok"]:
+            ok = False
+
+    out_d: Dict[str, Any] = {"passed": bool(ok), "surfaces": per_surface}
+    if repriced_audit is not None:
+        out_d["repriced_scenario_audit"] = repriced_audit
+    return out_d
+
+
+def _check_inv9_surface_determinism(book: BookSpec) -> Dict[str, Any]:
+    """INV-9 (OE-80): oe40.book.v3 serialization round-trip, reordering, and SHA-256 determinism."""
+    payload = serialize_book(book)
+    reloaded = validate_book(payload)
+    rt_ok = (
+        payload.get("schema_version") == SURFACE_BOOK_SCHEMA_VERSION
+        and reloaded == book
+        and {sid: bs.sha256 for sid, bs in reloaded.bound_surfaces.items()}
+        == {sid: bs.sha256 for sid, bs in book.bound_surfaces.items()}
+    )
+    rev_payload = dict(payload)
+    rev_payload["positions"] = list(reversed(payload["positions"]))
+    reordered = validate_book(rev_payload)
+    reorder_ok = (
+        {sid: bs.sha256 for sid, bs in reordered.bound_surfaces.items()}
+        == {sid: bs.sha256 for sid, bs in book.bound_surfaces.items()}
+    )
+    return {
+        "passed": bool(rt_ok and reorder_ok),
+        "schema_version": payload.get("schema_version"),
+        "roundtrip_ok": bool(rt_ok),
+        "reorder_digest_ok": bool(reorder_ok),
+        "bound_surface_digests": {sid: bs.sha256 for sid, bs in sorted(book.bound_surfaces.items())},
     }
 
 
@@ -2761,14 +4157,16 @@ def evaluate_book(
     bridge: BridgeLike,
     run_invariants: bool = True,
     smile_slices: Optional[Mapping[str, Any]] = None,
+    surfaces: Optional[Mapping[str, Any]] = None,
 ) -> OE40Output:
-    """Evaluate base exposures, 35-scenario shock grid, curve diagnostics, and mandatory INV-1..6."""
+    """Evaluate base exposures, 35-scenario shock grid, curve diagnostics, and mandatory INV-1..6 (plus INV-7..9 for surfaces)."""
     _verify_book_smile_bindings(book, smile_slices=smile_slices)
+    _verify_book_surface_bindings(book, surfaces=surfaces)
 
     zero_s = {u: 0 for u in book.underlyings}
-    base_rows = _evaluate_positions_batch(book, bridge, zero_s, zero_s, smile_slices=smile_slices)
+    base_rows = _evaluate_positions_batch(book, bridge, zero_s, zero_s, smile_slices=smile_slices, surfaces=surfaces)
     rt_rows = build_risk_table(book, base_rows)
-    scen_rows, scen_pos_rows = run_scenarios(book, base_rows, bridge, smile_slices=smile_slices)
+    scen_rows, scen_pos_rows = run_scenarios(book, base_rows, bridge, smile_slices=smile_slices, surfaces=surfaces)
 
     curve_summary = _build_curve_status_summary(book, base_rows, scen_rows)
     invariants: Dict[str, Any] = {
@@ -2782,12 +4180,16 @@ def evaluate_book(
         "curve_status_summary": curve_summary,
     }
     if run_invariants:
-        inv1 = _check_inv1_offsetting(book, bridge, smile_slices=smile_slices)
-        inv2 = _check_inv2_doubling(book, base_rows, rt_rows, scen_rows, bridge, smile_slices=smile_slices)
+        inv1 = _check_inv1_offsetting(book, bridge, smile_slices=smile_slices, surfaces=surfaces)
+        inv2 = _check_inv2_doubling(book, base_rows, rt_rows, scen_rows, bridge, smile_slices=smile_slices, surfaces=surfaces)
         inv3 = _check_inv3_zero_shock(base_rows, scen_rows, scen_pos_rows)
         inv4 = _check_inv4_fd_greeks(book, base_rows, bridge)
-        inv5 = _check_inv5_sum_of_legs(book, scen_pos_rows, bridge, smile_slices=smile_slices)
-        inv6 = _check_inv6_model_binding(book, scen_pos_rows, smile_slices=smile_slices)
+        inv5 = _check_inv5_sum_of_legs(book, scen_pos_rows, bridge, smile_slices=smile_slices, surfaces=surfaces)
+        inv6 = _check_inv6_model_binding(book, scen_pos_rows, smile_slices=smile_slices, surfaces=surfaces)
+        all_ok = bool(
+            inv1["passed"] and inv2["passed"] and inv3["passed"]
+            and inv4["passed"] and inv5["passed"] and inv6["passed"]
+        )
         invariants.update({
             "INV-1": inv1,
             "INV-2": inv2,
@@ -2795,11 +4197,14 @@ def evaluate_book(
             "INV-4": inv4,
             "INV-5": inv5,
             "INV-6": inv6,
-            "all_passed": bool(
-                inv1["passed"] and inv2["passed"] and inv3["passed"]
-                and inv4["passed"] and inv5["passed"] and inv6["passed"]
-            ),
         })
+        if book.bound_surfaces:
+            inv7 = _check_inv7_surface_cancellation(book, inv1)
+            inv8 = _check_inv8_surface_spread_bounds(book, scen_pos_rows=scen_pos_rows)
+            inv9 = _check_inv9_surface_determinism(book)
+            all_ok = bool(all_ok and inv7["passed"] and inv8["passed"] and inv9["passed"])
+            invariants.update({"INV-7": inv7, "INV-8": inv8, "INV-9": inv9})
+        invariants["all_passed"] = all_ok
     else:
         invariants["all_passed"] = None
 
@@ -2927,6 +4332,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--pricer-bin", type=str, default=None, help="Path to compiled bsm_pricer_cli executable")
     p.add_argument("--bridge", choices=("batch", "persistent"), default="batch", help="Pricer bridge mode")
     p.add_argument("--smile-slices", type=str, default=None, help="Optional OE-31 slice registry JSON enabling vol_source='smile:<slice_id>'")
+    p.add_argument("--surfaces", type=str, default=None, help="Optional OE-80 calibrated surface JSON enabling vol_source='surface:<surface_id>'")
     p.add_argument("--write-scenario-positions", action="store_true", help="Also write oe40_scenario_positions.csv per-position scenario curve diagnostics")
     return p
 
@@ -2934,13 +4340,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
     smile_slices = load_smile_slices(args.smile_slices) if args.smile_slices else None
-    book = load_book(args.book, smile_slices=smile_slices)
+    surfaces = load_surfaces(args.surfaces) if args.surfaces else None
+    book = load_book(args.book, smile_slices=smile_slices, surfaces=surfaces)
     if args.bridge == "persistent":
         with PersistentPricerBridge(args.pricer_bin) as bridge:
-            out = evaluate_book(book, bridge, run_invariants=True, smile_slices=smile_slices)
+            out = evaluate_book(book, bridge, run_invariants=True, smile_slices=smile_slices, surfaces=surfaces)
     else:
         bridge_b = BatchPricerBridge(args.pricer_bin)
-        out = evaluate_book(book, bridge_b, run_invariants=True, smile_slices=smile_slices)
+        out = evaluate_book(book, bridge_b, run_invariants=True, smile_slices=smile_slices, surfaces=surfaces)
     write_outputs(out, args.out, include_scenario_positions=bool(args.write_scenario_positions))
     return 0
 

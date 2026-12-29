@@ -1,0 +1,49 @@
+{
+    "task_id":  "OE-80-BENCH-UI",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Frozen Benchmark, Offline HTML Explorer, Portfolio \u0026 Falsification Tests",
+    "inputs":  [
+                   "docs/oe80_spec.md",
+                   "python/qtlab_research/oe80_validator.py",
+                   "python/qtlab_research/oe80_fixtures.py",
+                   "python/qtlab_research/oe80_lp_qp.py",
+                   "python/qtlab_research/oe80_surface.py",
+                   "python/qtlab_research/oe40_risk.py"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe80_benchmark.py",
+                           "python/qtlab_research/oe80_explorer.py",
+                           "python/qtlab_research/oe80_surface.py",
+                           "python/tests/test_oe80_surface_and_portfolio.py",
+                           "docs/oe40_spec.md",
+                           "docs/oe40_note.md",
+                           "docs/oe60_release_report.md",
+                           "README.md",
+                           "ROADMAP.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Completed at d0850df; superseded by OE-80-CORR-R1.",
+    "created_at":  "2026-12-28T18:03:13Z",
+    "updated_at":  "2026-12-28T18:56:23Z"
+}

@@ -1,0 +1,41 @@
+{
+    "task_id":  "OE-80-VAL-FIX",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder-aux",
+    "is_dynamic":  true,
+    "helper_class":  "builder",
+    "run_id":  "c2d58bd7-40eb-4ef2-9ff3-2861b452a1bc",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80 Independent Validator, Exact Vertex Enumerator \u0026 6-Family Fixtures",
+    "inputs":  [
+                   "docs/oe31_note.md",
+                   "docs/oe40_spec.md",
+                   "docs/oe70_spec.md",
+                   "83969e3fbd9a74a35d1010ae66875145a13482da"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe80_validator.py",
+                           "python/qtlab_research/oe80_fixtures.py",
+                           "python/tests/test_oe80_handchecks_and_validator.py"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Integrated at 9ccd5c6; builder-aux-3 released.",
+    "created_at":  "2026-12-28T17:34:34Z",
+    "updated_at":  "2026-12-28T18:03:12Z"
+}

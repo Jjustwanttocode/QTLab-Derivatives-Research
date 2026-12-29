@@ -1,0 +1,44 @@
+{
+    "review_id":  "REV-OE-80-DOM-R2-D1",
+    "task_id":  "OE-80-REV-DOM-R2-D1",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "3d7cf0a4-7175-48f7-b128-3cdcb136f6a0",
+    "independent_initial":  false,
+    "verdict":  "pass",
+    "findings":  [
+                     "CLOSED OBS-OE80-DOM-R2-01 (docs/oe80_math_report.md line 173): section 5.1 column header is updated to Norm. Slopes dc/dx [s_L, s_R], matching the undiscounted normalized slope values printed in the table.",
+                     "CLOSED OBS-OE80-DOM-R2-04 (docs/oe80_math_report.md lines 3-4, 21): header now cites OE-80-1-FIX (31db111) / OE-80-1-FIX-R1, and section 1 item 3 now covers negative-vol shocks, OE-80.1 off-grid repriced-mark cohort violations (SM 20 ok / 15 incomplete), and sticky_strike down-spot shifted-knot violations (SS 13 ok / 22 incomplete).",
+                     "PASS (explorer provenance unchanged): outputs/oe80_explorer/oe80_surface_explorer.html (2326585 bytes, SHA-256 c21bb50117334c59e380fcfd19ce9a4049a292cd1c4296bfae761f3b37e775c8, 0 remote URLs) and outputs/oe80_explorer/oe80_explorer_data.json (3845011 bytes, SHA-256 8ae7c19b82bc04af40ce0e17fb51469de7e7a66601c48a7c9fe2043702cc594d, 0 remote URLs) remain exact matches to docs/oe80_math_report.md section 6.",
+                     "PASS (domain soundness of 5595196..b5dd286 non-finite/None guards): Independently verified that every economically valid option mark has finite positive DF=exp(-r*T)*S_sh*exp((r-q)*T) \u003e 0 and finite (unit_price, x_sh, c_sh), so rejecting ok=True rows with missing/non-finite unit_price, non-finite contract/market metadata, DF\u003c=0/non-finite, or non-finite (x_sh, c_sh) produces zero false positives and preserves all strict real-pricer benchmark outcomes. INV-5 finite checks (oe40_risk.py#L3778-L3784) prevent NaN comparison bypass, and INV-6 cohort_invalidated (oe40_risk.py#L3895-L3897) now strictly requires unit_price/value_usd/exact_pnl_usd all None.",
+                     "PASS (independent validator probes \u0026 hygiene): oe80_validator.audit_repriced_scenario_outputs accepts clean BSM mark (ok=True) and rejects price in {None, nan, inf, -inf}, rate=nan, and extreme x_sh overflow (ok=False, n_records_checked=1, type=nonfinite_or_missing_price). Unphysical |r-q|*T \u003e 709 raises OverflowError loudly inside math.exp rather than silently passing (informational only). Zero private paths/emails in delta files.",
+                     "NOTE (carried forward unchanged, non-blocking, out of delta scope): OBS-OE80-DOM-R2-02 (low-vega knot fallback in _audit_stressed_surface; 0/72 SYN_A knots affected) and OBS-OE80-DOM-R2-03 (dc/dx vs dc slope tolerance scaling, right-tail calendar x_a\u003emax(x_b), sha256 in validator cohort key, INV-6 substring trust on shocked_reason) remain deferred non-blocking observations from REV-OE-80-DOM-R2."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "git:5595196afe3bee31bcffd3dfe4cc489e683525d6..b5dd28647fa3a8e3af17fde6f2efa66bee7dbb44",
+                          "docs/oe80_math_report.md#L1-L23",
+                          "docs/oe80_math_report.md#L170-L185",
+                          "python/qtlab_research/oe40_risk.py#L1396-L1481",
+                          "python/qtlab_research/oe40_risk.py#L2692-L2708",
+                          "python/qtlab_research/oe40_risk.py#L3236-L3250",
+                          "python/qtlab_research/oe40_risk.py#L3677-L3790",
+                          "python/qtlab_research/oe40_risk.py#L3890-L3901",
+                          "python/qtlab_research/oe80_validator.py#L1758-L1900",
+                          "python/tests/test_oe80_handchecks_and_validator.py#L808-L819",
+                          "python/tests/test_oe80_surface_and_portfolio.py#L767-L858",
+                          "outputs/oe80_explorer/oe80_surface_explorer.html",
+                          "outputs/oe80_explorer/oe80_explorer_data.json"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git log --oneline -n 4; git diff --stat 5595196..b5dd286; git diff 5595196..b5dd286",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python py -3.14 \u003cinline explorer hash/URL check, math_report assertions, audit_repriced_scenario_outputs non-finite/None/DF probes, and hygiene scan\u003e"
+                          ],
+    "assumptions":  [
+                        "Delta confirmation pass (non-IndependentInitial) scoped to 5595196..b5dd28647fa3a8e3af17fde6f2efa66bee7dbb44; no product files or prior review JSONs edited; ctest and full 535-test suite not re-run by this reviewer."
+                    ],
+    "timestamp":  "2026-12-29T08:16:54Z",
+    "version":  1
+}

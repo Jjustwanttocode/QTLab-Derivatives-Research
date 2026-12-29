@@ -1,0 +1,46 @@
+{
+    "task_id":  "OE-80-1-FIX",
+    "parent_id":  "OE-80-001",
+    "workstream":  "options-pricing",
+    "assigned_agent":  "builder",
+    "is_dynamic":  false,
+    "helper_class":  "builder",
+    "run_id":  "",
+    "status":  "completed",
+    "correction_round":  0,
+    "title":  "OE-80.1 Stressed Surface Knot \u0026 Repriced Cohort Audit",
+    "inputs":  [
+                   "python/qtlab_research/oe40_risk.py",
+                   "python/qtlab_research/oe80_validator.py",
+                   "python/qtlab_research/oe80_benchmark.py",
+                   "docs/oe80_spec.md",
+                   "docs/oe80_math_report.md"
+               ],
+    "file_ownership":  [
+                           "python/qtlab_research/oe40_risk.py",
+                           "python/qtlab_research/oe80_validator.py",
+                           "python/qtlab_research/oe80_benchmark.py",
+                           "python/tests/test_oe80_handchecks_and_validator.py",
+                           "python/tests/test_oe80_surface_and_portfolio.py",
+                           "docs/oe80_spec.md",
+                           "docs/oe80_math_report.md"
+                       ],
+    "artifact_paths":  [
+
+                       ],
+    "commands_executed":  [
+
+                          ],
+    "observed_results":  [
+
+                         ],
+    "findings":  [
+
+                 ],
+    "blockers":  [
+
+                 ],
+    "next_action":  "Fast-forwarded at 31db111 and verified.",
+    "created_at":  "2026-12-29T07:40:46Z",
+    "updated_at":  "2026-12-29T08:07:09Z"
+}

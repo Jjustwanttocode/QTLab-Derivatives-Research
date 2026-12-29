@@ -1,0 +1,47 @@
+{
+    "review_id":  "REV-OE-80-DOM-R2",
+    "task_id":  "OE-80-REV-DOM-R2",
+    "workstream":  "options-pricing",
+    "reviewer":  "domain-evidence-reviewer",
+    "run_id":  "3d7cf0a4-7175-48f7-b128-3cdcb136f6a0",
+    "independent_initial":  true,
+    "verdict":  "pass_with_notes",
+    "findings":  [
+                     "PASS (math witness): Independently recomputed SYN_A 171/172/173 call butterfly witness (T=75/365=0.205479, S0=150, F0=150.927513, D=0.99181451, r=0.04, q=0.01, mult=100) using pure-math math.erf BSM and 120-iter bisection plus oe80._invert_norm_call_iv round-trip. Every x, IV, USD call price, USD butterfly, chord residual, and base noise in docs/oe80_math_report.md section 5.1 matches: base -$2.79e-9 (exact -2.7936986e-09 via oe80._invert_norm_call_iv round-trip; +$2.487e-12 pure bisection; -$3.886e-14 direct query_surface) and resid +9.331e-14; SS/SM (0%,+1pt) -$0.271450 / +9.067e-06; SS/SM (0%,+5pt) -$1.337383 / +4.467e-05; SS (+10%,0pt) -$4.091718 / +1.242e-04; SS (+10%,+5pt) -$5.023563 / +1.525e-04; SM (+10%,0pt) positive control +$11.158227 / -3.388e-04.",
+                     "PASS (scenario audit math \u0026 economic validity): Independently verified SM 21/14 (126) -\u003e 20/15 (129 unusable = 14*9 + 1*3) and SS 21/14 (126) -\u003e 13/22 (198 unusable = 22*9). SM (+5%,+5pt) 3-leg mixed put/call butterfly on T=0.123288 (A_VERT_PUT_SHORT K=135.50, A_VERT_PUT_LONG K=144.53, A_CAL_SHORT K=150.56) reproduces x=[0.857141, 0.914263, 0.952407], c_mid=0.104793, c_chord=0.104777, viol=1.561e-05 \u003e 1e-7; all other 20 passing-knot SM scenarios have max_total_viol \u003c= 1e-10. SS (-10%,0pt) shifted-knot audit reproduces flat-shelf upper wing at m=0 (T=0.057534, x_grid=[1.15, 1.22, 1.30], c_base=[0.000330593, 0.000330590, 0.000330590], iv0=[0.264609, 0.357887, 0.454422]) turning strictly upward-sloping at x_sh=x_grid/0.90 (c_sh[0,6]=0.000000936 \u003c c_sh[0,7]=0.000004903, dc/dx slope=5.099e-05 at j=6, max dc/dx slope=8.611e-05 at j=7); all 8 down-spot scenarios fail knot audit while (-1%,+5pt) and all 13 passing-knot SS scenarios pass cohort audit with max_total_viol \u003c= 1e-10.",
+                     "PASS (methodology, scope \u0026 disclosures): docs/oe80_spec.md section 4.3 item 4 and docs/oe80_math_report.md section 5.1 explicitly disclose finite-set audited domain certification and query dependence without claiming continuous (x, T) no-arbitrage certification of stressed surfaces. Cache keys (sid, bs.sha256, round(s_ratio,12), vol_pts, stick) and _verify_book_surface_bindings spot equality guarantee sound shift-aware caching. Left anchor (0,1), unequal-spacing butterfly chord convexity, and convex-chord calendar dominance are economically necessary inequalities (zero false positives for convex surfaces). OE-10 to OE-70 disclosures preserved verbatim; AST confirms zero scipy/cvxpy and oe80_validator independence; git diff confirms zero edits to cpp/, CMakeLists.txt, or oe31_smile.py; zero private paths/emails in product code, docs, JSON, or HTML (sole regex hit in test_oe80_handchecks_and_validator.py line 704 is the hygiene test needle list).",
+                     "PASS (explorer \u0026 artifact provenance): outputs/oe80_explorer/oe80_surface_explorer.html (2326585 bytes, SHA-256 c21bb50117334c59e380fcfd19ce9a4049a292cd1c4296bfae761f3b37e775c8, 0 remote URLs, 0 private paths) and outputs/oe80_explorer/oe80_explorer_data.json (3845011 bytes, SHA-256 8ae7c19b82bc04af40ce0e17fb51469de7e7a66601c48a7c9fe2043702cc594d, 0 remote URLs, 0 private paths) match docs/oe80_math_report.md section 6 verbatim; HTML embedded JSON equals oe80_explorer_data.json identically and both embed portfolio_stress equal to outputs/oe80_benchmark/portfolio_stress_summary.json identically.",
+                     "OBS-OE80-DOM-R2-01 (minor non-blocking doc unit clarity): In docs/oe80_math_report.md section 5.1 table, column header Slopes [s_L, s_R] sits next to USD call prices and USD butterfly without labeling units; the printed values (e.g., [-0.171109, -0.171109], [-0.543794, -0.585049], [-0.503051, -0.390547]) are undiscounted normalized call slopes dc/dx = (dC/dK)/D(T), whereas dollar slopes dC/dK are [-0.169709, -0.169709], [-0.539343, -0.580260], [-0.498933, -0.387351] (differing by D=0.99181451).",
+                     "OBS-OE80-DOM-R2-02 (minor non-blocking edge case): In python/qtlab_research/oe40_risk.py lines 1344-1346 (_audit_stressed_surface), when oe80._invert_norm_call_iv returns None it sets c_shifted[m,j]=max(0, 1-x_sh_j). Exact for zero-vol intrinsic knots and 0/72 SYN_A knots hit this branch, but _invert_norm_call_iv also returns None for positive-time-value low-vega knots (vega \u003c 1e-5) or c_norm \u003e= 1-1e-12, which would flatten them to intrinsic during knot-grid stress auditing (actual price_only legs remain safely blocked from vol shocks and sticky_strike spot shocks).",
+                     "OBS-OE80-DOM-R2-03 (minor non-blocking audit hardening notes): (a) oe80.audit_normalized_call_grid reports divided-difference dc/dx slope violations (hence SS (-10%,0pt) slope=8.611e-05, first=5.099e-05), whereas _audit_repriced_surface_cohorts and oe80_validator.audit_repriced_scenario_outputs test raw price-difference dc against the same numeric tol=1e-7 (identical sign/validity, threshold scales by dx). (b) Cross-expiry calendar checks skip x_a \u003e max(x_b), omitting the valid monotonicity check c_a \u003c= c_{b,max} (zero false positives; conservative on right tail). (c) audit_repriced_scenario_outputs omits sha256 from cohort key (safe inside a single validated book). (d) INV-6 cohort_invalidated allowance trusts substring repriced_ in shocked_reason without re-deriving the witness inside INV-6 (covered jointly by INV-5 and INV-8).",
+                     "OBS-OE80-DOM-R2-04 (minor non-blocking doc header freshness): docs/oe80_math_report.md header lines 3-4 still reference OE-80-DOC-R1/acb4656 and section 1 item 3 mentions only negative-vol shocks rather than noting the OE-80.1 down-spot sticky_strike and positive-vol repriced-butterfly invalidations detailed in sections 5-5.1."
+                 ],
+    "reproducible_defects":  [
+
+                             ],
+    "evidence_refs":  [
+                          "git:67d819aaac4418788c4fa07246a851b9e7edd062..5595196afe3bee31bcffd3dfe4cc489e683525d6",
+                          "git:main..5595196afe3bee31bcffd3dfe4cc489e683525d6",
+                          "python/qtlab_research/oe40_risk.py#L1298-L1553",
+                          "python/qtlab_research/oe40_risk.py#L2340-L2468",
+                          "python/qtlab_research/oe40_risk.py#L3657-L3984",
+                          "python/qtlab_research/oe80_validator.py#L1731-L2015",
+                          "python/qtlab_research/oe80_benchmark.py#L1095-L1168",
+                          "docs/oe80_spec.md#L232-L259",
+                          "docs/oe80_math_report.md#L143-L205",
+                          "outputs/oe80_benchmark/portfolio_stress_summary.json",
+                          "outputs/oe80_explorer/oe80_surface_explorer.html",
+                          "outputs/oe80_explorer/oe80_explorer_data.json"
+                      ],
+    "commands_executed":  [
+                              "git rev-parse HEAD; git log --oneline -n 5; git diff --stat 67d819a..5595196; git diff --name-only main..5595196",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python py -3.14 \u003cinline explorer hash/URL/hygiene/AST import audit\u003e",
+                              "OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONPATH=\u003cREPO_ROOT\u003e\\python py -3.14 \u003cinline pure-math math.erf BSM recomputation of 171/172/173 witness, SM (+5%,+5pt) mixed put/call butterfly, SS shifted-knot audit, and all passing-knot SM/SS cohort audits\u003e"
+                          ],
+    "assumptions":  [
+                        "Deterministic continuous carry F(T)=S*exp((r-q)*T) with constant scalar rate/dividend per underlying as enforced by BoundSurface and _verify_book_surface_bindings; ACT/365 year fractions.",
+                        "Review executed strictly independently before reading REV-OE-80-IMPL-R2.json or any prior reviewer files; lightweight Python checks only (no ctest or full 535-test suite executed by this reviewer)."
+                    ],
+    "timestamp":  "2026-12-29T08:06:17Z",
+    "version":  1
+}
